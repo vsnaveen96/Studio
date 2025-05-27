@@ -78,7 +78,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
     if (scrollAreaRef.current) {
         const scrollViewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]') as HTMLElement;
         if (scrollViewport) {
-          setTimeout(() => {
+          setTimeout(() => { // Defer scroll to after DOM update
             scrollViewport.scrollTop = scrollViewport.scrollHeight;
           }, 0);
         }
@@ -101,6 +101,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
         newCommentText.trim()
       );
       setNewCommentText("");
+      // Comments will update via the onValue listener, triggering the scroll effect
     } catch (error: any) {
       toast({ title: "Error", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -122,7 +123,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-grow border rounded-md min-h-0" ref={scrollAreaRef}>
+        <ScrollArea className="flex-grow border rounded-md min-h-0 h-80" ref={scrollAreaRef}> {/* Adjusted height */}
           <div className="p-3 space-y-4">
             {isLoadingComments ? (
               <div className="flex justify-center items-center h-32">
