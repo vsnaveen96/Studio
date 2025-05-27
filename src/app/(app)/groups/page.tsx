@@ -1,41 +1,94 @@
 
 "use client";
 
-import type { Group, Project } from "@/types";
+import type { Group, Project, User } from "@/types";
 import { useEffect, useState, useCallback } from "react";
-import { getGroups, getProjectsByGroupId, getAllProjects } from "@/lib/mock-data";
+import { getGroups, getAllProjects, deleteGroup as deleteGroupData, deleteProject as deleteProjectData } from "@/lib/mock-data";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { CreateGroupDialog } from "@/components/groups/CreateGroupDialog";
 import { CreateProjectDialog } from "@/components/projects/CreateProjectDialog";
-import { FolderKanban, Users, Edit3, Trash2, PlusCircle } from "lucide-react";
+import { EditGroupDialog } from "@/components/groups/EditGroupDialog";
+import { EditProjectDialog } from "@/components/projects/EditProjectDialog";
+import { FolderKanban, Users, Edit3, Trash2, PlusCircle, Loader2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+const CEO_EMAIL = "ceo@saraswate.com";
 
 interface GroupWithProjects extends Group {
   projects: Project[];
 }
 
-function ProjectItem({ project }: { project: Project }) {
+interface ProjectItemProps {
+  project: Project;
+  currentUser: User | null;
+  onEditProject: (project: Project) => void;
+  onDeleteProject: (projectId: string) => void;
+}
+
+function ProjectItem({ project, currentUser, onEditProject, onDeleteProject }: ProjectItemProps) {
+  const isCEO = currentUser?.email === CEO_EMAIL;
   return (
-    <Link href={`/projects/${project.id}`} className="block hover:bg-muted/50 p-3 rounded-md transition-colors border">
+    <div className="block p-3 rounded-md border transition-colors hover:bg-muted/50">
       <div className="flex items-center justify-between">
-        <h4 className="font-semibold text-primary">{project.name}</h4>
-        <FolderKanban className="h-4 w-4 text-muted-foreground" />
+        <Link href={`/projects/${project.id}`} className="flex-grow">
+            <h4 className="font-semibold text-primary hover:underline">{project.name}</h4>
+        </Link>
+        <div className="flex items-center space-x-1 ml-2">
+          {isCEO && (
+            <>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEditProject(project)}>
+                <Edit3 className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => onDeleteProject(project.id)}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </>
+          )}
+           <FolderKanban className="h-4 w-4 text-muted-foreground" />
+        </div>
       </div>
       {project.description && <p className="text-sm text-muted-foreground mt-1 truncate">{project.description}</p>}
-    </Link>
+    </div>
   );
 }
 
 export default function GroupsPage() {
+  const { currentUser } = useAuth();
+  const { toast } = useToast();
   const [groupsWithProjects, setGroupsWithProjects] = useState<GroupWithProjects[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const [groupToEdit, setGroupToEdit] = useState<Group | null>(null);
+  const [isEditGroupDialogOpen, setIsEditGroupDialogOpen] = useState(false);
+  const [groupToDelete, setGroupToDelete] = useState<Group | null>(null);
+  const [isDeleteGroupConfirmOpen, setIsDeleteGroupConfirmOpen] = useState(false);
+
+  const [projectToEdit, setProjectToEdit] = useState<Project | null>(null);
+  const [isEditProjectDialogOpen, setIsEditProjectDialogOpen] = useState(false);
+  const [projectToDeleteId, setProjectToDeleteId] = useState<string | null>(null);
+  const [isDeleteProjectConfirmOpen, setIsDeleteProjectConfirmOpen] = useState(false);
+
+  const isCEO = currentUser?.email === CEO_EMAIL;
 
   const fetchAllData = useCallback(async () => {
     setIsLoading(true);
     const groups = await getGroups();
-    const allProjects = await getAllProjects(); // Fetch all projects once
+    const allProjects = await getAllProjects(); 
 
     const populatedGroups = groups.map(group => {
       const projectsForGroup = allProjects.filter(p => p.groupId === group.id);
@@ -52,19 +105,75 @@ export default function GroupsPage() {
   }, [fetchAllData]);
 
   const handleGroupCreated = (newGroup: Group) => {
-    // Add new group optimistically or refetch
-    setGroupsWithProjects(prev => [...prev, { ...newGroup, projects: [] }]);
-    // Or better: fetchAllData(); 
+    fetchAllData(); // Refetch to ensure consistency
   };
 
   const handleProjectCreated = (newProject: Project) => {
-     // Update the specific group with the new project or refetch
-    setGroupsWithProjects(prev => prev.map(g => 
-      g.id === newProject.groupId 
-        ? { ...g, projects: [...g.projects, newProject] } 
-        : g
-    ));
-    // Or better: fetchAllData();
+    fetchAllData(); // Refetch
+  };
+
+  // Group Edit/Delete Handlers
+  const handleOpenEditGroupDialog = (group: Group) => {
+    setGroupToEdit(group);
+    setIsEditGroupDialogOpen(true);
+  };
+
+  const handleGroupUpdated = (updatedGroup: Group) => {
+    fetchAllData(); // Refetch
+    setIsEditGroupDialogOpen(false);
+  };
+
+  const handleOpenDeleteGroupDialog = (group: Group) => {
+    setGroupToDelete(group);
+    setIsDeleteGroupConfirmOpen(true);
+  };
+
+  const handleConfirmDeleteGroup = async () => {
+    if (!groupToDelete || !currentUser) return;
+    setIsProcessing(true);
+    try {
+      await deleteGroupData(currentUser, groupToDelete.id);
+      toast({ title: "Group Deleted", description: `${groupToDelete.name} and its projects/tasks have been deleted.` });
+      fetchAllData(); // Refetch
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to delete group.", variant: "destructive" });
+    } finally {
+      setIsProcessing(false);
+      setIsDeleteGroupConfirmOpen(false);
+      setGroupToDelete(null);
+    }
+  };
+
+  // Project Edit/Delete Handlers
+  const handleOpenEditProjectDialog = (project: Project) => {
+    setProjectToEdit(project);
+    setIsEditProjectDialogOpen(true);
+  };
+
+  const handleProjectUpdated = (updatedProject: Project) => {
+    fetchAllData(); // Refetch
+    setIsEditProjectDialogOpen(false);
+  };
+  
+  const handleOpenDeleteProjectDialog = (projectId: string) => {
+    setProjectToDeleteId(projectId);
+    setIsDeleteProjectConfirmOpen(true);
+  };
+
+  const handleConfirmDeleteProject = async () => {
+    if (!projectToDeleteId || !currentUser) return;
+    setIsProcessing(true);
+    try {
+      await deleteProjectData(currentUser, projectToDeleteId);
+      toast({ title: "Project Deleted", description: `The project and its tasks have been deleted.` });
+      fetchAllData(); // Refetch
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to delete project.", variant: "destructive" });
+    } finally {
+      setIsProcessing(false);
+      setIsDeleteProjectConfirmOpen(false);
+      setProjectToDeleteId(null);
+    }
   };
 
 
@@ -96,17 +205,23 @@ export default function GroupsPage() {
   }
 
   return (
+    <>
     <div className="container mx-auto py-4">
       <div className="flex justify-between items-center mb-8">
         <div className="flex items-center space-x-3">
            <Users className="h-8 w-8 text-primary" />
            <h1 className="text-3xl font-bold tracking-tight">Groups & Projects</h1>
         </div>
-        <CreateGroupDialog onGroupCreated={handleGroupCreated} />
+        {isCEO && <CreateGroupDialog onGroupCreated={handleGroupCreated} />}
       </div>
 
-      {groupsWithProjects.length === 0 ? (
+      {groupsWithProjects.length === 0 && !isCEO ? (
          <Card className="text-center p-10">
+          <CardTitle>No groups found.</CardTitle>
+          <CardDescription className="mt-2">Contact your administrator to create groups.</CardDescription>
+        </Card>
+      ) : groupsWithProjects.length === 0 && isCEO ? (
+        <Card className="text-center p-10">
           <CardTitle>No groups found.</CardTitle>
           <CardDescription className="mt-2">Create a group to get started.</CardDescription>
         </Card>
@@ -117,13 +232,16 @@ export default function GroupsPage() {
               <CardHeader>
                 <div className="flex justify-between items-start">
                   <CardTitle className="text-xl">{group.name}</CardTitle>
-                  {/* Add Edit/Delete Group icons here if needed */}
-                  {/* 
-                  <div className="flex space-x-1">
-                    <Button variant="ghost" size="icon" className="h-7 w-7"><Edit3 className="h-4 w-4"/></Button>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive"><Trash2 className="h-4 w-4"/></Button>
-                  </div> 
-                  */}
+                  {isCEO && (
+                    <div className="flex space-x-1">
+                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleOpenEditGroupDialog(group)}>
+                        <Edit3 className="h-4 w-4"/>
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteGroupDialog(group)}>
+                        <Trash2 className="h-4 w-4"/>
+                      </Button>
+                    </div> 
+                  )}
                 </div>
                 {group.description && <CardDescription className="pt-1">{group.description}</CardDescription>}
               </CardHeader>
@@ -132,7 +250,13 @@ export default function GroupsPage() {
                 {group.projects.length > 0 ? (
                   <div className="space-y-2">
                     {group.projects.map((project) => (
-                      <ProjectItem key={project.id} project={project} />
+                      <ProjectItem 
+                        key={project.id} 
+                        project={project} 
+                        currentUser={currentUser}
+                        onEditProject={handleOpenEditProjectDialog}
+                        onDeleteProject={handleOpenDeleteProjectDialog}
+                      />
                     ))}
                   </div>
                 ) : (
@@ -140,12 +264,77 @@ export default function GroupsPage() {
                 )}
               </CardContent>
               <CardFooter>
-                <CreateProjectDialog group={group} onProjectCreated={handleProjectCreated} />
+                {isCEO && <CreateProjectDialog group={group} onProjectCreated={handleProjectCreated} />}
               </CardFooter>
             </Card>
           ))}
         </div>
       )}
     </div>
+
+    {/* Edit Group Dialog */}
+    {groupToEdit && currentUser && (
+      <EditGroupDialog
+        group={groupToEdit}
+        isOpen={isEditGroupDialogOpen}
+        onClose={() => { setIsEditGroupDialogOpen(false); setGroupToEdit(null); }}
+        onGroupUpdated={handleGroupUpdated}
+        currentUser={currentUser}
+      />
+    )}
+
+    {/* Delete Group Confirmation */}
+    {groupToDelete && (
+      <AlertDialog open={isDeleteGroupConfirmOpen} onOpenChange={setIsDeleteGroupConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure you want to delete this group?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action will delete the group <span className="font-semibold">{groupToDelete.name}</span> and all its associated projects and tasks. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setGroupToDelete(null)} disabled={isProcessing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDeleteGroup} disabled={isProcessing} className="bg-destructive hover:bg-destructive/90">
+              {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Delete Group
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
+
+    {/* Edit Project Dialog */}
+    {projectToEdit && currentUser && (
+      <EditProjectDialog
+        project={projectToEdit}
+        isOpen={isEditProjectDialogOpen}
+        onClose={() => { setIsEditProjectDialogOpen(false); setProjectToEdit(null); }}
+        onProjectUpdated={handleProjectUpdated}
+        currentUser={currentUser}
+      />
+    )}
+
+    {/* Delete Project Confirmation */}
+    {projectToDeleteId && (
+      <AlertDialog open={isDeleteProjectConfirmOpen} onOpenChange={setIsDeleteProjectConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure you want to delete this project?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action will delete the project and all its tasks. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setProjectToDeleteId(null)} disabled={isProcessing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDeleteProject} disabled={isProcessing} className="bg-destructive hover:bg-destructive/90">
+              {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Delete Project
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
+    </>
   );
 }

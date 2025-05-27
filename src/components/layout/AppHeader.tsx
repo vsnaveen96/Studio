@@ -3,7 +3,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth } from "@/lib/firebase";
@@ -21,6 +21,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -85,12 +91,6 @@ function UserNav() {
             </Link>
            </DropdownMenuItem>
          )}
-        {/* Example items, can be expanded
-        <DropdownMenuItem>
-          <Settings className="mr-2 h-4 w-4" />
-          <span>Settings</span>
-        </DropdownMenuItem>
-        */}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleLogout}>
           <LogOut className="mr-2 h-4 w-4" />
@@ -109,8 +109,6 @@ export function AppHeader() {
   const getNavItems = () => {
     let items = [...baseNavItems];
     if (currentUser && currentUser.email === CEO_EMAIL) {
-      // Only add adminNavItems if not already in dropdown (to avoid duplication if it's there too)
-      // Or, decide if admin links are main nav or dropdown only. For now, let's add to main nav for CEO.
       items = [...items, ...adminNavItems];
     }
     return items;
@@ -150,7 +148,7 @@ export function AppHeader() {
         <SheetContent side="left">
           <nav className="grid gap-6 text-lg font-medium">
             <AppLogo className="mb-4"/>
-            {currentUser && navItems.map(item => ( // Use combined navItems for mobile too
+            {currentUser && navItems.map(item => ( 
                <Link
                 key={item.href}
                 href={item.href}
@@ -166,7 +164,22 @@ export function AppHeader() {
           </nav>
         </SheetContent>
       </Sheet>
-      <div className="ml-auto flex items-center gap-4">
+      <div className="ml-auto flex items-center gap-2">
+        {currentUser && (
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => { /* TODO: Implement notification panel */ }}>
+                            <Bell className="h-5 w-5" />
+                            <span className="sr-only">Notifications</span>
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>Notifications</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+        )}
         {currentUser ? <UserNav /> : (
           <Button asChild variant="outline">
             <Link href="/login">Login</Link>
