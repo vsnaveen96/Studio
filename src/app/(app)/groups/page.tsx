@@ -311,27 +311,27 @@ export default function GroupsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <div className="flex items-center space-x-2 text-destructive mt-2">
+              <AlertTriangle className="h-5 w-5" />
+              <span>This action is irreversible.</span>
+            </div>
             <AlertDialogDescription>
-              <div className="flex items-center space-x-2 text-destructive mb-2">
-                <AlertTriangle className="h-5 w-5" />
-                <span>This action is irreversible.</span>
-              </div>
               This will permanently delete the group <span className="font-semibold">{groupToDelete.name}</span> and all its associated projects and tasks.
-              <div className="mt-4">
-                <Label htmlFor="confirmGroupName" className="font-medium">
-                  To confirm, type "<span className="font-bold text-primary">{groupToDelete.name}</span>" in the box below:
-                </Label>
-                <Input
-                  id="confirmGroupName"
-                  value={groupNameToDeleteConfirm}
-                  onChange={(e) => setGroupNameToDeleteConfirm(e.target.value)}
-                  placeholder={groupToDelete.name}
-                  className="mt-1"
-                  disabled={isProcessing}
-                />
-              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="mt-4">
+            <Label htmlFor="confirmGroupName" className="font-medium">
+              To confirm, type "<span className="font-bold text-primary">{groupToDelete.name}</span>" in the box below:
+            </Label>
+            <Input
+              id="confirmGroupName"
+              value={groupNameToDeleteConfirm}
+              onChange={(e) => setGroupNameToDeleteConfirm(e.target.value)}
+              placeholder={groupToDelete.name}
+              className="mt-1"
+              disabled={isProcessing}
+            />
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => { setGroupToDelete(null); setGroupNameToDeleteConfirm(""); }} disabled={isProcessing}>Cancel</AlertDialogCancel>
             <AlertDialogAction 
