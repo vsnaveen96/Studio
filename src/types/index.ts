@@ -63,7 +63,7 @@ export interface Announcement {
 
 export interface UserNotification {
   id: string; 
-  type: 'announcement' | 'new_user_registration' | 'project_assignment' | 'task_assignment' | 'task_update';
+  type: 'announcement' | 'new_user_registration' | 'project_assignment' | 'task_assignment' | 'task_update' | 'task_overdue' | 'task_due_soon';
   title: string; 
   messageSnippet: string; 
   fullMessage?: string; 

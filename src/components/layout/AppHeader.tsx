@@ -3,7 +3,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Edit2 } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Edit2, Clock } from "lucide-react"; // Added Clock
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -33,7 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState } from "react";
 import type { UserNotification as AppUserNotification, User as AppUser } from "@/types"; 
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
-import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog"; // Renamed
+import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog"; 
 import { 
   dismissUserNotification, 
   markUserNotificationAsRead,
@@ -60,7 +60,6 @@ interface CeoNewUserRegNotificationFromServer {
   userId: string;
 }
 
-// Combined notification type for easier handling in the UI (already defined in AppUserNotification)
 
 function UserNav() {
   const { currentUser } = useAuth();
@@ -139,8 +138,8 @@ export function AppHeader() {
   const [combinedNotifications, setCombinedNotifications] = useState<AppUserNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isCreateAnnouncementDialogOpen, setIsCreateAnnouncementDialogOpen] = useState(false);
-  const [isViewNotificationDialogOpen, setIsViewNotificationDialogOpen] = useState(false); // Renamed
-  const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null); // Renamed
+  const [isViewNotificationDialogOpen, setIsViewNotificationDialogOpen] = useState(false); 
+  const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null); 
 
 
   const isCEO = currentUser?.email === CEO_EMAIL;
@@ -238,7 +237,6 @@ export function AppHeader() {
     if (!currentUser || notification.isRead || notification.type === 'new_user_registration') return;
     try {
       await markUserNotificationAsRead(currentUser.id, notification.id);
-      // UI will update via listener
     } catch (error) {
       toast({ title: "Error", description: "Could not mark as read.", variant: "destructive"});
     }
@@ -257,25 +255,21 @@ export function AppHeader() {
   const handleDismissAllUserSpecificNotifications = async () => {
     if (!currentUser) return;
     try {
-      await dismissAllUserNotifications(currentUser.id); // This will clear only announcements for now
-      toast({ title: "All Announcements Cleared"});
+      await dismissAllUserNotifications(currentUser.id); 
+      toast({ title: "All General Notifications Cleared"});
     } catch (error) {
-      toast({ title: "Error", description: "Could not clear announcements.", variant: "destructive"});
+      toast({ title: "Error", description: "Could not clear notifications.", variant: "destructive"});
     }
   };
 
   const handleViewNotification = (notification: AppUserNotification) => {
-    if (notification.type === 'announcement' || notification.type === 'project_assignment' || notification.type === 'task_assignment' || notification.type === 'task_update') {
-      if (!notification.isRead && currentUser && notification.type !== 'new_user_registration') {
+    if (notification.type !== 'new_user_registration') { // New user reg handled directly in dropdown
+      if (!notification.isRead && currentUser ) {
         handleMarkUserNotificationRead(notification);
       }
       setViewingNotification(notification);
       setIsViewNotificationDialogOpen(true);
-    } else if (notification.type === 'new_user_registration') {
-      // Could navigate to user management for CEO, or just show details.
-      // For now, new_user_registration types won't open the generic view dialog.
-      setViewingNotification(notification); // Can be used if a specific dialog for this is made
-      // setIsViewNotificationDialogOpen(true); // Example if you want to use the same dialog
+    } else {
        toast({
         title: notification.title,
         description: notification.messageSnippet,
@@ -311,9 +305,13 @@ export function AppHeader() {
       case 'project_assignment':
         return <MailWarning className="h-4 w-4 mr-1.5 text-blue-500" />;
       case 'task_assignment':
-        return <Edit2 className="h-4 w-4 mr-1.5 text-purple-500" />; // Using Edit2 for task assignment
+        return <Edit2 className="h-4 w-4 mr-1.5 text-purple-500" />;
       case 'task_update':
         return <ListChecks className="h-4 w-4 mr-1.5 text-orange-500" />;
+      case 'task_overdue':
+        return <ListChecks className="h-4 w-4 mr-1.5 text-red-500" />; // Example: ListChecks for overdue
+      case 'task_due_soon':
+        return <Clock className="h-4 w-4 mr-1.5 text-yellow-500" />; // Example: Clock for due soon
       default:
         return <Bell className="h-4 w-4 mr-1.5 text-muted-foreground" />;
     }
@@ -480,12 +478,12 @@ export function AppHeader() {
                   <div className="p-1 flex flex-col gap-1">
                     {isCEO && ceoNewUserRegNotifications.length > 0 && (
                         <DropdownMenuItem onClick={handleDismissAllCeoNewUserReg} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs">
-                            Clear All New User Alerts
+                            All Clear
                         </DropdownMenuItem>
                     )}
-                    {userSpecificNotifications.filter(n => n.type === 'announcement').length > 0 && ( // Only show if there are announcements
+                    {userSpecificNotifications.length > 0 && ( 
                         <DropdownMenuItem onClick={handleDismissAllUserSpecificNotifications} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs">
-                            Clear All Announcements
+                            Clear All General Notifications
                         </DropdownMenuItem>
                     )}
                   </div>
@@ -515,7 +513,7 @@ export function AppHeader() {
           setIsViewNotificationDialogOpen(false);
           setViewingNotification(null);
         }}
-        notification={viewingNotification} // Renamed prop
+        notification={viewingNotification} 
       />
     )}
     </>

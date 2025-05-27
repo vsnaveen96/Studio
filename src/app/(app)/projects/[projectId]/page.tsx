@@ -3,7 +3,7 @@
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn, Group } from "@/types"; 
 import { useEffect, useState, use } from "react"; 
-import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask, deleteTaskData, getGroupById } from "@/lib/mock-data"; 
+import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { EditTaskDialog } from "@/components/tasks/EditTaskDialog"; 
@@ -36,9 +36,21 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter } from "next/navigation"; 
+import { isPast, isSameDay, addDays, startOfDay } from 'date-fns';
+
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
+
+// Helper to find the "Completed" column ID
+const getCompletedColumnId = (columns: ProjectColumn[] | undefined): string | undefined => {
+  if (!columns) return undefined;
+  // Attempt to find by a common ID first, then by name (case-insensitive)
+  const completedColById = columns.find(col => col.id === 'col_completed');
+  if (completedColById) return completedColById.id;
+  return columns.find(col => col.name.toLowerCase() === 'completed')?.id;
+};
+
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
   const params = use(paramsPromise); 
@@ -77,8 +89,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       } else {
         setCanManageCurrentProjectFeatures(false);
       }
-    } else if (currentUser && project && !projectGroup) { // Project loaded but group still fetching or not found
-        setCanManageCurrentProjectFeatures(currentUser.email === CEO_EMAIL); // Fallback for CEO if group info is delayed/missing
+    } else if (currentUser && project && !projectGroup) { 
+        setCanManageCurrentProjectFeatures(currentUser.email === CEO_EMAIL); 
     } else {
       setCanManageCurrentProjectFeatures(false);
     }
@@ -109,7 +121,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if(isMounted) setIsLoading(true);
 
       try {
-        // Fetch all users if not already fetched
+        
         if (allSystemUsers.length === 0) {
             const usersData = await getUsers();
             if (!isMounted) return;
@@ -119,7 +131,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         const projectRef = dbRef(db, `projects/${params.projectId}`);
         projectListenerUnsubscribe = onValue(projectRef, async (snapshot) => {
           if (!isMounted || !currentUser) { 
-            if (isMounted && !currentUser) { // User logged out
+            if (isMounted && !currentUser) { 
                setProject(null);
                setProjectGroup(null);
                setTasks([]);
@@ -159,15 +171,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 }
             }
             
-
-            // Setup tasks listener only if project data is successfully set up
             if (!tasksListenerUnsubscribe) {
               const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
               tasksListenerUnsubscribe = onValue(tasksQuery, (tasksSnapshot) => {
                 if (!isMounted || !currentUser) { 
-                    if(isMounted && !currentUser) { // User logged out
+                    if(isMounted && !currentUser) { 
                         setTasks([]);
-                        if (isLoading) setIsLoading(false); // Ensure loading stops if it was true
+                        if (isLoading) setIsLoading(false); 
                     } else if (isMounted) {
                         if (isLoading) setIsLoading(false);
                     }
@@ -179,8 +189,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 });
 
                 const currentProjectName = projectData.name; 
+                const currentProjectColumns = projectData.columns;
 
-                // Use the latest allSystemUsers state for enrichment
                 const enriched = tasksFromDb.map(task => {
                   const assignedUser = task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined;
                   return {
@@ -191,6 +201,46 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
                 
                 setTasks(enriched);
+
+                // --- Due Date Notification Logic ---
+                if (projectData && currentUser && (currentUser.role === 'CEO' || currentUser.role === 'CTO')) {
+                  const today = startOfDay(new Date());
+                  const twoDaysFromNow = startOfDay(addDays(today, 2));
+                  const completedColumnId = getCompletedColumnId(currentProjectColumns);
+
+                  enriched.forEach(task => {
+                    if (task.dueDate && task.columnId !== completedColumnId) {
+                      const taskDueDate = startOfDay(parseISO(task.dueDate));
+
+                      // Overdue check for CEO & CTO
+                      if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
+                        sendUserNotification(currentUser.id, {
+                          type: 'task_overdue',
+                          title: "Task Overdue",
+                          messageSnippet: `Task '${task.title}' in project '${projectData.name}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
+                          entityId: task.id,
+                          entityName: task.title,
+                          navigateTo: `/projects/${projectData.id}`,
+                        }).catch(console.error);
+                      }
+                      
+                      // Due in 2 days check for CTO
+                      if (currentUser.role === 'CTO' && isSameDay(taskDueDate, twoDaysFromNow)) {
+                         sendUserNotification(currentUser.id, {
+                          type: 'task_due_soon',
+                          title: "Task Due Soon",
+                          messageSnippet: `Task '${task.title}' in project '${projectData.name}' is due in 2 days.`,
+                          entityId: task.id,
+                          entityName: task.title,
+                          navigateTo: `/projects/${projectData.id}`,
+                        }).catch(console.error);
+                      }
+                    }
+                  });
+                }
+                // --- End Due Date Notification Logic ---
+
+
                 if (isLoading && isMounted) setIsLoading(false); 
               }, (error) => {
                 if (!isMounted) return; 
@@ -208,14 +258,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 if (isLoading && isMounted) setIsLoading(false);
               });
             } else {
-               // If tasks listener already exists, update tasks with potentially new project name or user details
-               // This part might not be strictly necessary if enrichment relies on static data like project name
                setTasks(prevTasks => prevTasks.map(task => {
                     const assignedUser = task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined;
                     return {
                         ...task,
                         projectName: projectData.name, 
-                        assignedUser: assignedUser, // Re-enrich with potentially updated allSystemUsers
+                        assignedUser: assignedUser, 
                     };
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
                if (isLoading && isMounted) setIsLoading(false);
@@ -252,34 +300,32 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       }
     };
     
-    // Fetch all system users once on mount or when currentUser is available and allSystemUsers is empty
     if (currentUser && allSystemUsers.length === 0 && !authLoading) {
-        setIsLoading(true); // Set loading true while fetching users if it's the first step
+        setIsLoading(true); 
         getUsers()
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
-                    // Now that users are fetched, proceed with project data initialization
-                    // initializeProjectData(); // This will be called in the next effect cycle due to allSystemUsers dependency change
                 }
             })
             .catch(err => {
                 if(isMounted) {
                     console.error("Failed to fetch all system users in main effect:", err);
                     toast({ title: "Error", description: "Could not load system users for enrichment.", variant: "destructive" });
-                    setIsLoading(false); // Stop loading if users fetch fails
+                    setIsLoading(false); 
                 }
             });
     } else if (currentUser && !authLoading && allSystemUsers.length > 0) {
-      // If users are already fetched, initialize project data
       initializeProjectData();
+    } else if (!currentUser && !authLoading) {
+        setIsLoading(false); 
+        router.replace('/login'); 
     }
 
 
     return () => {
       isMounted = false;
       if (tasksListenerUnsubscribe) {
-        // Use the exact query object for detaching the listener
         const tasksQueryPath = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
         off(tasksQueryPath, 'value', tasksListenerUnsubscribe);
         tasksListenerUnsubscribe = undefined;
@@ -290,12 +336,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         projectListenerUnsubscribe = undefined;
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); // Added allSystemUsers dependency
+  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); 
 
 
   const handleTaskCreated = (newTask: Task) => {
-    // RTDB listener handles updates to the task list, no manual addition needed here.
-    // toast({ title: "Task Created", description: `Task "${newTask.title}" has been added.` });
   };
 
   const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
@@ -303,7 +347,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const taskIndex = originalTasks.findIndex(t => t.id === taskId);
     if (taskIndex === -1) return;
 
-    // Optimistic UI update
     const optimisticallyUpdatedTask = { ...originalTasks[taskIndex], columnId: newColumnId };
     const newOptimisticTasks = [...originalTasks];
     newOptimisticTasks[taskIndex] = optimisticallyUpdatedTask;
@@ -311,9 +354,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
-      // RTDB listener will eventually confirm this. No need to set tasks again here if listener is working correctly.
     } catch (error: any) {
-      setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))); // Revert on error
+      setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))); 
       toast({
         title: "Update Failed",
         description: `Could not update column for "${optimisticallyUpdatedTask.title}". ${error.message || ""}`,
@@ -336,7 +378,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
-      // RTDB listener handles UI update for project columns
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
     }
@@ -364,7 +405,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Added", description: `Column "${newColumnToAdd.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
-      // RTDB listener handles UI update for project columns
     } catch (error: any) {
       toast({ title: "Add Column Failed", description: error.message || "Could not add new column.", variant: "destructive" });
     } finally {
@@ -383,7 +423,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   const handleTaskUpdated = (updatedTaskData: Task) => {
     toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.`});
-    // RTDB listener handles UI update for tasks
   };
   
   const handleOpenDeleteColumnDialog = (columnId: string) => {
@@ -415,7 +454,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Deleted", description: "The column has been deleted." });
       setColumnToDeleteId(null);
       setIsDeleteColumnConfirmOpen(false);
-      // RTDB listener handles UI update for project columns
     } catch (error: any) {
       toast({ title: "Delete Column Failed", description: error.message || "Could not delete column.", variant: "destructive" });
     } finally {
@@ -438,7 +476,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     try {
       await deleteTaskData(taskToDelete.id);
       toast({ title: "Task Deleted", description: `Task "${taskToDelete.title}" has been deleted.` });
-      // RTDB listener should handle the UI update
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete task.", variant: "destructive" });
     } finally {
