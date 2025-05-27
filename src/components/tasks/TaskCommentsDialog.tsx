@@ -41,7 +41,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
 
   useEffect(() => {
     if (!isOpen || !task) {
-      setComments([]); // Clear comments when dialog is closed or task is null
+      setComments([]); 
       return;
     }
 
@@ -67,7 +67,6 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
       setIsLoadingComments(false);
     });
 
-    // Cleanup listener on component unmount or when task/isOpen changes
     return () => {
       off(commentsQuery, 'value', unsubscribe);
     };
@@ -76,11 +75,9 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
 
 
   useEffect(() => {
-    // Scroll to bottom when new comments are added or loaded
     if (scrollAreaRef.current) {
-        const scrollViewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]');
+        const scrollViewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]') as HTMLElement;
         if (scrollViewport) {
-          // Defer scroll to ensure DOM has updated and scrollHeight is correct
           setTimeout(() => {
             scrollViewport.scrollTop = scrollViewport.scrollHeight;
           }, 0);
@@ -104,8 +101,6 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
         newCommentText.trim()
       );
       setNewCommentText("");
-      // Toast for success is optional, as the comment will appear in real-time
-      // toast({ title: "Comment Added" }); 
     } catch (error: any) {
       toast({ title: "Error", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -127,7 +122,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-grow border rounded-md" ref={scrollAreaRef}>
+        <ScrollArea className="flex-grow border rounded-md min-h-0" ref={scrollAreaRef}>
           <div className="p-3 space-y-4">
             {isLoadingComments ? (
               <div className="flex justify-center items-center h-32">
