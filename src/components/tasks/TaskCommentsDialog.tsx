@@ -122,7 +122,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
               comments.map(comment => (
                 <div key={comment.id} className="flex items-start space-x-3 p-2 rounded-md bg-muted/50">
                   <Avatar className="h-8 w-8">
-                    <AvatarImage src={comment.userAvatarUrl || undefined} alt={comment.userName} data-ai-hint="person" />
+                    <AvatarImage src={comment.userAvatarUrl || undefined} alt={comment.userName || "User"} data-ai-hint="person" />
                     <AvatarFallback>{comment.userName?.charAt(0).toUpperCase() || <UserCircle className="h-4 w-4" />}</AvatarFallback>
                   </Avatar>
                   <div className="flex-1">
@@ -130,7 +130,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
                       <p className="text-sm font-semibold">{comment.userName}</p>
                       <p className="text-xs text-muted-foreground">
                         {comment.timestamp ? format(new Date(comment.timestamp), "MMM d, h:mm a") : "Sending..."}
-                      </                      </p>
+                      </p>
                     </div>
                     <p className="text-sm whitespace-pre-wrap break-words">{comment.text}</p>
                   </div>
