@@ -19,14 +19,19 @@ export const getUsers = async (): Promise<User[]> => {
   return [];
 };
 
-export const getUserByIdFromDB = async (userId?: string): Promise<User | undefined> => {
-  if (!userId) return undefined;
-  const userSnapshot = await get(dbRef(db, `users/${userId}`));
-  if (userSnapshot.exists()) {
-    return { id: userId, ...userSnapshot.val() } as User;
+// Updated getUserById to be async and fetch from RTDB
+export const getUserById = async (userId?: string): Promise<User | undefined> => {
+  if (!userId || userId === "unassigned") return undefined; // Handle "unassigned" explicitly
+  try {
+    const userSnapshot = await get(dbRef(db, `users/${userId}`));
+    if (userSnapshot.exists()) {
+      return { id: userId, ...userSnapshot.val() } as User;
+    }
+  } catch (error) {
+    console.error(`Error fetching user ${userId}:`, error);
   }
   return undefined;
-}
+};
 
 
 export const updateUserRole = async (userId: string, role: User['role'] | undefined): Promise<User | undefined> => {
@@ -94,10 +99,6 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
   await remove(targetUserRef);
   
   // Clean up from mock data if projects/tasks are still mock-based
-  mockProjects = mockProjects.map(p => ({
-    ...p,
-    members: p.members.filter(memberId => memberId !== targetUserId)
-  }));
   mockTasks = mockTasks.map(t => {
     if (t.assignedTo === targetUserId) {
       return { ...t, assignedTo: undefined };
@@ -265,8 +266,6 @@ export let mockTasks: Task[] = [
   { id: 'task-mvp', title: 'Define MVP Scope for Website', projectId: 'proj-website', assignedTo: 'user-ceo', status: 'To Do', dueDate: '2024-08-15' },
   { id: 'task-market', title: 'Market Research Analysis', projectId: 'proj-website', assignedTo: 'user-cgo', status: 'In Progress', dueDate: '2024-08-20' },
 ];
-// export let mockGroups: Group[] = []; // No longer needed, fetched from RTDB
-// export let mockProjects: Project[] = []; // No longer needed, fetched from RTDB
 
 export const getProjectsByGroupId = async (groupId: string): Promise<Project[]> => {
   const allProjects = await getAllProjects();
@@ -284,13 +283,6 @@ export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
   return [...mockTasks.filter(t => t.assignedTo === userId).map(task => ({...task}))];
 };
 
-// This is used by TaskCard and MyTasks to get user details. Should eventually use RTDB user data.
-export const getUserById = (userId?: string): User | undefined => {
-  if (!userId) return undefined;
-  const userFromMock = mockUsers.find(u => u.id === userId);
-  // In future, this should also check RTDB users if not found in mock, or mockUsers should be populated from RTDB
-  return userFromMock ? {...userFromMock} : undefined; 
-};
 
 export const addTask = async (
   title: string,

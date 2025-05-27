@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
-import { addTask, getUsers, mockUsers } from "@/lib/mock-data";
+import { addTask, getUsers } from "@/lib/mock-data"; // Removed mockUsers, kept getUsers
 import type { Task, Project, User, TaskStatus } from "@/types";
 import { CalendarIcon, Loader2, PlusCircle } from "lucide-react";
 import { format } from "date-fns";
@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 interface CreateTaskDialogProps {
   project: Project;
   onTaskCreated: (newTask: Task) => void;
-  columnStatus?: TaskStatus; // Optional: pre-fill status if created from a specific column
+  columnStatus?: TaskStatus; 
 }
 
 export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: CreateTaskDialogProps) {
@@ -38,18 +38,41 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
   const [assignedTo, setAssignedTo] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState<TaskStatus>(columnStatus || "To Do");
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
-  const [availableUsers, setAvailableUsers] = useState<User[]>([]);
+  
+  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
+  const [availableUsersForDropdown, setAvailableUsersForDropdown] = useState<User[]>([]);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
-    // Use project members if available, otherwise all users
-    const projectMemberIds = project.members || [];
-    const relevantUsers = projectMemberIds.length > 0 
-      ? mockUsers.filter(u => projectMemberIds.includes(u.id))
-      : mockUsers;
-    setAvailableUsers(relevantUsers);
-  }, [project.members]);
+    async function loadUsersAndDetermineAvailable() {
+      if (open) { 
+        setIsLoadingUsers(true);
+        try {
+          const fetchedUsers = await getUsers();
+          setAllSystemUsers(fetchedUsers);
+
+          const projectMemberIds = project.members || [];
+          if (projectMemberIds.length > 0) {
+            const projectMembers = fetchedUsers.filter(u => projectMemberIds.includes(u.id));
+            // If project members are defined, list them. Otherwise, list all users.
+            setAvailableUsersForDropdown(projectMembers.length > 0 ? projectMembers : fetchedUsers);
+          } else {
+            setAvailableUsersForDropdown(fetchedUsers); // If project has no specific members, show all users
+          }
+        } catch (error) {
+          console.error("Failed to load users for assignment:", error);
+          toast({ title: "Error", description: "Failed to load users.", variant: "destructive" });
+          setAvailableUsersForDropdown([]);
+        } finally {
+          setIsLoadingUsers(false);
+        }
+      }
+    }
+    loadUsersAndDetermineAvailable();
+  }, [open, project.members, toast]);
+
 
   useEffect(() => {
     if(columnStatus) {
@@ -69,7 +92,7 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
         title,
         project.id,
         description,
-        assignedTo,
+        assignedTo === "unassigned" ? undefined : assignedTo, // Handle "unassigned"
         status,
         dueDate?.toISOString()
       );
@@ -91,7 +114,7 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="default" size={columnStatus ? "sm" : "default"}> {/* Smaller button if in column */}
+        <Button variant="default" size={columnStatus ? "sm" : "default"}> 
           <PlusCircle className="mr-2 h-4 w-4" /> Add Task
         </Button>
       </DialogTrigger>
@@ -124,17 +147,23 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="assignedTo">Assign To (Optional)</Label>
+              {isLoadingUsers ? (
+                 <div className="flex items-center justify-center h-10 rounded-md border border-input">
+                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                 </div>
+              ) : (
               <Select value={assignedTo} onValueChange={setAssignedTo}>
                 <SelectTrigger id="assignedTo">
                   <SelectValue placeholder="Select user" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
-                  {availableUsers.map(user => (
+                  {availableUsersForDropdown.map(user => (
                     <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="status">Status</Label>
@@ -177,11 +206,11 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading || isLoadingUsers}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} disabled={isLoading}>
-            {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Button type="submit" onClick={handleSubmit} disabled={isLoading || isLoadingUsers}>
+            {(isLoading || isLoadingUsers) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Create Task
           </Button>
         </DialogFooter>

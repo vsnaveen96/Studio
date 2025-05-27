@@ -1,12 +1,12 @@
 
 "use client";
 
-import type { Task, User, TaskStatus } from "@/types";
+import type { Task, User, TaskStatus } from "@/types"; // User is implicitly used via EnrichedTask
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { CalendarDays, Edit2 } from "lucide-react";
-import { getUserById } from "@/lib/mock-data"; // For fetching assignee details
+// getUserById is no longer needed here as enriched task will be passed
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,15 +19,20 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "../ui/button";
 
+// Define EnrichedTask or import if globally defined
+interface EnrichedTask extends Task {
+  assignedUser?: User;
+}
+
 interface TaskCardProps {
-  task: Task;
+  task: EnrichedTask; // Changed to EnrichedTask
   onStatusChange: (taskId: string, newStatus: TaskStatus) => void;
-  onAssignUser?: (taskId: string, userId?: string) => void; // Optional for re-assignment
-  // onEdit?: (task: Task) => void; // For opening an edit dialog
+  onAssignUser?: (taskId: string, userId?: string) => void; 
+  // onEdit?: (task: Task) => void; 
 }
 
 export function TaskCard({ task, onStatusChange, onAssignUser }: TaskCardProps) {
-  const assignedUser = getUserById(task.assignedTo);
+  const assignedUser = task.assignedUser; // Directly use from enriched task
 
   return (
     <Card className="mb-3 hover:shadow-lg transition-shadow duration-200 bg-card">
@@ -69,7 +74,7 @@ export function TaskCard({ task, onStatusChange, onAssignUser }: TaskCardProps) 
                 <TooltipTrigger asChild>
                   <Avatar className="h-6 w-6 border-2 border-background">
                     <AvatarImage src={assignedUser.avatarUrl} alt={assignedUser.name} data-ai-hint={assignedUser.dataAiHint as string} />
-                    <AvatarFallback>{assignedUser.name.charAt(0).toUpperCase()}</AvatarFallback>
+                    <AvatarFallback>{assignedUser.name?.charAt(0).toUpperCase()}</AvatarFallback>
                   </Avatar>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">

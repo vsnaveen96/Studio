@@ -1,16 +1,16 @@
 
 "use client";
 
-import type { Project, Task, TaskStatus } from "@/types";
-import { useEffect, useState, useCallback, use } from "react"; // Added 'use'
-import { getProjectById, getTasksByProjectId, updateTaskStatus } from "@/lib/mock-data";
+import type { Project, Task, TaskStatus, User } from "@/types"; // Added User
+import { useEffect, useState, useCallback, use } from "react"; 
+import { getProjectById, getTasksByProjectId, updateTaskStatus, getUsers, getUserById } from "@/lib/mock-data"; // Added getUsers, getUserById
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { ArrowLeft, FolderKanban, Users, Loader2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { mockUsers, getUserById } from "@/lib/mock-data"; // For member avatars
+// Removed mockUsers import as getUserById will fetch from DB
 import {
   Tooltip,
   TooltipContent,
@@ -19,48 +19,84 @@ import {
 } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Updated params prop type to be a Promise
+// Define EnrichedTask type if not already globally available or import it
+interface EnrichedTask extends Task {
+  assignedUser?: User;
+}
+
+
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
-  const params = use(paramsPromise); // Unwrap the params promise
+  const params = use(paramsPromise); 
 
   const [project, setProject] = useState<Project | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<EnrichedTask[]>([]); // Tasks are now EnrichedTask
+  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); // For storing all users
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchProjectData = useCallback(async () => {
     setIsLoading(true);
-    // Use unwrapped params.projectId
-    const fetchedProject = await getProjectById(params.projectId);
-    if (fetchedProject) {
-      setProject(fetchedProject);
-      // Use unwrapped params.projectId
-      const fetchedTasks = await getTasksByProjectId(params.projectId);
-      setTasks(fetchedTasks);
-    } else {
-      // Handle project not found, e.g., redirect or show error
-      console.error("Project not found");
+    try {
+      const fetchedProject = await getProjectById(params.projectId);
+      const fetchedSystemUsers = await getUsers(); // Fetch all users
+      setAllSystemUsers(fetchedSystemUsers);
+
+      if (fetchedProject) {
+        setProject(fetchedProject);
+        const rawTasks = await getTasksByProjectId(params.projectId);
+        // Enrich tasks with assignedUser objects
+        const enrichedTasks = await Promise.all(
+          rawTasks.map(async (task) => {
+            const assignedUser = await getUserById(task.assignedTo);
+            return { ...task, assignedUser };
+          })
+        );
+        setTasks(enrichedTasks);
+      } else {
+        console.error("Project not found");
+        // Potentially redirect or show an error message component
+      }
+    } catch (error) {
+        console.error("Failed to fetch project data:", error);
+    } finally {
+        setIsLoading(false);
     }
-    setIsLoading(false);
-  }, [params.projectId]); // Dependency uses unwrapped params.projectId
+  }, [params.projectId]); 
 
   useEffect(() => {
     fetchProjectData();
   }, [fetchProjectData]);
 
-  const handleTaskCreated = (newTask: Task) => {
-    setTasks((prevTasks) => [...prevTasks, newTask]);
+  const handleTaskCreated = async (newTask: Task) => { // newTask is Task, needs enrichment
+    const assignedUser = await getUserById(newTask.assignedTo);
+    const enrichedNewTask: EnrichedTask = { ...newTask, assignedUser };
+    setTasks((prevTasks) => [...prevTasks, enrichedNewTask]);
   };
 
   const handleTaskStatusChange = async (taskId: string, newStatus: TaskStatus) => {
-    const updatedTask = await updateTaskStatus(taskId, newStatus);
-    if (updatedTask) {
+    const updatedTaskFromMock = await updateTaskStatus(taskId, newStatus); // This function still returns a basic Task
+    if (updatedTaskFromMock) {
       setTasks(prevTasks => 
-        prevTasks.map(task => task.id === taskId ? { ...task, status: newStatus } : task)
+        prevTasks.map(async task => {
+          if (task.id === taskId) {
+            // Re-enrich the task if status changed, as assignedUser might be needed by TaskCard
+            const assignedUser = await getUserById(updatedTaskFromMock.assignedTo);
+            return { ...task, status: newStatus, assignedTo: updatedTaskFromMock.assignedTo, assignedUser };
+          }
+          return task;
+        }).map(p => p) // Resolve array of promises
+      );
+       // A more direct way to update after status change, assuming assignedTo doesn't change with status
+       setTasks(prevTasks =>
+        prevTasks.map(task =>
+          task.id === taskId
+            ? { ...task, status: newStatus } // assignedUser object is already on the task
+            : task
+        )
       );
     }
   };
 
-  if (isLoading && !project) { // Ensure isLoading is true AND project isn't loaded yet for skeleton
+  if (isLoading && !project) { 
     return (
       <div className="container mx-auto py-4">
         <Skeleton className="h-10 w-48 mb-2" />
@@ -94,7 +130,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const tasksInProgress = tasks.filter((task) => task.status === "In Progress");
   const tasksCompleted = tasks.filter((task) => task.status === "Completed");
 
-  const projectMembers = project.members?.map(memberId => getUserById(memberId)).filter(Boolean) as Project["members"] || [];
+  // Derive projectMembers (User objects) from allSystemUsers and project.member IDs
+  const projectMembers: User[] = project.members
+    ? allSystemUsers.filter(user => project.members.includes(user.id))
+    : [];
 
 
   return (
@@ -113,20 +152,17 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 {project.description && <p className="text-muted-foreground mt-1">{project.description}</p>}
                 <div className="flex items-center space-x-2 mt-2">
                     <Users className="h-5 w-5 text-muted-foreground" />
-                    {projectMembers.map(memberId => {
-                        const member = getUserById(memberId as string);
-                        return member ? (
+                    {projectMembers.map(member => ( // Iterate over User objects directly
                         <Tooltip key={member.id}>
                             <TooltipTrigger>
                                 <Avatar className="h-8 w-8 border-2 border-background shadow-sm">
                                     <AvatarImage src={member.avatarUrl} alt={member.name} data-ai-hint={member.dataAiHint as string}/>
-                                    <AvatarFallback>{member.name.charAt(0).toUpperCase()}</AvatarFallback>
+                                    <AvatarFallback>{member.name?.charAt(0).toUpperCase()}</AvatarFallback>
                                 </Avatar>
                             </TooltipTrigger>
                             <TooltipContent><p>{member.name}</p></TooltipContent>
                         </Tooltip>
-                        ) : null;
-                    })}
+                    ))}
                     {projectMembers.length === 0 && <span className="text-sm text-muted-foreground">No members assigned</span>}
                 </div>
             </div>

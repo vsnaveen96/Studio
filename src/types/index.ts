@@ -4,8 +4,8 @@ export interface User {
   name: string;
   email: string;
   avatarUrl?: string;
-  role?: 'CEO' | 'CGO' | 'CTO' | 'Developer'; // Optional: to map to specific roles
-  dataAiHint?: string; // Added for consistency with mock data generation
+  role?: 'CEO' | 'CGO' | 'CTO' | 'Developer' | null; // Added null
+  dataAiHint?: string; 
 }
 
 export interface Group {
@@ -32,4 +32,10 @@ export interface Task {
   assignedTo?: string; // User ID
   status: TaskStatus;
   dueDate?: string; // ISO date string
+}
+
+// EnrichedTask type for UI components that need populated user details
+export interface EnrichedTask extends Task {
+  projectName?: string;
+  assignedUser?: User; // Full User object for assignee
 }
