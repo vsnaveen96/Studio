@@ -16,8 +16,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "../ui/button";
-import { cn } from "@/lib/utils"; // Import cn utility
-import { isPast, parseISO } from 'date-fns'; // Import date-fns functions
+import { cn } from "@/lib/utils"; 
+import { isPast, parseISO } from 'date-fns'; 
 
 interface TaskCardProps {
   task: EnrichedTask; 
@@ -29,9 +29,7 @@ interface TaskCardProps {
 export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: TaskCardProps) {
   const assignedUser = task.assignedUser; 
 
-  const assignedUserName = assignedUser?.name || "N/A";
-  const assignedUserAvatarUrl = assignedUser?.avatarUrl || undefined; 
-  const assignedUserDataAiHint = assignedUser?.dataAiHint || "person";
+  const assignedUserName = assignedUser?.name || "User"; // Fallback for alt text
   const assignedUserFallbackChar = 
     assignedUser?.name && assignedUser.name.length > 0 
       ? assignedUser.name.charAt(0).toUpperCase() 
@@ -42,13 +40,13 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
   return (
     <Card className={cn(
         "mb-3 hover:shadow-lg transition-shadow duration-200 bg-card",
-        isOverdue && "border-destructive border-2" // Add red border if overdue
+        isOverdue && "border-destructive border-2" 
       )}>
       <CardHeader className="p-4 pb-2">
         <div className="flex justify-between items-start">
           <CardTitle className={cn(
               "text-base font-semibold",
-              isOverdue && "text-destructive" // Change title color if overdue
+              isOverdue && "text-destructive" 
             )}>{task.title}</CardTitle>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -93,9 +91,9 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
                 <TooltipTrigger asChild>
                   <Avatar className="h-6 w-6 border-2 border-background">
                     <AvatarImage 
-                      src={assignedUserAvatarUrl} 
+                      src={assignedUser.avatarUrl || undefined} 
                       alt={assignedUserName} 
-                      data-ai-hint={assignedUserDataAiHint || "person"} 
+                      data-ai-hint={assignedUser.dataAiHint || "person"} 
                     />
                     <AvatarFallback>{assignedUserFallbackChar}</AvatarFallback>
                   </Avatar>

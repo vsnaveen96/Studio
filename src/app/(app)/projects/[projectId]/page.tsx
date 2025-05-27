@@ -6,7 +6,7 @@ import { useEffect, useState, use } from "react";
 import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
-import { EditTaskDialog } from "@/components/tasks/EditTaskDialog"; // Import EditTaskDialog
+import { EditTaskDialog } from "@/components/tasks/EditTaskDialog"; 
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle } from "lucide-react";
@@ -220,8 +220,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const updatedTask = { ...originalTasks[taskIndex], columnId: newColumnId };
     const newTasks = [...originalTasks];
     newTasks[taskIndex] = updatedTask;
-
     setTasks(newTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
+
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
@@ -388,11 +388,15 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                         <Tooltip key={member.id}>
                             <TooltipTrigger>
                                 <Avatar className="h-8 w-8 border-2 border-background shadow-sm">
-                                    <AvatarImage src={member.avatarUrl} alt={member.name} data-ai-hint={member.dataAiHint as string}/>
-                                    <AvatarFallback>{member.name?.charAt(0).toUpperCase()}</AvatarFallback>
+                                    <AvatarImage 
+                                      src={member.avatarUrl || undefined} 
+                                      alt={member.name || "User"} 
+                                      data-ai-hint={member.dataAiHint || "person"}
+                                    />
+                                    <AvatarFallback>{member.name ? member.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
                                 </Avatar>
                             </TooltipTrigger>
-                            <TooltipContent><p>{member.name}</p></TooltipContent>
+                            <TooltipContent><p>{member.name || "Unknown User"}</p></TooltipContent>
                         </Tooltip>
                     ))}
                     {projectMembers.length === 0 && <span className="text-sm text-muted-foreground">No members assigned</span>}

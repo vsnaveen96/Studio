@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import type { User } from "@/types";
 // Updated imports to use RTDB functions
-import { getUsers, updateUserRole, deleteUser as deleteUserFromDB } from "@/lib/mock-data"; 
+import { getUsers, updateUserRole, deleteUser as deleteUserFromDB, adminUpdateUser } from "@/lib/mock-data"; 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -63,12 +63,12 @@ export default function UserManagementPage() {
 
       // Custom sorting logic
       const rolePriority = (role: User['role'] | undefined | null): number => {
-        if (role === 'CEO') return 0; // Should ideally be handled by email check first for the specific CEO
+        if (role === 'CEO') return 0; 
         if (role === 'CGO') return 1;
         if (role === 'CTO') return 2;
         if (role === 'Developer') return 3;
-        if (role) return 4; // Any other defined role not explicitly listed above
-        return 5; // For null or undefined roles (Not Assigned)
+        if (role) return 4; 
+        return 5; 
       };
 
       allUsers.sort((a, b) => {
@@ -202,8 +202,12 @@ export default function UserManagementPage() {
                   <TableCell>
                     <div className="flex items-center space-x-3">
                       <Avatar className="h-9 w-9">
-                        <AvatarImage src={user.avatarUrl} alt={user.name} data-ai-hint={user.dataAiHint as string}/>
-                        <AvatarFallback>{user.name?.charAt(0).toUpperCase()}</AvatarFallback>
+                        <AvatarImage 
+                          src={user.avatarUrl || undefined} 
+                          alt={user.name || "User"} 
+                          data-ai-hint={user.dataAiHint || "person"}
+                        />
+                        <AvatarFallback>{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
                       </Avatar>
                       <span className="font-medium">{user.name}</span>
                       {user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" title="CEO Account"/>}

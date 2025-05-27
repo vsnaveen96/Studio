@@ -74,8 +74,12 @@ function UserNav() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="relative h-10 w-10 rounded-full">
           <Avatar className="h-10 w-10">
-            <AvatarImage src={currentUser.avatarUrl} alt={currentUser.name} data-ai-hint={currentUser.dataAiHint as string}/>
-            <AvatarFallback>{currentUser.name.charAt(0).toUpperCase()}</AvatarFallback>
+            <AvatarImage 
+              src={currentUser.avatarUrl || undefined} 
+              alt={currentUser.name || "User"} 
+              data-ai-hint={currentUser.dataAiHint || "person"}
+            />
+            <AvatarFallback>{currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
@@ -129,9 +133,9 @@ export function AppHeader() {
         const data = snapshot.val();
         if (data) {
           const notificationsArray: NewUserNotification[] = Object.keys(data).map(key => ({
-            id: key, // This is the notification ID, which is also the newUserId
+            id: key, 
             ...(data[key] as Omit<NewUserNotification, 'id'>) 
-          })).sort((a, b) => b.timestamp - a.timestamp); // Sort newest first
+          })).sort((a, b) => b.timestamp - a.timestamp); 
           setNewUserNotifications(notificationsArray);
         } else {
           setNewUserNotifications([]);
@@ -302,4 +306,3 @@ export function AppHeader() {
     </header>
   );
 }
-
