@@ -5,7 +5,7 @@ import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
-import { ref as dbRef, set, serverTimestamp } from "firebase/database"; // Added serverTimestamp
+import { ref as dbRef, set, serverTimestamp } from "firebase/database"; 
 import type { User as AppUser } from "@/types";
 
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,7 @@ export default function LoginPage() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState("login"); // State for active tab
+  const [activeTab, setActiveTab] = useState("login"); 
   const router = useRouter();
   const { toast } = useToast();
 
@@ -43,8 +43,23 @@ export default function LoginPage() {
         if (base64String.length > MAX_PHOTO_SIZE_CHARS) {
           toast({
             title: "Photo Too Large",
-            description: `Photo size exceeds the limit of ${MAX_PHOTO_SIZE_CHARS} characters. Please choose a smaller image.`,
+            description: (
+              <>
+                Photo size exceeds the limit. Please use a smaller image (approx. 7KB).
+                <br />
+                You can reduce image size at:{" "}
+                <a
+                  href="https://image.pi7.org/reduce-image-size-in-kb"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline text-primary hover:text-primary/80"
+                >
+                  image.pi7.org
+                </a>
+              </>
+            ),
             variant: "destructive",
+            duration: 9000,
           });
           setPhotoBase64(null);
           setPhotoPreview(null);
@@ -104,14 +119,13 @@ export default function LoginPage() {
 
         toast({ title: "Account Created", description: "Successfully signed up! Please log in." });
         
-        // Reset form fields for signup tab
         setName("");
         setConfirmPassword("");
         setPhotoBase64(null);
         setPhotoPreview(null);
         setEmail(""); 
         setPassword("");
-        setActiveTab("login"); // Switch to login tab
+        setActiveTab("login"); 
 
       } else { // Login
         await signInWithEmailAndPassword(auth, email, password);
@@ -194,7 +208,7 @@ export default function LoginPage() {
                     </Avatar>
                     <Input id="photo-signup" type="file" accept="image/*" onChange={handlePhotoChange} className="text-sm" disabled={isLoading}/>
                 </div>
-                <p className="text-xs text-muted-foreground">Max 10,000 chars (base64). Small images recommended.</p>
+                <p className="text-xs text-muted-foreground">Max {MAX_PHOTO_SIZE_CHARS / 1000}KB (base64). Small images recommended.</p>
               </div>
             </CardContent>
             <CardFooter>
@@ -209,5 +223,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-    

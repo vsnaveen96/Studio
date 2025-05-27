@@ -50,8 +50,23 @@ export default function ProfilePage() {
         if (base64String.length > MAX_PHOTO_SIZE_CHARS) {
           toast({
             title: "Photo Too Large",
-            description: `Photo size exceeds the limit of ${MAX_PHOTO_SIZE_CHARS} characters for base64. Please choose a smaller image.`,
+            description: (
+              <>
+                Photo size exceeds the limit. Please use a smaller image (approx. 7KB).
+                <br />
+                You can reduce image size at:{" "}
+                <a
+                  href="https://image.pi7.org/reduce-image-size-in-kb"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline text-primary hover:text-primary/80"
+                >
+                  image.pi7.org
+                </a>
+              </>
+            ),
             variant: "destructive",
+            duration: 9000,
           });
           setPhoto(null);
           setPhotoPreview(currentUser?.avatarUrl || null); 
@@ -93,10 +108,9 @@ export default function ProfilePage() {
         setPhotoPreview(currentUser.avatarUrl || null); 
         setStagedDataAiHint(currentUser.dataAiHint);
       } else {
-        // If photo was saved, ensure staged hint matches context for next render
         setStagedDataAiHint(updatedUserForContext.dataAiHint);
       }
-      setPhoto(null); // Clear the staged photo after saving
+      setPhoto(null); 
 
       toast({ title: "Profile Updated", description: "Your profile has been successfully updated." });
     } catch (error: any) {
@@ -178,14 +192,14 @@ export default function ProfilePage() {
               <AvatarImage 
                 src={photoPreview || undefined} 
                 alt={name} 
-                data-ai-hint={(photo ? stagedDataAiHint : currentUser.dataAiHint) as string} 
+                data-ai-hint={(stagedDataAiHint) as string} 
               />
               <AvatarFallback>{name?.charAt(0).toUpperCase() || <ImageIcon className="h-8 w-8 text-muted-foreground"/>}</AvatarFallback>
             </Avatar>
             <div className="space-y-1">
               <Label htmlFor="photo">Profile Photo</Label>
               <Input id="photo" type="file" accept="image/*" onChange={handlePhotoChange} className="text-sm" disabled={isSubmitting}/>
-              <p className="text-xs text-muted-foreground">Max 10,000 chars (base64). Small images recommended.</p>
+              <p className="text-xs text-muted-foreground">Max {MAX_PHOTO_SIZE_CHARS / 1000}KB (base64). Small images recommended.</p>
             </div>
           </div>
           
