@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { editProject as editProjectData, mockUsers } from "@/lib/mock-data"; 
+import { editProject as editProjectData, getUsers } from "@/lib/mock-data"; 
 import type { Project, User } from "@/types";
 import { Loader2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,8 +33,9 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
-  const [availableUsers] = useState<User[]>(mockUsers); // Assuming mockUsers is sufficient
+  const [availableUsers, setAvailableUsers] = useState<User[]>([]); 
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -44,6 +45,26 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
       setTeamMembers(project.members || []);
     }
   }, [project]);
+
+  useEffect(() => {
+    async function loadUsers() {
+      if (isOpen) { // Only load users when the dialog is open
+        setIsLoadingUsers(true);
+        try {
+          const users = await getUsers();
+          setAvailableUsers(users);
+        } catch (error) {
+          console.error("Failed to load users:", error);
+          toast({ title: "Error", description: "Failed to load users for assignment.", variant: "destructive" });
+          setAvailableUsers([]);
+        } finally {
+          setIsLoadingUsers(false);
+        }
+      }
+    }
+    loadUsers();
+  }, [isOpen, toast]);
+
 
   const handleMemberToggle = (userId: string) => {
     setTeamMembers(prev => 
@@ -109,6 +130,13 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
           </div>
           <div className="space-y-2">
             <Label>Assign Team Members (Optional)</Label>
+            {isLoadingUsers ? (
+              <div className="flex items-center justify-center h-20">
+                <Loader2 className="h-5 w-5 animate-spin text-primary" /> 
+              </div>
+            ) : availableUsers.length === 0 ? (
+                <p className="text-sm text-muted-foreground italic p-2 border rounded-md">No users available for assignment.</p>
+            ) : (
             <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
               <div className="space-y-2">
                 {availableUsers.map(user => (
@@ -117,6 +145,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
                       id={`edit-user-${user.id}`}
                       checked={teamMembers.includes(user.id)}
                       onCheckedChange={() => handleMemberToggle(user.id)}
+                      disabled={isLoading}
                     />
                     <Label htmlFor={`edit-user-${user.id}`} className="font-normal cursor-pointer">
                       {user.name} ({user.email})
@@ -125,6 +154,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
                 ))}
               </div>
             </ScrollArea>
+            )}
           </div>
         </div>
         <DialogFooter>
@@ -140,4 +170,3 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     </Dialog>
   );
 }
-

@@ -15,12 +15,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { addProject, getUsers, mockUsers } from "@/lib/mock-data"; // Assuming addProject and getUsers
+import { addProject, getUsers } from "@/lib/mock-data"; 
 import type { Project, Group, User } from "@/types";
 import { Loader2, PlusCircle } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface CreateProjectDialogProps {
   group: Group;
@@ -32,18 +32,29 @@ export function CreateProjectDialog({ group, onProjectCreated }: CreateProjectDi
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
-  const [availableUsers, setAvailableUsers] = useState<User[]>(mockUsers); // Default to mockUsers
+  const [availableUsers, setAvailableUsers] = useState<User[]>([]); 
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const { toast } = useToast();
 
-  // useEffect(() => {
-  //   async function loadUsers() {
-  //     // In a real app, fetch users. For now, use mock.
-  //     // const users = await getUsers();
-  //     // setAvailableUsers(users);
-  //   }
-  //   loadUsers();
-  // }, []);
+  useEffect(() => {
+    async function loadUsers() {
+      if (open) { // Only load users when the dialog is open
+        setIsLoadingUsers(true);
+        try {
+          const users = await getUsers();
+          setAvailableUsers(users);
+        } catch (error) {
+          console.error("Failed to load users:", error);
+          toast({ title: "Error", description: "Failed to load users for assignment.", variant: "destructive" });
+          setAvailableUsers([]); // Set to empty array on error
+        } finally {
+          setIsLoadingUsers(false);
+        }
+      }
+    }
+    loadUsers();
+  }, [open, toast]);
 
   const handleMemberToggle = (userId: string) => {
     setTeamMembers(prev => 
@@ -107,20 +118,31 @@ export function CreateProjectDialog({ group, onProjectCreated }: CreateProjectDi
           </div>
           <div className="space-y-2">
             <Label>Assign Team Members (Optional)</Label>
-            <div className="max-h-40 overflow-y-auto rounded-md border p-2 space-y-2">
-              {availableUsers.map(user => (
-                <div key={user.id} className="flex items-center space-x-2">
-                  <Checkbox
-                    id={`user-${user.id}`}
-                    checked={teamMembers.includes(user.id)}
-                    onCheckedChange={() => handleMemberToggle(user.id)}
-                  />
-                  <Label htmlFor={`user-${user.id}`} className="font-normal cursor-pointer">
-                    {user.name} ({user.email})
-                  </Label>
+            {isLoadingUsers ? (
+              <div className="flex items-center justify-center h-20">
+                <Loader2 className="h-5 w-5 animate-spin text-primary" /> 
+              </div>
+            ) : availableUsers.length === 0 ? (
+                <p className="text-sm text-muted-foreground italic p-2 border rounded-md">No users available for assignment.</p>
+            ) : (
+              <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
+                <div className="space-y-2">
+                {availableUsers.map(user => (
+                  <div key={user.id} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={`user-${user.id}`}
+                      checked={teamMembers.includes(user.id)}
+                      onCheckedChange={() => handleMemberToggle(user.id)}
+                      disabled={isLoading}
+                    />
+                    <Label htmlFor={`user-${user.id}`} className="font-normal cursor-pointer">
+                      {user.name} ({user.email})
+                    </Label>
+                  </div>
+                ))}
                 </div>
-              ))}
-            </div>
+              </ScrollArea>
+            )}
           </div>
         </div>
         <DialogFooter>
