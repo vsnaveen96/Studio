@@ -15,7 +15,7 @@ import { auth, db } from "@/lib/firebase";
 import { updatePassword as firebaseUpdatePassword } from "firebase/auth";
 import { ref as dbRef, update as updateRtdb } from "firebase/database"; 
 import type { User as AppUser } from "@/types";
-import { PasswordInput } from "@/components/ui/PasswordInput"; // Import PasswordInput
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 const MAX_PHOTO_SIZE_CHARS = 10000; // Approx 7.5KB for base64
 
@@ -29,6 +29,7 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [photo, setPhoto] = useState<string | null>(null); 
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [stagedDataAiHint, setStagedDataAiHint] = useState<string | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPasswordLoading, setIsPasswordLoading] = useState(false);
 
@@ -36,6 +37,7 @@ export default function ProfilePage() {
     if (!loading && currentUser) {
       setName(currentUser.name);
       setPhotoPreview(currentUser.avatarUrl || null);
+      setStagedDataAiHint(currentUser.dataAiHint);
     }
   }, [currentUser, loading]);
 
@@ -53,9 +55,11 @@ export default function ProfilePage() {
           });
           setPhoto(null);
           setPhotoPreview(currentUser?.avatarUrl || null); 
+          setStagedDataAiHint(currentUser?.dataAiHint);
         } else {
           setPhoto(base64String); 
           setPhotoPreview(base64String); 
+          setStagedDataAiHint('custom portrait');
         }
       };
       reader.readAsDataURL(file);
@@ -85,7 +89,14 @@ export default function ProfilePage() {
       };
       
       setCurrentUser(updatedUserForContext); 
-      if (!photo) setPhotoPreview(currentUser.avatarUrl || null); 
+      if (!photo) {
+        setPhotoPreview(currentUser.avatarUrl || null); 
+        setStagedDataAiHint(currentUser.dataAiHint);
+      } else {
+        // If photo was saved, ensure staged hint matches context for next render
+        setStagedDataAiHint(updatedUserForContext.dataAiHint);
+      }
+      setPhoto(null); // Clear the staged photo after saving
 
       toast({ title: "Profile Updated", description: "Your profile has been successfully updated." });
     } catch (error: any) {
@@ -118,12 +129,10 @@ export default function ProfilePage() {
       setConfirmPassword("");
     } catch (error: any) {
       console.error("Password update error:", error);
-      // Firebase often requires recent login for password changes.
-      // Providing more specific feedback for common errors can be helpful.
       if (error.code === 'auth/requires-recent-login') {
          toast({
           title: "Re-authentication Required",
-          description: "For security, please log out and log back in before changing your password.", // Simplified message
+          description: "For security, please log out and log back in before changing your password.",
           variant: "destructive",
         });
       } else {
@@ -166,7 +175,11 @@ export default function ProfilePage() {
         <CardContent className="space-y-6">
           <div className="flex items-center space-x-4">
             <Avatar className="h-20 w-20">
-              <AvatarImage src={photoPreview || undefined} alt={name} data-ai-hint={currentUser.dataAiHint as string} />
+              <AvatarImage 
+                src={photoPreview || undefined} 
+                alt={name} 
+                data-ai-hint={(photo ? stagedDataAiHint : currentUser.dataAiHint) as string} 
+              />
               <AvatarFallback>{name?.charAt(0).toUpperCase() || <ImageIcon className="h-8 w-8 text-muted-foreground"/>}</AvatarFallback>
             </Avatar>
             <div className="space-y-1">
