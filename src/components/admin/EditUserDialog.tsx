@@ -14,20 +14,20 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { adminUpdateUser } from "@/lib/mock-data";
+import { adminUpdateUser } from "@/lib/mock-data"; // adminUpdateUser is now RTDB backed
 import type { User } from "@/types";
 import { Loader2 } from "lucide-react";
-import { useAuth } from "@/hooks/useAuth";
+// No longer need useAuth here, ceoUser will be passed as prop
 
 interface EditUserDialogProps {
+  ceoUser: User; // CEO's user object for authorization
   userToEdit: User | null;
   isOpen: boolean;
   onClose: () => void;
   onUserUpdated: (updatedUser: User) => void;
 }
 
-export function EditUserDialog({ userToEdit, isOpen, onClose, onUserUpdated }: EditUserDialogProps) {
-  const { currentUser: ceoUser } = useAuth();
+export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpdated }: EditUserDialogProps) {
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
@@ -46,7 +46,8 @@ export function EditUserDialog({ userToEdit, isOpen, onClose, onUserUpdated }: E
     }
     setIsLoading(true);
     try {
-      const updatedUser = await adminUpdateUser(ceoUser.id, userToEdit.id, name);
+      // adminUpdateUser now updates RTDB and takes ceoUser for auth check
+      const updatedUser = await adminUpdateUser(ceoUser, userToEdit.id, name); 
       if (updatedUser) {
         onUserUpdated(updatedUser);
         toast({ title: "User Updated", description: `${updatedUser.name}'s information has been updated.` });

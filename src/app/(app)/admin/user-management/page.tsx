@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import type { User } from "@/types";
-import { getUsers, updateUserRole, deleteUser as deleteUserFromMock } from "@/lib/mock-data";
+// Updated imports to use RTDB functions from mock-data.ts
+import { getUsers, updateUserRole, deleteUser as deleteUserFromDB } from "@/lib/mock-data"; 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const CEO_EMAIL = "ceo@saraswate.com";
-const ROLES: User['role'][] = ['CGO', 'CTO', 'Developer'];
+const ROLES: Exclude<User['role'], 'CEO' | null | undefined>[] = ['CGO', 'CTO', 'Developer']; // CEO role is not assignable here
 
 export default function UserManagementPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -58,35 +59,36 @@ export default function UserManagementPage() {
   const fetchUsers = async () => {
     setIsLoading(true);
     try {
-      const allUsers = await getUsers();
+      const allUsers = await getUsers(); // getUsers now fetches from RTDB
       setUsers(allUsers);
     } catch (error) {
+      console.error("Failed to fetch users:", error);
       toast({ title: "Error", description: "Failed to fetch users.", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleRoleChange = async (userId: string, newRole: User['role']) => {
+  const handleRoleChange = async (userId: string, newRoleValue: string) => {
+    const newRole = newRoleValue === "undefined" ? undefined : newRoleValue as User['role'];
+    
     if (userId === currentUser?.id && currentUser?.email === CEO_EMAIL) {
       toast({ title: "Action Not Allowed", description: "CEO role cannot be changed.", variant: "destructive"});
-      // Revert select if it's optimistic
-      const user = users.find(u => u.id === userId);
-      if(user) user.role = "CEO"; // Assuming CEO always has role 'CEO'
       return;
     }
     setUpdatingRoleId(userId);
     try {
-      const updatedUser = await updateUserRole(userId, newRole);
+      // updateUserRole now updates RTDB
+      const updatedUser = await updateUserRole(userId, newRole); 
       if (updatedUser) {
         setUsers(prevUsers => prevUsers.map(u => u.id === userId ? updatedUser : u));
-        toast({ title: "Role Updated", description: `${updatedUser.name}'s role updated to ${newRole || 'Not Assigned'}.` });
+        toast({ title: "Role Updated", description: `${updatedUser.name}'s role updated to ${updatedUser.role || 'Not Assigned'}.` });
       } else {
          toast({ title: "Update Failed", description: "Could not update role.", variant: "destructive" });
       }
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update role.", variant: "destructive" });
-      // Revert optimistic UI update if necessary
+      // Revert optimistic UI update by re-fetching
       fetchUsers(); 
     } finally {
       setUpdatingRoleId(null);
@@ -99,6 +101,7 @@ export default function UserManagementPage() {
   };
 
   const handleUserUpdated = (updatedUser: User) => {
+    // Called after adminUpdateUser (RTDB) in EditUserDialog is successful
     setUsers(prevUsers => prevUsers.map(u => u.id === updatedUser.id ? updatedUser : u));
     setIsEditUserDialogOpen(false);
     setUserToEdit(null);
@@ -113,7 +116,8 @@ export default function UserManagementPage() {
     if (!userToDelete || !currentUser) return;
     setIsDeleting(true);
     try {
-      await deleteUserFromMock(currentUser.id, userToDelete.id);
+      // deleteUserFromDB now deletes from RTDB, takes adminUser object
+      await deleteUserFromDB(currentUser, userToDelete.id); 
       setUsers(prevUsers => prevUsers.filter(u => u.id !== userToDelete.id));
       toast({ title: "User Deleted", description: `${userToDelete.name} has been removed.` });
     } catch (error: any) {
@@ -134,7 +138,8 @@ export default function UserManagementPage() {
   }
   
   if (currentUser?.email !== CEO_EMAIL) {
-    return null;
+    // This check is redundant due to useEffect but good for safety
+    return null; 
   }
 
   return (
@@ -167,7 +172,7 @@ export default function UserManagementPage() {
                     <div className="flex items-center space-x-3">
                       <Avatar className="h-9 w-9">
                         <AvatarImage src={user.avatarUrl} alt={user.name} data-ai-hint={user.dataAiHint as string}/>
-                        <AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
+                        <AvatarFallback>{user.name?.charAt(0).toUpperCase()}</AvatarFallback>
                       </Avatar>
                       <span className="font-medium">{user.name}</span>
                       {user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" title="CEO Account"/>}
@@ -178,8 +183,8 @@ export default function UserManagementPage() {
                   <TableCell>
                     {user.email !== CEO_EMAIL ? (
                       <Select
-                        value={user.role || "undefined"} // Handle undefined role for select
-                        onValueChange={(newRole) => handleRoleChange(user.id, newRole === "undefined" ? undefined : newRole as User['role'])}
+                        value={user.role || "undefined"} 
+                        onValueChange={(newRoleValue) => handleRoleChange(user.id, newRoleValue)}
                         disabled={updatingRoleId === user.id}
                       >
                         <SelectTrigger className="w-[180px]">
@@ -188,7 +193,7 @@ export default function UserManagementPage() {
                         </SelectTrigger>
                         <SelectContent>
                           {ROLES.map((role) => (
-                            <SelectItem key={role} value={role!}>
+                            <SelectItem key={role} value={role}>
                               {role}
                             </SelectItem>
                           ))}
@@ -221,8 +226,9 @@ export default function UserManagementPage() {
       </Card>
     </div>
 
-    {userToEdit && (
+    {userToEdit && currentUser && ( // Pass currentUser (CEO) to EditUserDialog
       <EditUserDialog
+        ceoUser={currentUser} 
         userToEdit={userToEdit}
         isOpen={isEditUserDialogOpen}
         onClose={() => { setIsEditUserDialogOpen(false); setUserToEdit(null); }}
