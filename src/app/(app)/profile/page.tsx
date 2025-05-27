@@ -11,11 +11,11 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Loader2, UserCircle, Lock, Image as ImageIcon } from "lucide-react";
-import { auth, db } from "@/lib/firebase"; // Import db for Realtime Database
+import { auth, db } from "@/lib/firebase"; 
 import { updatePassword as firebaseUpdatePassword } from "firebase/auth";
-import { ref as dbRef, update as updateRtdb } from "firebase/database"; // Import RTDB functions
+import { ref as dbRef, update as updateRtdb } from "firebase/database"; 
 import type { User as AppUser } from "@/types";
-
+import { PasswordInput } from "@/components/ui/PasswordInput"; // Import PasswordInput
 
 const MAX_PHOTO_SIZE_CHARS = 10000; // Approx 7.5KB for base64
 
@@ -27,7 +27,7 @@ export default function ProfilePage() {
   const [name, setName] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [photo, setPhoto] = useState<string | null>(null); // Base64 string for new photo
+  const [photo, setPhoto] = useState<string | null>(null); 
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPasswordLoading, setIsPasswordLoading] = useState(false);
@@ -52,10 +52,10 @@ export default function ProfilePage() {
             variant: "destructive",
           });
           setPhoto(null);
-          setPhotoPreview(currentUser?.avatarUrl || null); // Revert preview
+          setPhotoPreview(currentUser?.avatarUrl || null); 
         } else {
-          setPhoto(base64String); // Store the new base64 photo
-          setPhotoPreview(base64String); // Preview the new photo
+          setPhoto(base64String); 
+          setPhotoPreview(base64String); 
         }
       };
       reader.readAsDataURL(file);
@@ -70,23 +70,22 @@ export default function ProfilePage() {
       const updates: Partial<AppUser> = {
         name: name,
       };
-      if (photo) { // If a new photo was selected and processed
+      if (photo) { 
         updates.avatarUrl = photo;
-        updates.dataAiHint = 'custom portrait'; // Indicate it's a custom upload
+        updates.dataAiHint = 'custom portrait'; 
       }
 
       await updateRtdb(userRtdbRef, updates);
 
-      // Construct the updated user object to update the context
       const updatedUserForContext: AppUser = {
-        ...currentUser, // Spread existing currentUser to keep fields like role, email, id
+        ...currentUser, 
         name: name,
-        avatarUrl: photo || currentUser.avatarUrl, // Use new photo if set, else keep old
+        avatarUrl: photo || currentUser.avatarUrl, 
         dataAiHint: photo ? 'custom portrait' : currentUser.dataAiHint,
       };
       
-      setCurrentUser(updatedUserForContext); // Update AuthContext
-      if (!photo) setPhotoPreview(currentUser.avatarUrl || null); // if no new photo, ensure preview matches current avatar
+      setCurrentUser(updatedUserForContext); 
+      if (!photo) setPhotoPreview(currentUser.avatarUrl || null); 
 
       toast({ title: "Profile Updated", description: "Your profile has been successfully updated." });
     } catch (error: any) {
@@ -119,10 +118,12 @@ export default function ProfilePage() {
       setConfirmPassword("");
     } catch (error: any) {
       console.error("Password update error:", error);
+      // Firebase often requires recent login for password changes.
+      // Providing more specific feedback for common errors can be helpful.
       if (error.code === 'auth/requires-recent-login') {
-        toast({
+         toast({
           title: "Re-authentication Required",
-          description: "Please enter your current password to change it.",
+          description: "For security, please log out and log back in before changing your password.", // Simplified message
           variant: "destructive",
         });
       } else {
@@ -150,6 +151,8 @@ export default function ProfilePage() {
     return null;
   }
 
+  const hasProfileChanged = name !== currentUser?.name || !!photo;
+
   return (
     <div className="container mx-auto py-8 max-w-2xl">
       <Card>
@@ -164,7 +167,7 @@ export default function ProfilePage() {
           <div className="flex items-center space-x-4">
             <Avatar className="h-20 w-20">
               <AvatarImage src={photoPreview || undefined} alt={name} data-ai-hint={currentUser.dataAiHint as string} />
-              <AvatarFallback>{name?.charAt(0).toUpperCase()}</AvatarFallback>
+              <AvatarFallback>{name?.charAt(0).toUpperCase() || <ImageIcon className="h-8 w-8 text-muted-foreground"/>}</AvatarFallback>
             </Avatar>
             <div className="space-y-1">
               <Label htmlFor="photo">Profile Photo</Label>
@@ -178,7 +181,7 @@ export default function ProfilePage() {
             <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" disabled={isSubmitting} />
           </div>
           
-          <Button onClick={handleProfileUpdate} disabled={isSubmitting || name === currentUser?.name && !photo} className="w-full sm:w-auto">
+          <Button onClick={handleProfileUpdate} disabled={isSubmitting || !hasProfileChanged} className="w-full sm:w-auto">
             {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Profile Changes
           </Button>
@@ -195,11 +198,11 @@ export default function ProfilePage() {
 
           <div className="space-y-2">
             <Label htmlFor="newPassword">New Password</Label>
-            <Input id="newPassword" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Enter new password" disabled={isPasswordLoading}/>
+            <PasswordInput id="newPassword" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Enter new password" disabled={isPasswordLoading}/>
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirmPassword">Confirm New Password</Label>
-            <Input id="confirmPassword" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm new password" disabled={isPasswordLoading}/>
+            <PasswordInput id="confirmPassword" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm new password" disabled={isPasswordLoading}/>
           </div>
         </CardContent>
         <CardFooter>

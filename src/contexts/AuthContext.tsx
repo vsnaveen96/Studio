@@ -5,9 +5,9 @@ import type { User as FirebaseUser } from "firebase/auth";
 import { onAuthStateChanged } from "firebase/auth";
 import type { ReactNode } from "react";
 import React, { createContext, useEffect, useState } from "react";
-import { auth, db } from "@/lib/firebase"; // db is from firebase.ts, already Realtime Database
+import { auth, db } from "@/lib/firebase"; 
 import type { User as AppUser } from "@/types";
-import { getDatabase, ref as dbRef, get, set } from "firebase/database"; // dbRef is aliased
+import { getDatabase, ref as dbRef, get, set } from "firebase/database"; 
 
 interface AuthContextType {
   currentUser: AppUser | null;
@@ -31,16 +31,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         try {
           const snapshot = await get(userNodeRef);
           if (snapshot.exists()) {
-            setCurrentUser(snapshot.val() as AppUser);
+            setCurrentUser({ id: fbUser.uid, ...snapshot.val() } as AppUser);
           } else {
-            // User exists in Firebase Auth but not in RTDB (e.g., first sign-up)
+            // This case should be less common for new sign-ups if login/page.tsx handles it first.
+            // This acts as a fallback or for users created via other means (e.g. Firebase console)
+            console.warn(`User data not found in RTDB for UID: ${fbUser.uid}. Creating basic record.`);
+            const defaultName = fbUser.displayName || fbUser.email?.split('@')[0] || "New User";
             const newAppUser: AppUser = {
               id: fbUser.uid,
-              name: fbUser.displayName || fbUser.email?.split('@')[0] || "New User",
+              name: defaultName,
               email: fbUser.email!,
-              avatarUrl: fbUser.photoURL || `https://placehold.co/100x100.png?text=${fbUser.email?.[0].toUpperCase() || 'U'}`,
-              dataAiHint: 'person', // Generic hint
-              role: null, // New users don't have a role initially, use null instead of undefined
+              avatarUrl: fbUser.photoURL || `https://placehold.co/100x100.png?text=${defaultName[0]?.toUpperCase() || 'U'}`,
+              dataAiHint: 'person letter', 
+              role: null, 
             };
             await set(userNodeRef, newAppUser);
             setCurrentUser(newAppUser);

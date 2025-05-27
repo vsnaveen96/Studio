@@ -1,10 +1,13 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
+import { ref as dbRef, set } from "firebase/database";
+import type { User as AppUser } from "@/types";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,26 +15,95 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { useToast } from "@/hooks/use-toast";
 import { AppLogo } from "@/components/AppLogo";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2 } from "lucide-react";
+import { Loader2, Image as ImageIcon } from "lucide-react";
+import { PasswordInput } from "@/components/ui/PasswordInput";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+const MAX_PHOTO_SIZE_CHARS = 10000; // Approx 7.5KB for base64
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [name, setName] = useState("");
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
+
+  const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64String = reader.result as string;
+        if (base64String.length > MAX_PHOTO_SIZE_CHARS) {
+          toast({
+            title: "Photo Too Large",
+            description: `Photo size exceeds the limit of ${MAX_PHOTO_SIZE_CHARS} characters. Please choose a smaller image.`,
+            variant: "destructive",
+          });
+          setPhotoBase64(null);
+          setPhotoPreview(null);
+        } else {
+          setPhotoBase64(base64String);
+          setPhotoPreview(base64String);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   const handleAuth = async (isSignUp: boolean = false) => {
     setIsLoading(true);
     try {
       if (isSignUp) {
-        await createUserWithEmailAndPassword(auth, email, password);
+        if (!name.trim()) {
+          toast({ title: "Validation Error", description: "Full name is required.", variant: "destructive" });
+          setIsLoading(false);
+          return;
+        }
+        if (password !== confirmPassword) {
+          toast({ title: "Password Mismatch", description: "Passwords do not match.", variant: "destructive" });
+          setIsLoading(false);
+          return;
+        }
+        if (password.length < 6) {
+          toast({ title: "Password Too Short", description: "Password must be at least 6 characters long.", variant: "destructive" });
+          setIsLoading(false);
+          return;
+        }
+
+        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        const firebaseUser = userCredential.user;
+
+        const newAppUser: AppUser = {
+          id: firebaseUser.uid,
+          name: name,
+          email: firebaseUser.email!,
+          avatarUrl: photoBase64 || `https://placehold.co/100x100.png?text=${name[0]?.toUpperCase() || 'U'}`,
+          dataAiHint: photoBase64 ? 'custom portrait' : 'person letter',
+          role: null,
+        };
+
+        await set(dbRef(db, `users/${firebaseUser.uid}`), newAppUser);
+
         toast({ title: "Account Created", description: "Successfully signed up! Please log in." });
-        // Or automatically log them in:
-        // router.push("/my-tasks"); 
-      } else {
+        // Reset form fields for signup tab, or switch to login tab
+        setName("");
+        setConfirmPassword("");
+        setPhotoBase64(null);
+        setPhotoPreview(null);
+        // Optionally switch tab: find a way to programmatically switch TabsTrigger if needed
+        // For now, user can manually switch or we can clear login fields too
+        setEmail(""); 
+        setPassword("");
+
+      } else { // Login
         await signInWithEmailAndPassword(auth, email, password);
-        router.push("/my-tasks"); // Redirect to a protected page after login
+        router.push("/my-tasks"); 
       }
     } catch (error: any) {
       toast({
@@ -67,7 +139,7 @@ export default function LoginPage() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password-login">Password</Label>
-                <Input id="password-login" type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} />
+                <PasswordInput id="password-login" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} placeholder="Enter your password"/>
               </div>
             </CardContent>
             <CardFooter>
@@ -86,12 +158,31 @@ export default function LoginPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
+                <Label htmlFor="name-signup">Full Name</Label>
+                <Input id="name-signup" type="text" placeholder="Your full name" value={name} onChange={(e) => setName(e.target.value)} disabled={isLoading} />
+              </div>
+              <div className="space-y-2">
                 <Label htmlFor="email-signup">Email</Label>
                 <Input id="email-signup" type="email" placeholder="m@example.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isLoading} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password-signup">Password</Label>
-                <Input id="password-signup" type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} />
+                <PasswordInput id="password-signup" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} placeholder="Choose a password (min 6 chars)"/>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="confirm-password-signup">Confirm Password</Label>
+                <PasswordInput id="confirm-password-signup" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={isLoading} placeholder="Re-enter your password"/>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="photo-signup">Profile Photo (Optional)</Label>
+                <div className="flex items-center gap-4">
+                    <Avatar className="h-16 w-16">
+                        <AvatarImage src={photoPreview || undefined} alt="Photo Preview" />
+                        <AvatarFallback><ImageIcon className="h-8 w-8 text-muted-foreground" /></AvatarFallback>
+                    </Avatar>
+                    <Input id="photo-signup" type="file" accept="image/*" onChange={handlePhotoChange} className="text-sm" disabled={isLoading}/>
+                </div>
+                <p className="text-xs text-muted-foreground">Max 10,000 chars (base64). Small images recommended.</p>
               </div>
             </CardContent>
             <CardFooter>
