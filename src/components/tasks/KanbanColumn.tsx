@@ -19,10 +19,10 @@ interface KanbanColumnProps {
   onTaskColumnChange: (taskId: string, newColumnId: string) => void;
   onTaskCreated: (newTask: Task) => void; 
   onEditTask: (task: EnrichedTask) => void;
-  onDeleteTask: (task: EnrichedTask) => void; // New prop
+  onDeleteTask: (task: EnrichedTask) => void; 
   onSaveColumnName: (columnId: string, newName: string) => void;
   onDeleteColumn: (columnId: string) => void;
-  isCEO: boolean;
+  canManageColumn: boolean; // Renamed from isCEO for clarity
 }
 
 export function KanbanColumn({ 
@@ -32,10 +32,10 @@ export function KanbanColumn({
   onTaskColumnChange, 
   onTaskCreated, 
   onEditTask,
-  onDeleteTask, // Destructure new prop
+  onDeleteTask, 
   onSaveColumnName,
   onDeleteColumn, 
-  isCEO 
+  canManageColumn 
 }: KanbanColumnProps) {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editingName, setEditingName] = useState(column.name);
@@ -46,7 +46,7 @@ export function KanbanColumn({
   }, [column.name]);
 
   const handleStartEdit = () => {
-    if (!isCEO) return;
+    if (!canManageColumn) return;
     setEditingName(column.name);
     setIsEditingName(true);
   };
@@ -57,7 +57,7 @@ export function KanbanColumn({
   };
 
   const handleSaveEdit = () => {
-    if (!isCEO) return;
+    if (!canManageColumn) return;
     if (!editingName.trim()) {
       toast({ title: "Invalid Name", description: "Column name cannot be empty.", variant: "destructive" });
       setEditingName(column.name); 
@@ -72,14 +72,16 @@ export function KanbanColumn({
   
   const columnColor = () => {
     const colors = ["border-t-sky-500", "border-t-amber-500", "border-t-emerald-500", "border-t-rose-500", "border-t-indigo-500"];
-    return colors[column.order % colors.length] || "border-t-gray-500";
+    // Use a consistent color based on order or ID hash if order is not always sequential from 0
+    const orderIndex = column.order % colors.length;
+    return colors[orderIndex] || "border-t-gray-500";
   };
 
   return (
     <Card className={`flex flex-col h-full border-t-4 ${columnColor()} shadow-md`}>
       <CardHeader className="p-4 border-b">
         <div className="flex justify-between items-center gap-2">
-          {isEditingName && isCEO ? (
+          {isEditingName && canManageColumn ? (
             <div className="flex items-center gap-1 flex-grow">
               <Input 
                 value={editingName} 
@@ -98,10 +100,10 @@ export function KanbanColumn({
             </div>
           ) : (
             <div className="flex items-center gap-2 flex-grow">
-              <CardTitle className="text-lg font-semibold flex-grow cursor-default" onClick={isCEO ? handleStartEdit : undefined}>
+              <CardTitle className="text-lg font-semibold flex-grow cursor-default" onClick={canManageColumn ? handleStartEdit : undefined}>
                 {column.name}
               </CardTitle>
-              {isCEO && (
+              {canManageColumn && (
                 <div className="flex items-center">
                   <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={(e) => {e.stopPropagation(); handleStartEdit();}}>
                     <Edit3 className="h-4 w-4"/>
@@ -130,13 +132,16 @@ export function KanbanColumn({
               projectColumns={project.columns || []} 
               onColumnChange={onTaskColumnChange}
               onEditTask={onEditTask}
-              onDeleteTask={onDeleteTask} // Pass onDeleteTask prop
+              onDeleteTask={onDeleteTask} 
+              canManageTask={canManageColumn || task.assignedTo === project.createdBy /* Basic check, can be more granular */}
             />
           ))}
         </CardContent>
       </ScrollArea>
       <CardFooter className="p-2 border-t">
-         <CreateTaskDialog project={project} onTaskCreated={onTaskCreated} initialColumnId={column.id} />
+         { (canManageColumn || project.members.includes(project.createdBy || '')) && /* Allow task creation if user can manage or is a member (basic check) */
+           <CreateTaskDialog project={project} onTaskCreated={onTaskCreated} initialColumnId={column.id} />
+         }
       </CardFooter>
     </Card>
   );

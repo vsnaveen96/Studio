@@ -27,9 +27,10 @@ interface TaskCardProps {
   onColumnChange: (taskId: string, newColumnId: string) => void;
   onEditTask: (task: EnrichedTask) => void;
   onDeleteTask: (task: EnrichedTask) => void; 
+  canManageTask: boolean; // New prop to control edit/delete visibility
 }
 
-export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onDeleteTask }: TaskCardProps) {
+export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onDeleteTask, canManageTask }: TaskCardProps) {
   const assignedUser = task.assignedUser;
   const isOverdue = task.dueDate && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id ? isPast(parseISO(task.dueDate)) : false;
 
@@ -38,30 +39,19 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
   const pointerDownPosRef = React.useRef<{ x: number; y: number } | null>(null);
 
   const handleTriggerPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return; // Only handle primary button interactions
-    
-    // Prevent Radix's default open-on-pointerdown behavior
-    // and also prevent any default action like text selection if dragging starts.
+    if (event.button !== 0) return; 
     event.preventDefault(); 
-    
-    // Capture the pointer to ensure subsequent pointermove and pointerup events
-    // are dispatched to this element, even if the pointer moves outside its bounds.
     (event.target as HTMLElement).setPointerCapture(event.pointerId);
-    
     pointerDownPosRef.current = { x: event.clientX, y: event.clientY };
-    isDraggingRef.current = false; // Reset drag state
+    isDraggingRef.current = false; 
   };
 
   const handleTriggerPointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (!pointerDownPosRef.current || !(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
-      // Not in a pointer down state that we're tracking for this element or pointer not captured
       return;
     }
-
     const deltaX = Math.abs(event.clientX - pointerDownPosRef.current.x);
     const deltaY = Math.abs(event.clientY - pointerDownPosRef.current.y);
-
-    // If moved beyond a small threshold, consider it dragging
     if (deltaX > 5 || deltaY > 5) {
       isDraggingRef.current = true;
     }
@@ -69,21 +59,17 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
 
   const handleTriggerPointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (!(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
-      return; // Event not relevant if pointer wasn't captured by this element
+      return; 
     }
     (event.target as HTMLElement).releasePointerCapture(event.pointerId);
-
     if (!isDraggingRef.current) {
-      // If it wasn't a drag, toggle the menu state
       setMenuOpen((prevOpen) => !prevOpen);
     }
-    
-    // Reset states for the next interaction
     pointerDownPosRef.current = null;
     isDraggingRef.current = false;
   };
   
-  // console.log(`[TaskCard] Task: "${task.title}", Assigned User:`, JSON.parse(JSON.stringify(assignedUser)));
+  // console.log(`[TaskCard] Task: "${task.title}", Assigned User:`, JSON.parse(JSON.stringify(assignedUser || {})));
 
   return (
     <Card className={cn(
@@ -100,35 +86,41 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
             <DropdownMenuTrigger
               className={cn(
                 buttonVariants({ variant: "ghost" }),
-                "h-7 w-7 p-0" // Apply base ghost button styles, then override size and padding
+                "h-7 w-7 p-0" 
               )}
               onPointerDown={handleTriggerPointerDown}
               onPointerMove={handleTriggerPointerMove}
               onPointerUp={handleTriggerPointerUp}
-              // Keyboard accessibility (Enter, Space) is handled by Radix's DropdownMenu component
-              // when 'open' and 'onOpenChange' props are correctly wired up.
             >
               <MoreVertical className="h-4 w-4 text-muted-foreground" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => onEditTask(task)}>
-                <Edit2 className="mr-2 h-4 w-4" />
-                Edit Task
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onDeleteTask(task)} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete Task
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>Move to Column</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={task.columnId}
-                onValueChange={(newColumnId) => onColumnChange(task.id, newColumnId)}
-              >
-                {projectColumns.sort((a,b) => a.order - b.order).map(col => (
-                   <DropdownMenuRadioItem key={col.id} value={col.id}>{col.name}</DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
+              {canManageTask && (
+                <DropdownMenuItem onClick={() => onEditTask(task)}>
+                  <Edit2 className="mr-2 h-4 w-4" />
+                  Edit Task
+                </DropdownMenuItem>
+              )}
+              {canManageTask && (
+                <DropdownMenuItem onClick={() => onDeleteTask(task)} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Delete Task
+                </DropdownMenuItem>
+              )}
+              {(canManageTask && projectColumns.length > 0) && <DropdownMenuSeparator />}
+              {projectColumns.length > 0 && (
+                <>
+                  <DropdownMenuLabel>Move to Column</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={task.columnId}
+                    onValueChange={(newColumnId) => onColumnChange(task.id, newColumnId)}
+                  >
+                    {projectColumns.sort((a,b) => a.order - b.order).map(col => (
+                       <DropdownMenuRadioItem key={col.id} value={col.id}>{col.name}</DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -144,7 +136,7 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
               <span>{new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
             </div>
           )}
-          <div className="flex-grow"></div> {/* Pushes assignee to the right */}
+          <div className="flex-grow"></div> 
           {assignedUser ? (
             <TooltipProvider delayDuration={100}>
               <Tooltip>
