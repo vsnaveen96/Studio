@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import type { User } from "@/types";
 // Updated imports to use RTDB functions
-import { getUsers, updateUserRole, deleteUser as deleteUserFromDB, adminUpdateUser } from "@/lib/mock-data"; 
+import { getUsers, updateUserRole, deleteUser as deleteUserFromDB } from "@/lib/mock-data"; 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -27,7 +27,8 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const CEO_EMAIL = "ceo@saraswate.com";
-const ROLES: Exclude<User['role'], 'CEO' | null | undefined>[] = ['CGO', 'CTO', 'Developer']; // CEO role is not assignable here
+// Updated ROLES to include 'CEO' as an assignable option.
+const ROLES_TO_ASSIGN: ('CEO' | 'CGO' | 'CTO' | 'Developer')[] = ['CEO', 'CGO', 'CTO', 'Developer'];
 
 export default function UserManagementPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -222,7 +223,7 @@ export default function UserManagementPage() {
                         <SelectValue placeholder="Select role" />
                       </SelectTrigger>
                       <SelectContent>
-                        {ROLES.map((role) => (
+                        {ROLES_TO_ASSIGN.map((role) => (
                           <SelectItem key={role} value={role}>
                             {role}
                           </SelectItem>
@@ -285,3 +286,4 @@ export default function UserManagementPage() {
     </>
   );
 }
+
