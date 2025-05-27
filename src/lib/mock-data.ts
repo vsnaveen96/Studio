@@ -1,7 +1,7 @@
 
 import type { User, Group, Project, Task, TaskStatus } from '@/types';
 import { db } from '@/lib/firebase'; 
-import { ref as dbRef, get, set, update, remove, child, push } from 'firebase/database';
+import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp } from 'firebase/database';
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -19,9 +19,8 @@ export const getUsers = async (): Promise<User[]> => {
   return [];
 };
 
-// Updated getUserById to be async and fetch from RTDB
 export const getUserById = async (userId?: string): Promise<User | undefined> => {
-  if (!userId || userId === "unassigned") return undefined; // Handle "unassigned" explicitly
+  if (!userId || userId === "unassigned") return undefined; 
   try {
     const userSnapshot = await get(dbRef(db, `users/${userId}`));
     if (userSnapshot.exists()) {
@@ -98,10 +97,10 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
 
   await remove(targetUserRef);
   
-  // Clean up from mock data if projects/tasks are still mock-based
+  // Clean up tasks assigned to the deleted user from mockTasks
   mockTasks = mockTasks.map(t => {
     if (t.assignedTo === targetUserId) {
-      return { ...t, assignedTo: undefined };
+      return { ...t, assignedTo: undefined }; // Or remove the task, depending on desired behavior
     }
     return t;
   });
@@ -109,13 +108,6 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
   return true;
 };
 
-
-// Still used for project/task member assignment dialogs & initial CEO/fallback user data if RTDB is empty
-export let mockUsers: User[] = [ 
-  { id: 'user-ceo', name: 'Alice Wonderland', email: 'ceo@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=AW', role: 'CEO', dataAiHint: 'woman portrait' },
-  { id: 'user-cgo', name: 'Bob The Builder', email: 'cgo@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=BB', role: 'CGO', dataAiHint: 'man portrait' },
-  { id: 'user-cto', name: 'Charlie Brown', email: 'cto@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=CB', role: 'CTO', dataAiHint: 'man glasses' },
-];
 
 // --- Group Management Functions (RTDB Integrated) ---
 export const getGroups = async (): Promise<Group[]> => {
@@ -135,13 +127,12 @@ export const addGroup = async (groupName: string, description?: string): Promise
   const newGroupId = newGroupRef.key;
   if (!newGroupId) throw new Error("Failed to generate group ID");
 
-  const newGroup: Group = {
-    id: newGroupId,
+  const newGroupData: Omit<Group, 'id'> = { // Store without ID initially
     name: groupName,
     description: description || "",
   };
-  await set(newGroupRef, newGroup);
-  return newGroup;
+  await set(newGroupRef, newGroupData);
+  return { id: newGroupId, ...newGroupData }; // Return with ID
 };
 
 export const editGroup = async (adminUser: User, groupId: string, newName: string, newDescription?: string): Promise<Group | undefined> => {
@@ -149,7 +140,7 @@ export const editGroup = async (adminUser: User, groupId: string, newName: strin
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   const groupRef = dbRef(db, `groups/${groupId}`);
-  const updates: Partial<Group> = { name: newName, description: newDescription || "" };
+  const updates: Partial<Omit<Group, 'id'>> = { name: newName, description: newDescription || "" };
   await update(groupRef, updates);
   
   const updatedSnapshot = await get(groupRef);
@@ -163,18 +154,15 @@ export const deleteGroup = async (adminUser: User, groupId: string): Promise<boo
   if (adminUser.email !== CEO_EMAIL) {
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
-  // 1. Delete associated projects and their tasks (tasks are still mock)
+  
   const allProjects = await getAllProjects();
   const projectsInGroup = allProjects.filter(p => p.groupId === groupId);
 
   for (const project of projectsInGroup) {
-    // Delete tasks associated with this project (from mockTasks)
     mockTasks = mockTasks.filter(task => task.projectId !== project.id);
-    // Delete the project itself from RTDB
     await remove(dbRef(db, `projects/${project.id}`));
   }
 
-  // 2. Delete the group
   await remove(dbRef(db, `groups/${groupId}`));
   return true;
 };
@@ -188,7 +176,7 @@ export const getAllProjects = async (): Promise<Project[]> => {
     return Object.keys(projectsData).map(key => ({
       id: key,
       ...projectsData[key],
-      members: projectsData[key].members || [] // Ensure members is an array
+      members: projectsData[key].members || [] 
     } as Project));
   }
   return [];
@@ -201,7 +189,7 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     return { 
       id: projectId, 
       ...projectData,
-      members: projectData.members || [] // Ensure members is an array
+      members: projectData.members || [] 
     } as Project;
   }
   return undefined;
@@ -212,15 +200,14 @@ export const addProject = async (projectName: string, groupId: string, descripti
   const newProjectId = newProjectRef.key;
   if (!newProjectId) throw new Error("Failed to generate project ID");
 
-  const newProject: Project = {
-    id: newProjectId,
+  const newProjectData: Omit<Project, 'id'> = { // Store without ID
     name: projectName,
     groupId,
     description: description || "",
     members: members || []
   };
-  await set(newProjectRef, newProject);
-  return newProject;
+  await set(newProjectRef, newProjectData);
+  return { id: newProjectId, ...newProjectData }; // Return with ID
 };
 
 export const editProject = async (adminUser: User, projectId: string, newName: string, newDescription?: string, newMembers?: string[]): Promise<Project | undefined> => {
@@ -228,7 +215,7 @@ export const editProject = async (adminUser: User, projectId: string, newName: s
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   const projectRef = dbRef(db, `projects/${projectId}`);
-  const updates: Partial<Project> = { 
+  const updates: Partial<Omit<Project, 'id'>> = { 
     name: newName, 
     description: newDescription || "",
     members: newMembers || []
@@ -251,20 +238,16 @@ export const deleteProject = async (adminUser: User, projectId: string): Promise
   if (adminUser.email !== CEO_EMAIL) {
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
-  // Delete tasks associated with this project (from mockTasks)
   mockTasks = mockTasks.filter(task => task.projectId !== projectId);
-  
-  // Delete the project from RTDB
   await remove(dbRef(db, `projects/${projectId}`));
   return true;
 };
 
 
 // --- Task Management (Still Mock) ---
-// Keep mockTasks array for now as tasks are not migrated to RTDB in this step.
 export let mockTasks: Task[] = [ 
-  { id: 'task-mvp', title: 'Define MVP Scope for Website', projectId: 'proj-website', assignedTo: 'user-ceo', status: 'To Do', dueDate: '2024-08-15' },
-  { id: 'task-market', title: 'Market Research Analysis', projectId: 'proj-website', assignedTo: 'user-cgo', status: 'In Progress', dueDate: '2024-08-20' },
+  { id: 'task-mvp-initial', title: 'Define MVP Scope for Website', projectId: 'proj-website-initial', assignedTo: 'user-ceo-initial', status: 'To Do', dueDate: '2024-08-15' },
+  { id: 'task-market-initial', title: 'Market Research Analysis', projectId: 'proj-website-initial', assignedTo: 'user-cgo-initial', status: 'In Progress', dueDate: '2024-08-20' },
 ];
 
 export const getProjectsByGroupId = async (groupId: string): Promise<Project[]> => {
@@ -274,12 +257,12 @@ export const getProjectsByGroupId = async (groupId: string): Promise<Project[]> 
 
 
 export const getTasksByProjectId = async (projectId: string): Promise<Task[]> => {
-  await new Promise(resolve => setTimeout(resolve, 50)); // Simulate async
+  // Removed artificial setTimeout
   return [...mockTasks.filter(t => t.projectId === projectId).map(task => ({...task}))];
 };
 
 export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
-  await new Promise(resolve => setTimeout(resolve, 50)); // Simulate async
+  // Removed artificial setTimeout
   return [...mockTasks.filter(t => t.assignedTo === userId).map(task => ({...task}))];
 };
 
@@ -288,17 +271,16 @@ export const addTask = async (
   title: string,
   projectId: string,
   description?: string,
-  assignedTo?: string, // User ID
+  assignedTo?: string, 
   status: TaskStatus = 'To Do',
-  dueDate?: string // ISO date string
+  dueDate?: string 
 ): Promise<Task> => {
-  await new Promise(resolve => setTimeout(resolve, 50)); // Simulate async
   const newTask: Task = {
-    id: `task-${Date.now()}`, // Simple ID generation for mock
+    id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`, 
     title,
     projectId,
     description,
-    assignedTo,
+    assignedTo: assignedTo || undefined, // Ensure it's undefined if not provided
     status,
     dueDate
   };
@@ -307,7 +289,6 @@ export const addTask = async (
 };
 
 export const updateTaskStatus = async (taskId: string, newStatus: TaskStatus): Promise<Task | undefined> => {
-  await new Promise(resolve => setTimeout(resolve, 50)); // Simulate async
   const taskIndex = mockTasks.findIndex(t => t.id === taskId);
   if (taskIndex !== -1) {
     mockTasks[taskIndex].status = newStatus;
@@ -317,11 +298,12 @@ export const updateTaskStatus = async (taskId: string, newStatus: TaskStatus): P
 };
 
 export const updateTaskAssignment = async (taskId: string, assignedTo?: string): Promise<Task | undefined> => {
-  await new Promise(resolve => setTimeout(resolve, 50)); // Simulate async
   const taskIndex = mockTasks.findIndex(t => t.id === taskId);
   if (taskIndex !== -1) {
-    mockTasks[taskIndex].assignedTo = assignedTo;
+    mockTasks[taskIndex].assignedTo = assignedTo || undefined; // Ensure undefined if empty
     return {...mockTasks[taskIndex]};
   }
   return undefined;
 }
+
+    
