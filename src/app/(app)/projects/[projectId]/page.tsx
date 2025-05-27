@@ -1,14 +1,14 @@
 
 "use client";
 
-import type { Project, TaskStatus, User, EnrichedTask } from "@/types"; 
+import type { Project, TaskStatus, User, EnrichedTask, Task } from "@/types"; 
 import { useEffect, useState, useCallback, use } from "react"; 
-import { getProjectById, getTasksByProjectId, updateTaskStatus, getUsers, getUserById } from "@/lib/mock-data"; 
+import { getProjectById, updateTaskStatus, getUsers, getUserById } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2 } from "lucide-react"; // Renamed Users to UsersIconHost
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Tooltip,
@@ -17,96 +17,114 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/hooks/use-toast"; // Import useToast
+import { useToast } from "@/hooks/use-toast";
+import { db } from "@/lib/firebase";
+import { ref as dbRef, onValue, query, orderByChild, equalTo, type Unsubscribe } from "firebase/database";
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
   const params = use(paramsPromise); 
-  const { toast } = useToast(); // Initialize toast
+  const { toast } = useToast(); 
 
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<EnrichedTask[]>([]); 
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); 
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchProjectAndTasks = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const fetchedProject = await getProjectById(params.projectId);
-      const fetchedSystemUsers = await getUsers(); 
-      setAllSystemUsers(fetchedSystemUsers);
-
-      if (fetchedProject) {
-        setProject(fetchedProject);
-        const rawTasks = await getTasksByProjectId(params.projectId); 
-        
-        const enrichedTasksPromises = rawTasks.map(async (task) => {
-          const assignedUser = task.assignedTo ? await getUserById(task.assignedTo) : undefined;
-          return { ...task, assignedUser, projectName: fetchedProject.name }; // Add projectName here
-        });
-        const enrichedTasks = await Promise.all(enrichedTasksPromises);
-        setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
-      } else {
-        console.error("Project not found");
-        setProject(null);
-        setTasks([]);
-      }
-    } catch (error) {
-        console.error("Failed to fetch project data:", error);
-        setProject(null);
-        setTasks([]);
-    } finally {
-        setIsLoading(false);
-    }
-  }, [params.projectId]); 
-
   useEffect(() => {
-    fetchProjectAndTasks();
-  }, [fetchProjectAndTasks]);
+    let isMounted = true;
+    let tasksListenerUnsubscribe: Unsubscribe | undefined;
 
-  const handleTaskCreated = async (newTask: Task) => { 
-    const assignedUser = newTask.assignedTo ? await getUserById(newTask.assignedTo) : undefined;
-    const enrichedNewTask: EnrichedTask = { ...newTask, assignedUser, projectName: project?.name };
-    setTasks((prevTasks) => [...prevTasks, enrichedNewTask].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+    const initializePage = async () => {
+      if (!isMounted || !params.projectId) return;
+      setIsLoading(true);
+
+      try {
+        // Fetch project details and all users once
+        const projectData = await getProjectById(params.projectId);
+        if (!isMounted) return; // Check mount status after each await
+        setProject(projectData);
+
+        const usersData = await getUsers();
+        if (!isMounted) return;
+        setAllSystemUsers(usersData);
+        
+        if (projectData) {
+          // Set up real-time listener for tasks
+          const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
+          
+          tasksListenerUnsubscribe = onValue(tasksQuery, (snapshot) => {
+            if (!isMounted) return;
+            const tasksFromDb: Task[] = [];
+            snapshot.forEach(childSnapshot => {
+              tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
+            });
+
+            const enriched = tasksFromDb.map(task => ({
+              ...task,
+              assignedUser: task.assignedTo ? usersData.find(u => u.id === task.assignedTo) : undefined,
+              projectName: projectData.name, // Use projectData from the outer scope
+            })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            
+            setTasks(enriched);
+            if (isLoading) setIsLoading(false); // Ensure loading is set to false after first successful task data load
+          }, (error) => {
+            console.error("Firebase tasks listener error:", error);
+            toast({ title: "Error Listening to Tasks", description: error.message || "Could not sync tasks in real-time.", variant: "destructive" });
+            if (isMounted && isLoading) setIsLoading(false);
+          });
+        } else {
+          // Project not found
+          setTasks([]);
+          if (isMounted && isLoading) setIsLoading(false);
+        }
+      } catch (error: any) {
+        console.error("Failed to initialize project page:", error);
+        toast({ title: "Error Loading Project", description: error.message || "Failed to load project details.", variant: "destructive" });
+        if (isMounted && isLoading) setIsLoading(false);
+      }
+    };
+
+    initializePage();
+
+    return () => {
+      isMounted = false;
+      if (tasksListenerUnsubscribe) {
+        tasksListenerUnsubscribe();
+      }
+    };
+  }, [params.projectId, toast]); // Removed isLoading from dependencies
+
+  // handleTaskCreated: The onValue listener will pick up new tasks.
+  // CreateTaskDialog already shows a success toast.
+  const handleTaskCreated = (newTask: Task) => {
+    // Optionally, show a project-specific toast or log here if needed
+    // The main task list update is handled by the onValue listener
   };
 
   const handleTaskStatusChange = async (taskId: string, newStatus: TaskStatus) => {
-    const originalTasks = [...tasks]; // Keep a copy for potential revert
+    const originalTasks = [...tasks];
+    
+    // Optimistic UI update
+    setTasks(prevTasks => 
+      prevTasks.map(task => 
+        task.id === taskId ? { ...task, status: newStatus } : task
+      ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    );
 
-    // Optimistically update the UI
-    setTasks(prevTasks => {
-      const newTasksArray = prevTasks.map(task => {
-        if (task.id === taskId) {
-          return {
-            ...task, // Keep all enriched properties
-            status: newStatus,
-          };
-        }
-        return task;
-      });
-      return newTasksArray.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    });
-
-    // Attempt to update the database
     try {
       const updateResult = await updateTaskStatus(taskId, newStatus);
-
-      if (!updateResult) { // Check if updateResult is undefined or indicates failure
-        console.error(`Failed to update status for task ${taskId} in RTDB.`);
-        setTasks(originalTasks); // Revert to the original tasks
-        const failedTaskTitle = originalTasks.find(t => t.id === taskId)?.title || "this task";
-        toast({
-          title: "Update Failed",
-          description: `Could not update status for "${failedTaskTitle}". Please try again.`,
-          variant: "destructive",
-        });
+      if (!updateResult) { // If updateTaskStatus indicates failure (e.g., returns undefined)
+        throw new Error("Failed to update status in database.");
       }
-      // If updateResult is truthy, DB update was successful, UI is already updated.
-    } catch (error) {
-      console.error(`Error during task status update for ${taskId}:`, error);
-      setTasks(originalTasks); // Revert to the original tasks
+      // If successful, the onValue listener will eventually update the state
+      // from the database, confirming the change.
+    } catch (error: any) {
+      // Revert optimistic update on failure
+      setTasks(originalTasks);
+      const failedTaskTitle = originalTasks.find(t => t.id === taskId)?.title || "this task";
       toast({
-        title: "Update Error",
-        description: "An unexpected error occurred while updating task status.",
+        title: "Update Failed",
+        description: `Could not update status for "${failedTaskTitle}". ${error.message || ""}`,
         variant: "destructive",
       });
     }
@@ -147,7 +165,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const tasksInProgress = tasks.filter((task) => task.status === "In Progress");
   const tasksCompleted = tasks.filter((task) => task.status === "Completed");
 
-  const projectMembers: User[] = project.members
+  // Derive projectMembers from allSystemUsers and project.members
+  const projectMembers: User[] = project.members && allSystemUsers.length > 0
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
 
@@ -195,3 +214,4 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
+
