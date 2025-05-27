@@ -28,7 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const CEO_EMAIL = "ceo@saraswate.com"; // Maintained for CEO specific logic if any outside RBAC
+const CEO_EMAIL = "ceo@saraswate.com"; 
 
 interface GroupWithProjects extends Group {
   projects: Project[];
@@ -39,7 +39,7 @@ interface ProjectItemProps {
   currentUser: User | null;
   onEditProject: (project: Project) => void;
   onDeleteProject: (projectId: string) => void;
-  canManage: boolean; // New prop to control visibility of edit/delete
+  canManage: boolean; 
 }
 
 function ProjectItem({ project, currentUser, onEditProject, onDeleteProject, canManage }: ProjectItemProps) {
@@ -87,7 +87,8 @@ export default function GroupsPage() {
   const [projectToDeleteId, setProjectToDeleteId] = useState<string | null>(null);
   const [isDeleteProjectConfirmOpen, setIsDeleteProjectConfirmOpen] = useState(false);
 
-  const canCurrentUserCreateGroup = currentUser?.role === 'CEO' || currentUser?.role === 'CTO';
+  // Updated condition for creating a group
+  const canCurrentUserCreateGroup = currentUser && (currentUser.email === CEO_EMAIL || currentUser.role === 'CTO');
 
   const fetchAllData = useCallback(async () => {
     setIsLoading(true);
@@ -127,13 +128,13 @@ export default function GroupsPage() {
   const canManageGroup = (group: Group): boolean => {
     if (!currentUser) return false;
     // CEO can manage any group. CTO can manage groups they created.
-    return currentUser.role === 'CEO' || (currentUser.role === 'CTO' && group.createdBy === currentUser.id);
+    return currentUser.email === CEO_EMAIL || (currentUser.role === 'CTO' && group.createdBy === currentUser.id);
   };
 
   const canManageProject = (project: Project): boolean => {
     if (!currentUser) return false;
     // CEO can manage any project. CTO can manage projects they created.
-    return currentUser.role === 'CEO' || (currentUser.role === 'CTO' && project.createdBy === currentUser.id);
+    return currentUser.email === CEO_EMAIL || (currentUser.role === 'CTO' && project.createdBy === currentUser.id);
   };
 
 
@@ -201,7 +202,7 @@ export default function GroupsPage() {
     setIsEditProjectDialogOpen(false);
   };
   
-  const handleOpenDeleteProjectDialog = (project: Project) => { // Changed to accept project object
+  const handleOpenDeleteProjectDialog = (project: Project) => { 
      if (!canManageProject(project)) {
         toast({title: "Access Denied", description: "You don't have permission to delete this project.", variant: "destructive"});
         return;
@@ -213,7 +214,6 @@ export default function GroupsPage() {
   const handleConfirmDeleteProject = async () => {
     if (!projectToDeleteId || !currentUser) return;
     
-    // Fetch project again to confirm createdBy before deletion, for safety
     const projectBeingDeleted = groupsWithProjects.flatMap(g => g.projects).find(p => p.id === projectToDeleteId);
     if (!projectBeingDeleted || !canManageProject(projectBeingDeleted)) {
         toast({title: "Access Denied", description: "You don't have permission to delete this project or project not found.", variant: "destructive"});
@@ -273,15 +273,16 @@ export default function GroupsPage() {
            <Users className="h-8 w-8 text-primary" />
            <h1 className="text-3xl font-bold tracking-tight">Groups & Projects</h1>
         </div>
-        {currentUser && (currentUser.role === 'CEO' || currentUser.role === 'CTO') && <CreateGroupDialog currentUser={currentUser} onGroupCreated={handleGroupCreated} />}
+        {/* Updated visibility condition for CreateGroupDialog */}
+        {canCurrentUserCreateGroup && currentUser && <CreateGroupDialog currentUser={currentUser} onGroupCreated={handleGroupCreated} />}
       </div>
 
-      {groupsWithProjects.length === 0 && !(currentUser?.role === 'CEO' || currentUser?.role === 'CTO') ? (
+      {groupsWithProjects.length === 0 && !canCurrentUserCreateGroup ? (
          <Card className="text-center p-10">
           <CardTitle>No groups found.</CardTitle>
           <CardDescription className="mt-2">Contact an administrator to create groups.</CardDescription>
         </Card>
-      ) : groupsWithProjects.length === 0 && (currentUser?.role === 'CEO' || currentUser?.role === 'CTO') ? (
+      ) : groupsWithProjects.length === 0 && canCurrentUserCreateGroup ? (
         <Card className="text-center p-10">
           <CardTitle>No groups found.</CardTitle>
           <CardDescription className="mt-2">Create a group to get started.</CardDescription>
@@ -316,7 +317,7 @@ export default function GroupsPage() {
                         project={project} 
                         currentUser={currentUser}
                         onEditProject={handleOpenEditProjectDialog}
-                        onDeleteProject={() => handleOpenDeleteProjectDialog(project)} // Pass project object
+                        onDeleteProject={() => handleOpenDeleteProjectDialog(project)} 
                         canManage={canManageProject(project)}
                       />
                     ))}
@@ -427,5 +428,3 @@ export default function GroupsPage() {
     </>
   );
 }
-
-    
