@@ -59,7 +59,30 @@ export default function UserManagementPage() {
   const fetchUsers = async () => {
     setIsLoading(true);
     try {
-      const allUsers = await getUsers(); 
+      let allUsers = await getUsers(); 
+
+      // Custom sorting logic
+      const rolePriority = (role: User['role'] | undefined | null): number => {
+        if (role === 'CEO') return 0;
+        if (role === 'CGO') return 1;
+        if (role === 'CTO') return 2;
+        if (role === 'Developer') return 3;
+        if (role) return 4; // Any other defined role not explicitly listed above
+        return 5; // For null or undefined roles (Not Assigned)
+      };
+
+      allUsers.sort((a, b) => {
+        const priorityA = rolePriority(a.role);
+        const priorityB = rolePriority(b.role);
+
+        if (priorityA !== priorityB) {
+          return priorityA - priorityB;
+        }
+
+        // If priorities are the same (e.g., both Developers or both Not Assigned), sort by name
+        return (a.name || '').localeCompare(b.name || '');
+      });
+
       setUsers(allUsers);
     } catch (error) {
       console.error("Failed to fetch users:", error);
@@ -80,7 +103,8 @@ export default function UserManagementPage() {
     try {
       const updatedUser = await updateUserRole(userId, newRole); 
       if (updatedUser) {
-        setUsers(prevUsers => prevUsers.map(u => u.id === userId ? updatedUser : u));
+        // Refetch users to apply sorting after role change
+        fetchUsers(); 
         toast({ title: "Role Updated", description: `${updatedUser.name}'s role updated to ${updatedUser.role || 'Not Assigned'}.` });
       } else {
          toast({ title: "Update Failed", description: "Could not update role.", variant: "destructive" });
@@ -99,7 +123,8 @@ export default function UserManagementPage() {
   };
 
   const handleUserUpdated = (updatedUser: User) => {
-    setUsers(prevUsers => prevUsers.map(u => u.id === updatedUser.id ? updatedUser : u));
+    // Refetch users to apply sorting after name change
+    fetchUsers();
     setIsEditUserDialogOpen(false);
     setUserToEdit(null);
   };
@@ -114,12 +139,13 @@ export default function UserManagementPage() {
     setIsDeleting(true);
     try {
       await deleteUserFromDB(currentUser, userToDelete.id); 
-      setUsers(prevUsers => prevUsers.filter(u => u.id !== userToDelete.id));
+      // Refetch users to update list and apply sorting
+      fetchUsers();
       toast({ 
         title: "User Data Removed", 
         description: `${userToDelete.name}'s data has been removed from the application database. Their authentication account may still exist. If re-registration with the same email is needed, the Firebase Auth record might require manual deletion from the Firebase Console.`,
-        variant: "default", // Keep it default, but could be 'warning' if a variant existed
-        duration: 9000, // Longer duration for this important info
+        variant: "default",
+        duration: 9000, 
       });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete user.", variant: "destructive" });
