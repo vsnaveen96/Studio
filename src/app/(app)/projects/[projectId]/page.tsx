@@ -1,16 +1,15 @@
 
 "use client";
 
-import type { Project, Task, TaskStatus, User } from "@/types"; // Added User
+import type { Project, Task, TaskStatus, User } from "@/types"; 
 import { useEffect, useState, useCallback, use } from "react"; 
-import { getProjectById, getTasksByProjectId, updateTaskStatus, getUsers, getUserById } from "@/lib/mock-data"; // Added getUsers, getUserById
+import { getProjectById, getTasksByProjectId, updateTaskStatus, getUsers, getUserById } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { ArrowLeft, FolderKanban, Users, Loader2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-// Removed mockUsers import as getUserById will fetch from DB
 import {
   Tooltip,
   TooltipContent,
@@ -19,84 +18,77 @@ import {
 } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Define EnrichedTask type if not already globally available or import it
 interface EnrichedTask extends Task {
   assignedUser?: User;
 }
-
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
   const params = use(paramsPromise); 
 
   const [project, setProject] = useState<Project | null>(null);
-  const [tasks, setTasks] = useState<EnrichedTask[]>([]); // Tasks are now EnrichedTask
-  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); // For storing all users
+  const [tasks, setTasks] = useState<EnrichedTask[]>([]); 
+  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); 
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchProjectData = useCallback(async () => {
+  const fetchProjectAndTasks = useCallback(async () => {
     setIsLoading(true);
     try {
       const fetchedProject = await getProjectById(params.projectId);
-      const fetchedSystemUsers = await getUsers(); // Fetch all users
+      const fetchedSystemUsers = await getUsers(); 
       setAllSystemUsers(fetchedSystemUsers);
 
       if (fetchedProject) {
         setProject(fetchedProject);
-        const rawTasks = await getTasksByProjectId(params.projectId);
-        // Enrich tasks with assignedUser objects
-        const enrichedTasks = await Promise.all(
-          rawTasks.map(async (task) => {
-            const assignedUser = await getUserById(task.assignedTo);
-            return { ...task, assignedUser };
-          })
-        );
-        setTasks(enrichedTasks);
+        const rawTasks = await getTasksByProjectId(params.projectId); // Fetches from RTDB
+        
+        const enrichedTasksPromises = rawTasks.map(async (task) => {
+          const assignedUser = task.assignedTo ? await getUserById(task.assignedTo) : undefined;
+          return { ...task, assignedUser };
+        });
+        const enrichedTasks = await Promise.all(enrichedTasksPromises);
+        setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); // Sort by creation date
       } else {
         console.error("Project not found");
-        // Potentially redirect or show an error message component
+        setProject(null);
+        setTasks([]);
       }
     } catch (error) {
         console.error("Failed to fetch project data:", error);
+        setProject(null);
+        setTasks([]);
     } finally {
         setIsLoading(false);
     }
   }, [params.projectId]); 
 
   useEffect(() => {
-    fetchProjectData();
-  }, [fetchProjectData]);
+    fetchProjectAndTasks();
+  }, [fetchProjectAndTasks]);
 
-  const handleTaskCreated = async (newTask: Task) => { // newTask is Task, needs enrichment
-    const assignedUser = await getUserById(newTask.assignedTo);
+  const handleTaskCreated = async (newTask: Task) => { 
+    // Enrich the newly created task before adding to local state
+    const assignedUser = newTask.assignedTo ? await getUserById(newTask.assignedTo) : undefined;
     const enrichedNewTask: EnrichedTask = { ...newTask, assignedUser };
-    setTasks((prevTasks) => [...prevTasks, enrichedNewTask]);
+    setTasks((prevTasks) => [...prevTasks, enrichedNewTask].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+    // Optionally, could call fetchProjectAndTasks() again to ensure perfect sync,
+    // but adding locally is faster for UI.
   };
 
   const handleTaskStatusChange = async (taskId: string, newStatus: TaskStatus) => {
-    // 1. Call the function that updates the "backend" (mockTasks array for now)
-    const updatedBasicTask = await updateTaskStatus(taskId, newStatus); // This updates mockTasks
+    const updatedBasicTask = await updateTaskStatus(taskId, newStatus); // Updates RTDB
 
     if (updatedBasicTask) {
-      // 2. Update the local `tasks` (EnrichedTask[]) state
-      setTasks(prevEnrichedTasks =>
-        prevEnrichedTasks.map(enrichedTask => {
-          if (enrichedTask.id === taskId) {
-            // Preserve existing enrichment (projectName, assignedUser is already on enrichedTask)
-            // Apply the new status from the backend's response
-            // If assignedTo ID could change with status update, assignedUser would need re-fetching.
-            // For now, updateTaskStatus in mock-data.ts only changes status.
-            return {
-              ...enrichedTask,
-              status: updatedBasicTask.status, 
-              // assignedTo: updatedBasicTask.assignedTo, // if this could change
-            };
-          }
-          return enrichedTask;
-        })
-      );
+      // Refetch all tasks for this project to ensure UI consistency
+      // This is simpler than trying to manually update the enrichment of a single task.
+      const rawTasks = await getTasksByProjectId(params.projectId);
+      const enrichedTasksPromises = rawTasks.map(async (task) => {
+        const assignedUser = task.assignedTo ? await getUserById(task.assignedTo) : undefined;
+        return { ...task, assignedUser };
+      });
+      const enrichedTasks = await Promise.all(enrichedTasksPromises);
+      setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
     } else {
-      console.error(`Failed to update status for task ${taskId} in the backend.`);
-      // Optionally, show a toast message to the user if the update fails
+      console.error(`Failed to update status for task ${taskId} in RTDB.`);
     }
   };
 
@@ -134,7 +126,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const tasksInProgress = tasks.filter((task) => task.status === "In Progress");
   const tasksCompleted = tasks.filter((task) => task.status === "Completed");
 
-  // Derive projectMembers (User objects) from allSystemUsers and project.member IDs
   const projectMembers: User[] = project.members
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
@@ -156,7 +147,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 {project.description && <p className="text-muted-foreground mt-1">{project.description}</p>}
                 <div className="flex items-center space-x-2 mt-2">
                     <Users className="h-5 w-5 text-muted-foreground" />
-                    {projectMembers.map(member => ( // Iterate over User objects directly
+                    {projectMembers.map(member => ( 
                         <Tooltip key={member.id}>
                             <TooltipTrigger>
                                 <Avatar className="h-8 w-8 border-2 border-background shadow-sm">
@@ -183,3 +174,4 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
+

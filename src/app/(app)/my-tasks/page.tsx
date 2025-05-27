@@ -2,13 +2,13 @@
 "use client";
 
 import type { Task, User } from "@/types";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react"; // Added useCallback
 import { useAuth } from "@/hooks/useAuth";
-import { getTasksByUserId, getUserById, getProjectById } from "@/lib/mock-data";
+import { getTasksByUserId, getUserById, getProjectById } from "@/lib/mock-data"; // These are now RTDB backed
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { ListChecks, CalendarDays, FolderKanban } from "lucide-react";
+import { ListChecks, CalendarDays, FolderKanban, User as UserIcon } from "lucide-react"; // Added UserIcon
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -58,7 +58,7 @@ function TaskItem({ task }: { task: EnrichedTask }) {
               <AvatarFallback>
                 {task.assignedUser.name && task.assignedUser.name.length > 0
                   ? task.assignedUser.name.charAt(0).toUpperCase()
-                  : "U"}
+                  : <UserIcon className="h-3 w-3" /> }
               </AvatarFallback>
             </Avatar>
             Assigned to: {task.assignedUser.name || "N/A"}
@@ -74,22 +74,38 @@ export default function MyTasksPage() {
   const [tasks, setTasks] = useState<EnrichedTask[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    async function fetchTasks() {
-      if (currentUser) {
-        setIsLoading(true);
-        const userTasks = await getTasksByUserId(currentUser.id);
-        const enrichedTasks = await Promise.all(userTasks.map(async task => {
-          const project = await getProjectById(task.projectId);
-          const assignedUser = await getUserById(task.assignedTo);
-          return { ...task, projectName: project?.name, assignedUser };
-        }));
-        setTasks(enrichedTasks);
+  const fetchTasks = useCallback(async () => {
+    if (currentUser) {
+      setIsLoading(true);
+      try {
+        const userTasks = await getTasksByUserId(currentUser.id); // Fetches from RTDB
+        const enrichedTasks = await Promise.all(
+          userTasks.map(async (task) => {
+            const project = await getProjectById(task.projectId); // Fetches from RTDB
+            // assignedUser is already part of the task if fetched by getTasksByUserId correctly,
+            // but we still need to enrich with details if only ID is present.
+            // However, getTasksByUserId returns tasks assigned to currentUser, so task.assignedUser is currentUser.
+            // We'll fetch assignee details for completeness, though it might be the current user.
+            const assignedUser = await getUserById(task.assignedTo || undefined); // Fetches from RTDB
+            return { ...task, projectName: project?.name, assignedUser };
+          })
+        );
+        setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); // Sort by creation date, newest first
+      } catch (error) {
+        console.error("Failed to fetch tasks:", error);
+        setTasks([]); // Clear tasks on error
+      } finally {
         setIsLoading(false);
       }
+    } else {
+      setTasks([]); // Clear tasks if no current user
+      setIsLoading(false);
     }
-    fetchTasks();
   }, [currentUser]);
+
+  useEffect(() => {
+    fetchTasks();
+  }, [fetchTasks]);
 
   if (isLoading) {
     return (
@@ -132,4 +148,3 @@ export default function MyTasksPage() {
     </div>
   );
 }
-

@@ -29,9 +29,10 @@ export interface Task {
   title: string;
   description?: string;
   projectId: string;
-  assignedTo?: string; // User ID
+  assignedTo?: string | null; // User ID, can be null
   status: TaskStatus;
-  dueDate?: string; // ISO date string
+  dueDate?: string | null; // ISO date string, can be null
+  createdAt?: number; // Timestamp (e.g., Date.now() or Firebase server timestamp)
 }
 
 // EnrichedTask type for UI components that need populated user details
@@ -39,3 +40,4 @@ export interface EnrichedTask extends Task {
   projectName?: string;
   assignedUser?: User; // Full User object for assignee
 }
+
