@@ -73,26 +73,30 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   };
 
   const handleTaskStatusChange = async (taskId: string, newStatus: TaskStatus) => {
-    const updatedTaskFromMock = await updateTaskStatus(taskId, newStatus); // This function still returns a basic Task
-    if (updatedTaskFromMock) {
-      setTasks(prevTasks => 
-        prevTasks.map(async task => {
-          if (task.id === taskId) {
-            // Re-enrich the task if status changed, as assignedUser might be needed by TaskCard
-            const assignedUser = await getUserById(updatedTaskFromMock.assignedTo);
-            return { ...task, status: newStatus, assignedTo: updatedTaskFromMock.assignedTo, assignedUser };
+    // 1. Call the function that updates the "backend" (mockTasks array for now)
+    const updatedBasicTask = await updateTaskStatus(taskId, newStatus); // This updates mockTasks
+
+    if (updatedBasicTask) {
+      // 2. Update the local `tasks` (EnrichedTask[]) state
+      setTasks(prevEnrichedTasks =>
+        prevEnrichedTasks.map(enrichedTask => {
+          if (enrichedTask.id === taskId) {
+            // Preserve existing enrichment (projectName, assignedUser is already on enrichedTask)
+            // Apply the new status from the backend's response
+            // If assignedTo ID could change with status update, assignedUser would need re-fetching.
+            // For now, updateTaskStatus in mock-data.ts only changes status.
+            return {
+              ...enrichedTask,
+              status: updatedBasicTask.status, 
+              // assignedTo: updatedBasicTask.assignedTo, // if this could change
+            };
           }
-          return task;
-        }).map(p => p) // Resolve array of promises
+          return enrichedTask;
+        })
       );
-       // A more direct way to update after status change, assuming assignedTo doesn't change with status
-       setTasks(prevTasks =>
-        prevTasks.map(task =>
-          task.id === taskId
-            ? { ...task, status: newStatus } // assignedUser object is already on the task
-            : task
-        )
-      );
+    } else {
+      console.error(`Failed to update status for task ${taskId} in the backend.`);
+      // Optionally, show a toast message to the user if the update fails
     }
   };
 
