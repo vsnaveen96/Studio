@@ -25,9 +25,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 interface CreateProjectDialogProps {
   group: Group;
   onProjectCreated: (newProject: Project) => void;
+  currentUser: User; // Added currentUser prop
 }
 
-export function CreateProjectDialog({ group, onProjectCreated }: CreateProjectDialogProps) {
+export function CreateProjectDialog({ group, onProjectCreated, currentUser }: CreateProjectDialogProps) {
   const [open, setOpen] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
@@ -39,22 +40,26 @@ export function CreateProjectDialog({ group, onProjectCreated }: CreateProjectDi
 
   useEffect(() => {
     async function loadUsers() {
-      if (open) { // Only load users when the dialog is open
+      if (open && currentUser) { 
         setIsLoadingUsers(true);
         try {
-          const users = await getUsers();
+          let users = await getUsers();
+          // If currentUser is CTO, filter to show only Developers for selection
+          if (currentUser.role === 'CTO') {
+            users = users.filter(user => user.role === 'Developer' || user.id === currentUser.id); // Allow CTO to see themselves
+          }
           setAvailableUsers(users);
         } catch (error) {
           console.error("Failed to load users:", error);
           toast({ title: "Error", description: "Failed to load users for assignment.", variant: "destructive" });
-          setAvailableUsers([]); // Set to empty array on error
+          setAvailableUsers([]); 
         } finally {
           setIsLoadingUsers(false);
         }
       }
     }
     loadUsers();
-  }, [open, toast]);
+  }, [open, toast, currentUser]);
 
   const handleMemberToggle = (userId: string) => {
     setTeamMembers(prev => 
@@ -67,17 +72,29 @@ export function CreateProjectDialog({ group, onProjectCreated }: CreateProjectDi
       toast({ title: "Validation Error", description: "Project name cannot be empty.", variant: "destructive" });
       return;
     }
+    if (!currentUser) {
+        toast({ title: "Error", description: "User not authenticated.", variant: "destructive" });
+        return;
+    }
     setIsLoading(true);
     try {
-      const newProject = await addProject(projectName, group.id, description, teamMembers);
+      // Pass creatorUserId and creatorRole to addProject
+      const newProject = await addProject(
+        projectName, 
+        group.id, 
+        description, 
+        teamMembers, 
+        currentUser.id,
+        currentUser.role 
+      );
       onProjectCreated(newProject);
       toast({ title: "Project Created", description: `Project "${newProject.name}" has been successfully created in ${group.name}.` });
       setOpen(false);
       setProjectName("");
       setDescription("");
       setTeamMembers([]);
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to create project.", variant: "destructive" });
+    } catch (error:any) {
+      toast({ title: "Error", description: error.message || "Failed to create project.", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -99,18 +116,18 @@ export function CreateProjectDialog({ group, onProjectCreated }: CreateProjectDi
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="projectName">Project Name</Label>
+            <Label htmlFor="projectNameDialog">Project Name</Label> {/* Changed ID to avoid conflict */}
             <Input
-              id="projectName"
+              id="projectNameDialog"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="e.g., Q3 Marketing Campaign"
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="projectDescription">Description (Optional)</Label>
+            <Label htmlFor="projectDescriptionDialog">Description (Optional)</Label> {/* Changed ID */}
             <Textarea
-              id="projectDescription"
+              id="projectDescriptionDialog"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="A brief overview of the project"
@@ -123,22 +140,27 @@ export function CreateProjectDialog({ group, onProjectCreated }: CreateProjectDi
                 <Loader2 className="h-5 w-5 animate-spin text-primary" /> 
               </div>
             ) : availableUsers.length === 0 ? (
-                <p className="text-sm text-muted-foreground italic p-2 border rounded-md">No users available for assignment.</p>
+                <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
+                  {currentUser?.role === 'CTO' ? "No 'Developer' role users available for assignment." : "No users available for assignment."}
+                </p>
             ) : (
               <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
                 <div className="space-y-2">
                 {availableUsers.map(user => (
-                  <div key={user.id} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={`user-${user.id}`}
-                      checked={teamMembers.includes(user.id)}
-                      onCheckedChange={() => handleMemberToggle(user.id)}
-                      disabled={isLoading}
-                    />
-                    <Label htmlFor={`user-${user.id}`} className="font-normal cursor-pointer">
-                      {user.name} ({user.email})
-                    </Label>
-                  </div>
+                  // CTO should not be able to select CEO or CGO explicitly here as they are auto-added
+                  (currentUser?.role === 'CEO' || user.role === 'Developer' || user.id === currentUser.id) && (
+                    <div key={user.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`user-assign-${user.id}`}
+                        checked={teamMembers.includes(user.id)}
+                        onCheckedChange={() => handleMemberToggle(user.id)}
+                        disabled={isLoading || (currentUser?.role === 'CTO' && (user.role === 'CEO' || user.role === 'CGO'))} // CTO cannot deselect CEO/CGO if they were listed
+                      />
+                      <Label htmlFor={`user-assign-${user.id}`} className="font-normal cursor-pointer">
+                        {user.name} ({user.email}) {user.role && `[${user.role}]`}
+                      </Label>
+                    </div>
+                  )
                 ))}
                 </div>
               </ScrollArea>

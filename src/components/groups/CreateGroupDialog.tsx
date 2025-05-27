@@ -16,15 +16,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { addGroup } from "@/lib/mock-data"; // Assuming you have an addGroup function
-import type { Group } from "@/types";
+import { addGroup } from "@/lib/mock-data"; 
+import type { Group, User } from "@/types"; // Added User type
 import { Loader2, PlusCircle } from "lucide-react";
 
 interface CreateGroupDialogProps {
   onGroupCreated: (newGroup: Group) => void;
+  currentUser: User; // Added currentUser prop
 }
 
-export function CreateGroupDialog({ onGroupCreated }: CreateGroupDialogProps) {
+export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDialogProps) {
   const [open, setOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [description, setDescription] = useState("");
@@ -36,17 +37,20 @@ export function CreateGroupDialog({ onGroupCreated }: CreateGroupDialogProps) {
       toast({ title: "Validation Error", description: "Group name cannot be empty.", variant: "destructive" });
       return;
     }
+    if (!currentUser) {
+      toast({ title: "Error", description: "User not authenticated.", variant: "destructive" });
+      return;
+    }
     setIsLoading(true);
     try {
-      // In a real app, this would be an API call
-      const newGroup = await addGroup(groupName, description);
+      const newGroup = await addGroup(groupName, description, currentUser.id);
       onGroupCreated(newGroup);
       toast({ title: "Group Created", description: `Group "${newGroup.name}" has been successfully created.` });
       setOpen(false);
       setGroupName("");
       setDescription("");
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to create group.", variant: "destructive" });
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to create group.", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }

@@ -12,6 +12,7 @@ export interface Group {
   id: string;
   name: string;
   description?: string;
+  createdBy?: string; // User ID of the creator
 }
 
 export interface ProjectColumn {
@@ -27,6 +28,7 @@ export interface Project {
   description?: string;
   members: string[]; // Array of user IDs
   columns?: ProjectColumn[];
+  createdBy?: string; // User ID of the creator
 }
 
 export interface Task {
@@ -53,7 +55,6 @@ export interface Announcement {
   timestamp: number;
   targetType: 'all' | 'selected';
   targetUserIds?: string[]; // if targetType is 'selected'
-  // readBy?: { [userId: string]: boolean }; // Optional future enhancement
 }
 
 export interface UserNotification {

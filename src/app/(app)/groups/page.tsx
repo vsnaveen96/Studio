@@ -28,7 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const CEO_EMAIL = "ceo@saraswate.com";
+const CEO_EMAIL = "ceo@saraswate.com"; // Maintained for CEO specific logic if any outside RBAC
 
 interface GroupWithProjects extends Group {
   projects: Project[];
@@ -39,10 +39,10 @@ interface ProjectItemProps {
   currentUser: User | null;
   onEditProject: (project: Project) => void;
   onDeleteProject: (projectId: string) => void;
+  canManage: boolean; // New prop to control visibility of edit/delete
 }
 
-function ProjectItem({ project, currentUser, onEditProject, onDeleteProject }: ProjectItemProps) {
-  const isCEO = currentUser?.email === CEO_EMAIL;
+function ProjectItem({ project, currentUser, onEditProject, onDeleteProject, canManage }: ProjectItemProps) {
   return (
     <div className="block p-3 rounded-md border transition-colors hover:bg-muted/50">
       <div className="flex items-center justify-between">
@@ -50,7 +50,7 @@ function ProjectItem({ project, currentUser, onEditProject, onDeleteProject }: P
             <h4 className="font-semibold text-primary hover:underline">{project.name}</h4>
         </Link>
         <div className="flex items-center space-x-1 ml-2">
-          {isCEO && (
+          {canManage && (
             <>
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEditProject(project)}>
                 <Edit3 className="h-4 w-4" />
@@ -87,7 +87,7 @@ export default function GroupsPage() {
   const [projectToDeleteId, setProjectToDeleteId] = useState<string | null>(null);
   const [isDeleteProjectConfirmOpen, setIsDeleteProjectConfirmOpen] = useState(false);
 
-  const isCEO = currentUser?.email === CEO_EMAIL;
+  const canCurrentUserCreateGroup = currentUser?.role === 'CEO' || currentUser?.role === 'CTO';
 
   const fetchAllData = useCallback(async () => {
     setIsLoading(true);
@@ -116,27 +116,47 @@ export default function GroupsPage() {
   }, [fetchAllData]);
 
   const handleGroupCreated = (newGroup: Group) => {
-    fetchAllData(); // Refetch to ensure consistency
+    fetchAllData(); 
   };
 
   const handleProjectCreated = (newProject: Project) => {
-    fetchAllData(); // Refetch
+    fetchAllData(); 
   };
+
+  // Permission checks
+  const canManageGroup = (group: Group): boolean => {
+    if (!currentUser) return false;
+    return currentUser.role === 'CEO' || (currentUser.role === 'CTO' && group.createdBy === currentUser.id);
+  };
+
+  const canManageProject = (project: Project): boolean => {
+    if (!currentUser) return false;
+    return currentUser.role === 'CEO' || (currentUser.role === 'CTO' && project.createdBy === currentUser.id);
+  };
+
 
   // Group Edit/Delete Handlers
   const handleOpenEditGroupDialog = (group: Group) => {
+    if (!canManageGroup(group)) {
+        toast({title: "Access Denied", description: "You don't have permission to edit this group.", variant: "destructive"});
+        return;
+    }
     setGroupToEdit(group);
     setIsEditGroupDialogOpen(true);
   };
 
   const handleGroupUpdated = (updatedGroup: Group) => {
-    fetchAllData(); // Refetch
+    fetchAllData(); 
     setIsEditGroupDialogOpen(false);
   };
 
   const handleOpenDeleteGroupDialog = (group: Group) => {
+     if (!canManageGroup(group)) {
+        toast({title: "Access Denied", description: "You don't have permission to delete this group.", variant: "destructive"});
+        return;
+    }
     setGroupToDelete(group);
-    setGroupNameToDeleteConfirm(""); // Reset confirmation input
+    setGroupNameToDeleteConfirm(""); 
     setIsDeleteGroupConfirmOpen(true);
   };
 
@@ -145,11 +165,15 @@ export default function GroupsPage() {
         toast({ title: "Confirmation Failed", description: "Group name does not match. Deletion cancelled.", variant: "destructive"});
         return;
     }
+    if (!canManageGroup(groupToDelete)) {
+        toast({title: "Access Denied", description: "You don't have permission to delete this group.", variant: "destructive"});
+        return;
+    }
     setIsProcessing(true);
     try {
       await deleteGroupData(currentUser, groupToDelete.id);
       toast({ title: "Group Deleted", description: `${groupToDelete.name} and its projects/tasks have been deleted.` });
-      fetchAllData(); // Refetch
+      fetchAllData(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete group.", variant: "destructive" });
     } finally {
@@ -162,27 +186,46 @@ export default function GroupsPage() {
 
   // Project Edit/Delete Handlers
   const handleOpenEditProjectDialog = (project: Project) => {
+    if (!canManageProject(project)) {
+        toast({title: "Access Denied", description: "You don't have permission to edit this project.", variant: "destructive"});
+        return;
+    }
     setProjectToEdit(project);
     setIsEditProjectDialogOpen(true);
   };
 
   const handleProjectUpdated = (updatedProject: Project) => {
-    fetchAllData(); // Refetch
+    fetchAllData(); 
     setIsEditProjectDialogOpen(false);
   };
   
-  const handleOpenDeleteProjectDialog = (projectId: string) => {
-    setProjectToDeleteId(projectId);
+  const handleOpenDeleteProjectDialog = (project: Project) => { // Changed to accept project object
+     if (!canManageProject(project)) {
+        toast({title: "Access Denied", description: "You don't have permission to delete this project.", variant: "destructive"});
+        return;
+    }
+    setProjectToDeleteId(project.id);
     setIsDeleteProjectConfirmOpen(true);
   };
 
   const handleConfirmDeleteProject = async () => {
     if (!projectToDeleteId || !currentUser) return;
+    
+    // Fetch project again to confirm createdBy before deletion, for safety
+    const projectBeingDeleted = groupsWithProjects.flatMap(g => g.projects).find(p => p.id === projectToDeleteId);
+    if (!projectBeingDeleted || !canManageProject(projectBeingDeleted)) {
+        toast({title: "Access Denied", description: "You don't have permission to delete this project or project not found.", variant: "destructive"});
+        setIsProcessing(false);
+        setIsDeleteProjectConfirmOpen(false);
+        setProjectToDeleteId(null);
+        return;
+    }
+
     setIsProcessing(true);
     try {
       await deleteProjectData(currentUser, projectToDeleteId);
       toast({ title: "Project Deleted", description: `The project and its tasks have been deleted.` });
-      fetchAllData(); // Refetch
+      fetchAllData(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete project.", variant: "destructive" });
     } finally {
@@ -228,15 +271,15 @@ export default function GroupsPage() {
            <Users className="h-8 w-8 text-primary" />
            <h1 className="text-3xl font-bold tracking-tight">Groups & Projects</h1>
         </div>
-        {isCEO && <CreateGroupDialog onGroupCreated={handleGroupCreated} />}
+        {currentUser && canCurrentUserCreateGroup && <CreateGroupDialog currentUser={currentUser} onGroupCreated={handleGroupCreated} />}
       </div>
 
-      {groupsWithProjects.length === 0 && !isCEO ? (
+      {groupsWithProjects.length === 0 && !canCurrentUserCreateGroup ? (
          <Card className="text-center p-10">
           <CardTitle>No groups found.</CardTitle>
-          <CardDescription className="mt-2">Contact your administrator to create groups.</CardDescription>
+          <CardDescription className="mt-2">Contact an administrator to create groups.</CardDescription>
         </Card>
-      ) : groupsWithProjects.length === 0 && isCEO ? (
+      ) : groupsWithProjects.length === 0 && canCurrentUserCreateGroup ? (
         <Card className="text-center p-10">
           <CardTitle>No groups found.</CardTitle>
           <CardDescription className="mt-2">Create a group to get started.</CardDescription>
@@ -248,7 +291,7 @@ export default function GroupsPage() {
               <CardHeader>
                 <div className="flex justify-between items-start">
                   <CardTitle className="text-xl">{group.name}</CardTitle>
-                  {isCEO && (
+                  {canManageGroup(group) && (
                     <div className="flex space-x-1">
                       <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleOpenEditGroupDialog(group)}>
                         <Edit3 className="h-4 w-4"/>
@@ -271,7 +314,8 @@ export default function GroupsPage() {
                         project={project} 
                         currentUser={currentUser}
                         onEditProject={handleOpenEditProjectDialog}
-                        onDeleteProject={handleOpenDeleteProjectDialog}
+                        onDeleteProject={() => handleOpenDeleteProjectDialog(project)} // Pass project object
+                        canManage={canManageProject(project)}
                       />
                     ))}
                   </div>
@@ -280,7 +324,7 @@ export default function GroupsPage() {
                 )}
               </CardContent>
               <CardFooter>
-                {isCEO && <CreateProjectDialog group={group} onProjectCreated={handleProjectCreated} />}
+                {canManageGroup(group) && currentUser && <CreateProjectDialog group={group} currentUser={currentUser} onProjectCreated={handleProjectCreated} />}
               </CardFooter>
             </Card>
           ))}
@@ -311,10 +355,10 @@ export default function GroupsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-            <div className="flex items-center space-x-2 text-destructive mt-2">
-              <AlertTriangle className="h-5 w-5" />
-              <span>This action is irreversible.</span>
-            </div>
+              <div className="flex items-center space-x-2 text-destructive mt-2">
+                <AlertTriangle className="h-5 w-5" />
+                <span>This action is irreversible.</span>
+              </div>
             <AlertDialogDescription>
               This will permanently delete the group <span className="font-semibold">{groupToDelete.name}</span> and all its associated projects and tasks.
             </AlertDialogDescription>
