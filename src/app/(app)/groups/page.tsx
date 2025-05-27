@@ -126,11 +126,13 @@ export default function GroupsPage() {
   // Permission checks
   const canManageGroup = (group: Group): boolean => {
     if (!currentUser) return false;
+    // CEO can manage any group. CTO can manage groups they created.
     return currentUser.role === 'CEO' || (currentUser.role === 'CTO' && group.createdBy === currentUser.id);
   };
 
   const canManageProject = (project: Project): boolean => {
     if (!currentUser) return false;
+    // CEO can manage any project. CTO can manage projects they created.
     return currentUser.role === 'CEO' || (currentUser.role === 'CTO' && project.createdBy === currentUser.id);
   };
 
@@ -271,15 +273,15 @@ export default function GroupsPage() {
            <Users className="h-8 w-8 text-primary" />
            <h1 className="text-3xl font-bold tracking-tight">Groups & Projects</h1>
         </div>
-        {currentUser && canCurrentUserCreateGroup && <CreateGroupDialog currentUser={currentUser} onGroupCreated={handleGroupCreated} />}
+        {currentUser && (currentUser.role === 'CEO' || currentUser.role === 'CTO') && <CreateGroupDialog currentUser={currentUser} onGroupCreated={handleGroupCreated} />}
       </div>
 
-      {groupsWithProjects.length === 0 && !canCurrentUserCreateGroup ? (
+      {groupsWithProjects.length === 0 && !(currentUser?.role === 'CEO' || currentUser?.role === 'CTO') ? (
          <Card className="text-center p-10">
           <CardTitle>No groups found.</CardTitle>
           <CardDescription className="mt-2">Contact an administrator to create groups.</CardDescription>
         </Card>
-      ) : groupsWithProjects.length === 0 && canCurrentUserCreateGroup ? (
+      ) : groupsWithProjects.length === 0 && (currentUser?.role === 'CEO' || currentUser?.role === 'CTO') ? (
         <Card className="text-center p-10">
           <CardTitle>No groups found.</CardTitle>
           <CardDescription className="mt-2">Create a group to get started.</CardDescription>
@@ -425,3 +427,5 @@ export default function GroupsPage() {
     </>
   );
 }
+
+    
