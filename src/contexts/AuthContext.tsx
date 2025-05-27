@@ -60,15 +60,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             };
             await set(userNodeRef, newAppUser);
             setCurrentUser(newAppUser); // Set context with the newly created RTDB data
-             // --- Add notification for CEO ---
+             // --- Add notification for CEO (FALLBACK) ---
             const ceoNotificationRef = dbRef(db, `notifications/ceo_new_users/${fbUser.uid}`);
             await set(ceoNotificationRef, {
               name: newAppUser.name,
               email: newAppUser.email,
-              timestamp: serverTimestamp(), // Use server timestamp for consistency
+              timestamp: serverTimestamp(), 
               userId: fbUser.uid,
             });
-            console.log(`Notification sent for new user: ${newAppUser.name}`);
+            console.log(`Notification sent (from AuthContext fallback) for new user: ${newAppUser.name}`);
           }
         } catch (error) {
           console.error("Error fetching/creating user in RTDB or sending notification:", error);
@@ -89,3 +89,5 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     </AuthContext.Provider>
   );
 };
+
+    

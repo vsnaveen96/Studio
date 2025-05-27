@@ -5,7 +5,7 @@ import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
-import { ref as dbRef, set } from "firebase/database";
+import { ref as dbRef, set, serverTimestamp } from "firebase/database"; // Added serverTimestamp
 import type { User as AppUser } from "@/types";
 
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ export default function LoginPage() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState("login"); // State for active tab
   const router = useRouter();
   const { toast } = useToast();
 
@@ -90,16 +91,27 @@ export default function LoginPage() {
 
         await set(dbRef(db, `users/${firebaseUser.uid}`), newAppUser);
 
+        // Send notification to CEO
+        const ceoNotificationRef = dbRef(db, `notifications/ceo_new_users/${firebaseUser.uid}`);
+        await set(ceoNotificationRef, {
+          name: newAppUser.name,
+          email: newAppUser.email,
+          timestamp: serverTimestamp(),
+          userId: firebaseUser.uid,
+        });
+        console.log(`Notification sent (from login/page) for new user: ${newAppUser.name}`);
+
+
         toast({ title: "Account Created", description: "Successfully signed up! Please log in." });
-        // Reset form fields for signup tab, or switch to login tab
+        
+        // Reset form fields for signup tab
         setName("");
         setConfirmPassword("");
         setPhotoBase64(null);
         setPhotoPreview(null);
-        // Optionally switch tab: find a way to programmatically switch TabsTrigger if needed
-        // For now, user can manually switch or we can clear login fields too
         setEmail(""); 
         setPassword("");
+        setActiveTab("login"); // Switch to login tab
 
       } else { // Login
         await signInWithEmailAndPassword(auth, email, password);
@@ -121,7 +133,7 @@ export default function LoginPage() {
       <div className="mb-8">
         <AppLogo className="text-2xl" />
       </div>
-      <Tabs defaultValue="login" className="w-full max-w-md">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full max-w-md">
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="login">Login</TabsTrigger>
           <TabsTrigger value="signup">Sign Up</TabsTrigger>
@@ -197,3 +209,5 @@ export default function LoginPage() {
     </div>
   );
 }
+
+    
