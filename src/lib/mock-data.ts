@@ -94,10 +94,25 @@ export const updateUserProfile = async (userId: string, name: string, avatarUrl?
     if (avatarUrl) {
       mockUsers[userIndex].avatarUrl = avatarUrl;
     }
-    // If a new avatar is uploaded, its dataAiHint might need to be generic or removed
-    // For simplicity, we'll keep the existing or a generic one if avatar changes
     mockUsers[userIndex].dataAiHint = avatarUrl ? 'custom portrait' : mockUsers[userIndex].dataAiHint;
     return { ...mockUsers[userIndex] };
+  }
+  return undefined;
+};
+
+export const adminUpdateUser = async (adminUserId: string, targetUserId: string, newName: string): Promise<User | undefined> => {
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const adminUser = mockUsers.find(u => u.id === adminUserId);
+  if (!adminUser || adminUser.email !== 'ceo@saraswate.com') {
+    throw new Error("Unauthorized: Only CEO can perform this action.");
+  }
+  if (targetUserId === adminUserId) {
+    throw new Error("CEO cannot edit their own name through this function. Please use profile page.");
+  }
+  const targetUserIndex = mockUsers.findIndex(u => u.id === targetUserId);
+  if (targetUserIndex !== -1) {
+    mockUsers[targetUserIndex].name = newName;
+    return { ...mockUsers[targetUserIndex] };
   }
   return undefined;
 };
@@ -109,7 +124,38 @@ export const updateUserRole = async (userId: string, role: User['role']): Promis
     mockUsers[userIndex].role = role;
     return { ...mockUsers[userIndex] };
   }
+  if (mockUsers[userIndex]?.email === 'ceo@saraswate.com') {
+    // This case is handled in the UI, but good to have a backend check
+    throw new Error("CEO role cannot be changed.");
+  }
   return undefined;
+};
+
+export const deleteUser = async (adminUserId: string, targetUserId: string): Promise<boolean> => {
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const adminUser = mockUsers.find(u => u.id === adminUserId);
+  if (!adminUser || adminUser.email !== 'ceo@saraswate.com') {
+    throw new Error("Unauthorized: Only CEO can perform this action.");
+  }
+  const targetUser = mockUsers.find(u => u.id === targetUserId);
+  if (!targetUser) {
+    throw new Error("User not found.");
+  }
+  if (targetUser.email === 'ceo@saraswate.com') {
+    throw new Error("CEO account cannot be deleted.");
+  }
+  
+  mockUsers = mockUsers.filter(u => u.id !== targetUserId);
+  // Consider also removing user from projects, tasks assignments
+  mockProjects.forEach(p => {
+    p.members = p.members.filter(memberId => memberId !== targetUserId);
+  });
+  mockTasks.forEach(t => {
+    if (t.assignedTo === targetUserId) {
+      t.assignedTo = undefined; // Or reassign, or delete task - for now, unassign
+    }
+  });
+  return true;
 };
 
 

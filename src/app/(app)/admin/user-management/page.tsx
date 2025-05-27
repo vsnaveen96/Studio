@@ -5,14 +5,25 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import type { User } from "@/types";
-import { getUsers, updateUserRole } from "@/lib/mock-data";
+import { getUsers, updateUserRole, deleteUser as deleteUserFromMock } from "@/lib/mock-data";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users as UsersIcon, ShieldCheck } from "lucide-react";
+import { Loader2, Users as UsersIcon, ShieldCheck, Edit3, Trash2 } from "lucide-react";
+import { EditUserDialog } from "@/components/admin/EditUserDialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const ROLES: User['role'][] = ['CGO', 'CTO', 'Developer'];
@@ -25,6 +36,13 @@ export default function UserManagementPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+
+  const [userToEdit, setUserToEdit] = useState<User | null>(null);
+  const [isEditUserDialogOpen, setIsEditUserDialogOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<User | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
 
   useEffect(() => {
     if (!authLoading) {
@@ -52,6 +70,9 @@ export default function UserManagementPage() {
   const handleRoleChange = async (userId: string, newRole: User['role']) => {
     if (userId === currentUser?.id && currentUser?.email === CEO_EMAIL) {
       toast({ title: "Action Not Allowed", description: "CEO role cannot be changed.", variant: "destructive"});
+      // Revert select if it's optimistic
+      const user = users.find(u => u.id === userId);
+      if(user) user.role = "CEO"; // Assuming CEO always has role 'CEO'
       return;
     }
     setUpdatingRoleId(userId);
@@ -59,14 +80,48 @@ export default function UserManagementPage() {
       const updatedUser = await updateUserRole(userId, newRole);
       if (updatedUser) {
         setUsers(prevUsers => prevUsers.map(u => u.id === userId ? updatedUser : u));
-        toast({ title: "Role Updated", description: `${updatedUser.name}'s role updated to ${newRole}.` });
+        toast({ title: "Role Updated", description: `${updatedUser.name}'s role updated to ${newRole || 'Not Assigned'}.` });
       } else {
          toast({ title: "Update Failed", description: "Could not update role.", variant: "destructive" });
       }
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to update role.", variant: "destructive" });
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to update role.", variant: "destructive" });
+      // Revert optimistic UI update if necessary
+      fetchUsers(); 
     } finally {
       setUpdatingRoleId(null);
+    }
+  };
+
+  const handleOpenEditDialog = (user: User) => {
+    setUserToEdit(user);
+    setIsEditUserDialogOpen(true);
+  };
+
+  const handleUserUpdated = (updatedUser: User) => {
+    setUsers(prevUsers => prevUsers.map(u => u.id === updatedUser.id ? updatedUser : u));
+    setIsEditUserDialogOpen(false);
+    setUserToEdit(null);
+  };
+
+  const handleOpenDeleteDialog = (user: User) => {
+    setUserToDelete(user);
+    setIsDeleteConfirmOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!userToDelete || !currentUser) return;
+    setIsDeleting(true);
+    try {
+      await deleteUserFromMock(currentUser.id, userToDelete.id);
+      setUsers(prevUsers => prevUsers.filter(u => u.id !== userToDelete.id));
+      toast({ title: "User Deleted", description: `${userToDelete.name} has been removed.` });
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to delete user.", variant: "destructive" });
+    } finally {
+      setIsDeleting(false);
+      setIsDeleteConfirmOpen(false);
+      setUserToDelete(null);
     }
   };
 
@@ -79,11 +134,11 @@ export default function UserManagementPage() {
   }
   
   if (currentUser?.email !== CEO_EMAIL) {
-     // This case should ideally be caught by useEffect redirection, but as a safeguard
     return null;
   }
 
   return (
+    <>
     <div className="container mx-auto py-8">
        <div className="flex items-center space-x-3 mb-6">
           <UsersIcon className="h-8 w-8 text-primary" />
@@ -92,7 +147,7 @@ export default function UserManagementPage() {
       <Card>
         <CardHeader>
           <CardTitle>Registered Users</CardTitle>
-          <CardDescription>Manage roles for users in Saraswate TaskFlow.</CardDescription>
+          <CardDescription>Manage roles and accounts for users in Saraswate TaskFlow.</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
@@ -101,7 +156,8 @@ export default function UserManagementPage() {
                 <TableHead>User</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Current Role</TableHead>
-                <TableHead className="text-right">Assign Role</TableHead>
+                <TableHead>Assign Role</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -119,11 +175,11 @@ export default function UserManagementPage() {
                   </TableCell>
                   <TableCell>{user.email}</TableCell>
                   <TableCell>{user.role || "Not Assigned"}</TableCell>
-                  <TableCell className="text-right">
+                  <TableCell>
                     {user.email !== CEO_EMAIL ? (
                       <Select
-                        value={user.role}
-                        onValueChange={(newRole) => handleRoleChange(user.id, newRole as User['role'])}
+                        value={user.role || "undefined"} // Handle undefined role for select
+                        onValueChange={(newRole) => handleRoleChange(user.id, newRole === "undefined" ? undefined : newRole as User['role'])}
                         disabled={updatingRoleId === user.id}
                       >
                         <SelectTrigger className="w-[180px]">
@@ -140,7 +196,21 @@ export default function UserManagementPage() {
                         </SelectContent>
                       </Select>
                     ) : (
-                      <span className="text-sm text-muted-foreground italic">CEO (Cannot Change)</span>
+                      <span className="text-sm text-muted-foreground italic">CEO</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {user.email !== CEO_EMAIL ? (
+                      <div className="flex items-center justify-end space-x-2">
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit User">
+                          <Edit3 className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(user)} title="Delete User" className="text-destructive hover:text-destructive">
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                       <span className="text-sm text-muted-foreground italic">-</span>
                     )}
                   </TableCell>
                 </TableRow>
@@ -150,6 +220,35 @@ export default function UserManagementPage() {
         </CardContent>
       </Card>
     </div>
+
+    {userToEdit && (
+      <EditUserDialog
+        userToEdit={userToEdit}
+        isOpen={isEditUserDialogOpen}
+        onClose={() => { setIsEditUserDialogOpen(false); setUserToEdit(null); }}
+        onUserUpdated={handleUserUpdated}
+      />
+    )}
+
+    {userToDelete && (
+      <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action will permanently delete the user <span className="font-semibold">{userToDelete.name}</span> ({userToDelete.email}). This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setUserToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
+              {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Delete User
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
+    </>
   );
 }
-
