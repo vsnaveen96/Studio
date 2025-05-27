@@ -6,6 +6,7 @@ export interface User {
   avatarUrl?: string;
   role?: 'CEO' | 'CGO' | 'CTO' | 'Developer' | null;
   dataAiHint?: string; 
+  createdBy?: string; // For CTO created users, if applicable
 }
 
 export interface Group {
@@ -62,6 +63,7 @@ export interface UserNotification {
   type: 'announcement' | 'new_user_registration';
   title: string; // e.g., "New Announcement" or "New User Registered"
   messageSnippet: string; // For announcements, a snippet. For new users, could be "Name: John Doe"
+  fullMessage?: string; // For announcements, the full message content
   timestamp: number;
   isRead: boolean;
   // For 'announcement' type

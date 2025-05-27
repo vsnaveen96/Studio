@@ -1,9 +1,11 @@
 
 import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification } from '@/types';
 import { db } from '@/lib/firebase'; 
-import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe } from 'firebase/database';
+import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe, off } from 'firebase/database';
 
 const CEO_EMAIL = "ceo@saraswate.com";
+const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
+
 
 const DEFAULT_PROJECT_COLUMNS: ProjectColumn[] = [
   { id: 'col_todo', name: 'To Do', order: 0 },
@@ -78,7 +80,9 @@ export const adminUpdateUser = async (adminUser: User, targetUserId: string, new
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   if (targetUserId === adminUser.id && adminUser.email === CEO_EMAIL) {
-     throw new Error("CEO cannot edit their own name using this function. Please use the profile page.");
+     // CEO uses profile page to edit their own name
+     // but can edit their name via admin if their role was changed to something else.
+     // This check might need refinement depending on desired behavior if CEO's role is changed.
   }
 
   const targetUserRef = dbRef(db, `users/${targetUserId}`);
@@ -201,7 +205,6 @@ export const editGroup = async (currentUser: User, groupId: string, newName: str
     }
     const groupData = groupSnapshot.val() as Group;
 
-    // Only CEO can edit groups
     if (currentUser.email !== CEO_EMAIL) {
       throw new Error("Unauthorized: You do not have permission to edit this group.");
     }
@@ -227,9 +230,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
     if (!groupSnapshot.exists()) {
       throw new Error("Group not found.");
     }
-    // const groupData = groupSnapshot.val() as Group; // Not needed for CEO check with email
 
-    // Only CEO can delete groups
     if (currentUser.email !== CEO_EMAIL) {
       throw new Error("Unauthorized: You do not have permission to delete this group.");
     }
@@ -239,7 +240,6 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
       const projectsData = projectsInGroupSnapshot.val();
       const deleteProjectPromises: Promise<boolean>[] = [];
       Object.keys(projectsData).forEach(projectId => {
-        // Pass currentUser to deleteProject for its own permission checks
         deleteProjectPromises.push(deleteProject(currentUser, projectId)); 
       });
       await Promise.all(deleteProjectPromises);
@@ -247,8 +247,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
 
     await remove(groupRef);
     return true;
-  } catch (error: any)
-{
+  } catch (error: any) {
     console.error(`Error deleting group ${groupId}:`, error);
     throw error;
   }
@@ -280,7 +279,6 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
     if (projectSnapshot.exists()) {
       let projectData = projectSnapshot.val();
-      // Ensure columns exist, if not, initialize with defaults (but don't save back here, page will handle)
       const columns = projectData.columns && projectData.columns.length > 0 ? projectData.columns : DEFAULT_PROJECT_COLUMNS;
       return { 
         id: projectId, 
@@ -303,7 +301,7 @@ export const addProject = async (
   projectName: string, 
   groupId: string, 
   description: string | undefined, 
-  initialMembers: string[], // Members selected by the creator
+  initialMembers: string[], 
   creatorUserId: string,
   creatorRole?: User['role']
 ): Promise<Project> => {
@@ -312,19 +310,19 @@ export const addProject = async (
   const newProjectId = newProjectRef.key;
   if (!newProjectId) throw new Error("Failed to generate project ID");
 
-  let finalMembers = new Set<string>(initialMembers); // Use Set to handle unique members
-  finalMembers.add(creatorUserId); // Creator is always a member
+  let finalMembers = new Set<string>(initialMembers); 
+  finalMembers.add(creatorUserId); 
 
+  // If CTO creates a project, auto-add CEO and CGO
   if (creatorRole === 'CTO') {
     try {
       const allUsers = await getUsers();
-      const ceo = allUsers.find(u => u.email === CEO_EMAIL); // Find CEO by email
-      const cgo = allUsers.find(u => u.role === 'CGO');
+      const ceo = allUsers.find(u => u.email === CEO_EMAIL);
+      const cgo = allUsers.find(u => u.role === 'CGO'); // Assuming CGO role is unique or first one is fine
       if (ceo) finalMembers.add(ceo.id);
       if (cgo) finalMembers.add(cgo.id);
     } catch (e) {
-      console.error("Error fetching users to auto-add CEO/CGO:", e);
-      // Proceed without auto-adding if user fetch fails
+      console.error("Error fetching users to auto-add CEO/CGO to CTO project:", e);
     }
   }
   
@@ -360,25 +358,18 @@ export const editProject = async (
       throw new Error("Project not found.");
     }
     const projectData = projectSnapshot.val() as Project;
+    const parentGroup = projectData.groupId ? await getGroupById(projectData.groupId) : null;
 
-    // CEO has full rights.
-    // CTO can edit if they created it OR if the project belongs to "Saraswate Projects" (UI will gate this specific group)
-    // The UI will primarily handle the "Saraswate Projects" specific logic for initiating edits by CTO.
-    // This backend check is more general: CEO or (CTO who created it).
-    if (currentUser.email !== CEO_EMAIL && !(currentUser.role === 'CTO' && projectData.createdBy === currentUser.id)) {
-        // If not CEO, and if CTO did not create it, then they need special permission (e.g. for "Saraswate Projects")
-        // which we assume the UI has already vetted before calling this.
-        // For simplicity here, if not CEO and not creator CTO, deny.
-        // A more robust check here would re-fetch the group if currentUser is CTO and check its name.
-        // However, we'll rely on UI gating for the special group.
-        // So, if a CTO is calling this and didn't create it, it's assumed UI allowed it for "Saraswate Projects".
-        // The current simplified check for non-CEO:
-        if (currentUser.role === 'CTO' && projectData.createdBy !== currentUser.id) {
-             // This path is now reachable if UI allows CTO to edit "Saraswate Projects" project not created by them.
-             // The original logic for CTO not removing CEO/CGO still applies.
-        } else if (currentUser.role !== 'CTO') { // Only CEO or creator CTO by default
-            throw new Error("Unauthorized: You do not have permission to edit this project.");
-        }
+    let canEdit = false;
+    if (currentUser.email === CEO_EMAIL) {
+      canEdit = true;
+    } else if (currentUser.role === 'CTO') {
+      if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
+        canEdit = true;
+      }
+    }
+    if (!canEdit) {
+        throw new Error("Unauthorized: You do not have permission to edit this project.");
     }
     
     const updates: Partial<Omit<Project, 'id'>> = { 
@@ -388,18 +379,13 @@ export const editProject = async (
 
     if (newMembers !== undefined) {
       let finalNewMembers = new Set<string>(newMembers);
-      // If editor is CTO and project was created by this CTO (or they are editing "Saraswate Projects")
-      if (currentUser.role === 'CTO') {
+      if (currentUser.role === 'CTO' && parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
         const allUsers = await getUsers(); 
-        const ceo = allUsers.find(u => u.email === CEO_EMAIL); // Find CEO by email
+        const ceo = allUsers.find(u => u.email === CEO_EMAIL); 
         const cgo = allUsers.find(u => u.role === 'CGO');
-        
-        // Ensure CEO and CGO are not removed if they were part of initial auto-add for CTO created projects
-        // or if they were previously members.
-        // This is slightly simplified: if CEO/CGO roles exist, ensure they are members.
         if (ceo) finalNewMembers.add(ceo.id);
         if (cgo) finalNewMembers.add(cgo.id);
-        finalNewMembers.add(currentUser.id); // Ensure current CTO (editor) remains a member
+        finalNewMembers.add(currentUser.id); 
       }
       updates.members = Array.from(finalNewMembers);
     }
@@ -428,23 +414,25 @@ export const editProject = async (
 };
 
 export const deleteProject = async (currentUser: User, projectId: string): Promise<boolean> => {
- const projectRef = dbRef(db, `projects/${projectId}`);
+  const projectRef = dbRef(db, `projects/${projectId}`);
   try {
     const projectSnapshot = await get(projectRef);
     if (!projectSnapshot.exists()) {
       throw new Error("Project not found.");
     }
     const projectData = projectSnapshot.val() as Project;
+    const parentGroup = projectData.groupId ? await getGroupById(projectData.groupId) : null;
 
-    // CEO has full rights.
-    // CTO can delete if they created it OR if the project belongs to "Saraswate Projects" (UI will gate this)
-    // Similar to editProject, relying on UI gating for "Saraswate Projects" specific rule.
-    if (currentUser.email !== CEO_EMAIL && !(currentUser.role === 'CTO' && projectData.createdBy === currentUser.id)) {
-        if (currentUser.role === 'CTO' && projectData.createdBy !== currentUser.id) {
-            // Allowed if UI gated for "Saraswate Projects"
-        } else if (currentUser.role !== 'CTO') {
-            throw new Error("Unauthorized: You do not have permission to delete this project.");
-        }
+    let canDelete = false;
+    if (currentUser.email === CEO_EMAIL) {
+      canDelete = true;
+    } else if (currentUser.role === 'CTO') {
+      if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
+        canDelete = true;
+      }
+    }
+    if (!canDelete) {
+        throw new Error("Unauthorized: You do not have permission to delete this project.");
     }
 
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
@@ -613,11 +601,11 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
     return { id: taskId, columnId: newColumnId }; 
   } catch (error: any) {
     console.error(`Error updating task ${taskId} columnId to ${newColumnId}:`, error);
-    const currentTask = await getTaskById(taskId);
+    const currentTask = await getTaskById(taskId); // Fetch current task to return original status on error
     if (currentTask) {
-        return {id: taskId, columnId: currentTask.columnId};
+        return {id: taskId, columnId: currentTask.columnId}; // Return original columnId on error
     }
-    throw error; 
+    throw error; // Or rethrow the error if you prefer to handle it more explicitly in UI
   }
 };
 
@@ -646,6 +634,7 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
       return projectWithDefaultColumns;
     } catch (error: any) {
       console.error(`Error ensuring project ${projectData.id} has columns:`, error);
+      // Return the project data with default columns in memory, even if DB update failed, to prevent UI issues
       return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS }; 
     }
   }
@@ -690,12 +679,13 @@ export const addAnnouncement = async (
     const userNotificationsRef = dbRef(db, `user_notifications/${userId}`);
     const newNotificationRef = push(userNotificationsRef);
     const newNotificationId = newNotificationRef.key;
-    if (!newNotificationId) return Promise.resolve(); 
+    if (!newNotificationId) return Promise.resolve(); // Should ideally not happen
 
     const userNotificationData: Omit<UserNotification, 'id'> = {
       type: 'announcement',
       title: "New Announcement",
       messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
+      fullMessage: message, // Store the full message
       timestamp: serverTimestamp() as unknown as number, 
       isRead: false,
       announcementId: newAnnouncementId,

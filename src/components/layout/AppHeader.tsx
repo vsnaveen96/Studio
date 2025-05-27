@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet"; // Added SheetHeader, SheetTitle
+import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -31,8 +31,9 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState } from "react";
-import type { UserNotification as AppUserNotification, User as AppUser } from "@/types"; // Renamed to avoid conflict
+import type { UserNotification as AppUserNotification, User as AppUser } from "@/types"; 
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
+import { AnnouncementViewDialog } from "@/components/notifications/AnnouncementViewDialog";
 import { 
   dismissUserNotification, 
   markUserNotificationAsRead,
@@ -52,8 +53,7 @@ const adminNavItems = [
   { href: "/admin/user-management", label: "User Management", icon: Users },
 ];
 
-interface CeoNewUserRegNotification {
-  id: string;
+interface CeoNewUserRegNotificationFromServer { // Type for data from server
   name: string;
   email: string;
   timestamp: number;
@@ -62,7 +62,7 @@ interface CeoNewUserRegNotification {
 
 // Combined notification type for easier handling in the UI
 interface CombinedNotification extends AppUserNotification {
-  isCeoNewUserReg?: boolean; // Flag to distinguish
+  isCeoNewUserReg?: boolean; 
 }
 
 
@@ -74,7 +74,7 @@ function UserNav() {
   const handleLogout = async () => {
     try {
       await signOut(auth);
-      router.push("/login"); // Redirect to login after sign out
+      router.push("/login"); 
       toast({ title: "Logged Out", description: "You have been successfully logged out." });
     } catch (error) {
       toast({ title: "Logout Failed", description: "Could not log out. Please try again.", variant: "destructive" });
@@ -137,25 +137,38 @@ export function AppHeader() {
   const pathname = usePathname();
   const { toast } = useToast();
   
-  const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<CeoNewUserRegNotification[]>([]);
-  const [userAnnouncements, setUserAnnouncements] = useState<AppUserNotification[]>([]);
+  const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<CombinedNotification[]>([]);
+  const [userAnnouncements, setUserAnnouncements] = useState<CombinedNotification[]>([]);
   const [combinedNotifications, setCombinedNotifications] = useState<CombinedNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [isAnnouncementDialogOpen, setIsAnnouncementDialogOpen] = useState(false);
+  const [isCreateAnnouncementDialogOpen, setIsCreateAnnouncementDialogOpen] = useState(false);
+  const [isViewAnnouncementDialogOpen, setIsViewAnnouncementDialogOpen] = useState(false);
+  const [viewingAnnouncement, setViewingAnnouncement] = useState<CombinedNotification | null>(null);
+
 
   const isCEO = currentUser?.email === CEO_EMAIL;
 
-  // Listener for CEO's new user registration notifications
   useEffect(() => {
     if (isCEO && currentUser) {
       const notificationsRef = dbRef(db, 'notifications/ceo_new_users');
       const listener = onValue(notificationsRef, (snapshot) => {
         const data = snapshot.val();
-        const notificationsArray: CeoNewUserRegNotification[] = data 
-          ? Object.keys(data).map(key => ({
-              id: key, 
-              ...(data[key] as Omit<CeoNewUserRegNotification, 'id'>) 
-            })).sort((a, b) => b.timestamp - a.timestamp)
+        const notificationsArray: CombinedNotification[] = data 
+          ? Object.keys(data).map(key => {
+              const serverData = data[key] as CeoNewUserRegNotificationFromServer;
+              return {
+                id: key, // This is the newUserId
+                type: 'new_user_registration',
+                title: "New User Registered",
+                messageSnippet: `${serverData.name} (${serverData.email})`,
+                timestamp: serverData.timestamp,
+                isRead: false, // New user notifications are always considered "unread" for the badge
+                newUserId: serverData.userId,
+                newUserEmail: serverData.email,
+                newUserName: serverData.name,
+                isCeoNewUserReg: true,
+              } as CombinedNotification;
+            }).sort((a, b) => b.timestamp - a.timestamp)
           : [];
         setCeoNewUserRegNotifications(notificationsArray);
       });
@@ -165,17 +178,17 @@ export function AppHeader() {
     }
   }, [isCEO, currentUser]);
 
-  // Listener for user-specific announcements
   useEffect(() => {
     if (currentUser) {
       const userNotificationsRef = dbRef(db, `user_notifications/${currentUser.id}`);
       const listener = onValue(userNotificationsRef, (snapshot) => {
         const data = snapshot.val();
-        const announcementsArray: AppUserNotification[] = data 
+        const announcementsArray: CombinedNotification[] = data 
           ? Object.keys(data).map(key => ({
               id: key,
-              ...(data[key] as Omit<AppUserNotification, 'id'>)
-            })).sort((a, b) => b.timestamp - a.timestamp)
+              ...(data[key] as Omit<AppUserNotification, 'id'>),
+              isCeoNewUserReg: false, 
+            } as CombinedNotification )).sort((a, b) => b.timestamp - a.timestamp)
           : [];
         setUserAnnouncements(announcementsArray);
       });
@@ -185,34 +198,17 @@ export function AppHeader() {
     }
   }, [currentUser]);
 
-  // Combine and count notifications
   useEffect(() => {
     let allNotifications: CombinedNotification[] = [];
     let currentUnreadCount = 0;
 
     if (isCEO) {
-      ceoNewUserRegNotifications.forEach(n => {
-        allNotifications.push({
-          id: n.id, 
-          type: 'new_user_registration',
-          title: "New User Registered",
-          messageSnippet: `${n.name} (${n.email})`,
-          timestamp: n.timestamp,
-          isRead: false, 
-          newUserId: n.userId,
-          newUserEmail: n.email,
-          newUserName: n.name,
-          isCeoNewUserReg: true,
-        });
-        currentUnreadCount++; 
-      });
+      allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
+      currentUnreadCount += ceoNewUserRegNotifications.length; // All CEO new user notifications count as unread for badge
     }
 
+    allNotifications = [...allNotifications, ...userAnnouncements];
     userAnnouncements.forEach(a => {
-      allNotifications.push({
-        ...a,
-        isCeoNewUserReg: false,
-      });
       if (!a.isRead) {
         currentUnreadCount++;
       }
@@ -225,9 +221,9 @@ export function AppHeader() {
   }, [ceoNewUserRegNotifications, userAnnouncements, isCEO]);
 
 
-  const handleDismissCeoNewUserReg = async (notificationId: string) => {
+  const handleDismissCeoNewUserReg = async (notificationId: string) => { // notificationId is newUserId here
     try {
-      await dismissCeoNewUserRegistrationNotification(notificationId); // notificationId here is the newUserId
+      await dismissCeoNewUserRegistrationNotification(notificationId); 
       toast({ title: "Notification Dismissed" });
     } catch (error) {
       toast({ title: "Error", description: "Could not dismiss notification.", variant: "destructive"});
@@ -243,11 +239,11 @@ export function AppHeader() {
     }
   };
   
-  const handleMarkAnnouncementRead = async (notificationId: string) => {
-    if (!currentUser) return;
+  const handleMarkAnnouncementRead = async (notification: CombinedNotification) => {
+    if (!currentUser || notification.isRead || notification.isCeoNewUserReg) return;
     try {
-      await markUserNotificationAsRead(currentUser.id, notificationId);
-      // No toast, UI will update via listener
+      await markUserNotificationAsRead(currentUser.id, notification.id);
+      // UI will update via listener
     } catch (error) {
       toast({ title: "Error", description: "Could not mark as read.", variant: "destructive"});
     }
@@ -273,6 +269,16 @@ export function AppHeader() {
     }
   };
 
+  const handleViewAnnouncement = (notification: CombinedNotification) => {
+    if (notification.type === 'announcement') {
+      if (!notification.isRead && currentUser) {
+        handleMarkAnnouncementRead(notification);
+      }
+      setViewingAnnouncement(notification);
+      setIsViewAnnouncementDialogOpen(true);
+    }
+  };
+
 
   const getNavItems = () => {
     let items = [...baseNavItems];
@@ -285,6 +291,7 @@ export function AppHeader() {
   const navItems = getNavItems();
 
   return (
+    <>
     <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 shadow-sm">
       <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-5 md:text-sm lg:gap-6">
         <AppLogo />
@@ -312,13 +319,13 @@ export function AppHeader() {
             <span className="sr-only">Toggle navigation menu</span>
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="md:hidden p-0"> {/* Removed default padding */}
+        <SheetContent side="left" className="md:hidden p-0"> 
           <SheetHeader className="p-4 border-b">
              <SheetTitle>
                 <AppLogo />
              </SheetTitle>
           </SheetHeader>
-          <nav className="grid gap-6 text-lg font-medium p-4"> {/* Added padding here */}
+          <nav className="grid gap-6 text-lg font-medium p-4"> 
             {currentUser && navItems.map(item => ( 
                <SheetClose asChild key={item.href}>
                  <Link
@@ -341,7 +348,7 @@ export function AppHeader() {
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setIsAnnouncementDialogOpen(true)}>
+                <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setIsCreateAnnouncementDialogOpen(true)}>
                   <Megaphone className="h-5 w-5" />
                   <span className="sr-only">Send Announcement</span>
                 </Button>
@@ -376,30 +383,35 @@ export function AppHeader() {
                   <DropdownMenuGroup className="max-h-72 overflow-y-auto">
                   {combinedNotifications.map(notification => (
                     <DropdownMenuItem 
-                      key={notification.isCeoNewUserReg ? `ceo-${notification.id}` : `ann-${notification.id}`} 
+                      key={notification.id} 
                       className={cn(
-                        "flex justify-between items-start pr-2 cursor-default focus:bg-accent/50 data-[highlighted]:bg-accent/50",
-                        !notification.isRead && !notification.isCeoNewUserReg && "bg-primary/5"
+                        "flex justify-between items-start pr-2 cursor-pointer focus:bg-accent/50 data-[highlighted]:bg-accent/50",
+                        !notification.isRead && !notification.isCeoNewUserReg && "bg-primary/5 font-medium" // Highlight unread announcements
                       )}
-                      onSelect={(e) => e.preventDefault()} // Prevent closing on item click
+                      onSelect={(e) => {
+                        e.preventDefault(); // Prevent closing on item click
+                        if (notification.type === 'announcement') {
+                          handleViewAnnouncement(notification);
+                        }
+                      }}
                     >
-                      <div className="flex-grow mr-2" onClick={!notification.isRead && !notification.isCeoNewUserReg && !notification.announcementId ? () => handleMarkAnnouncementRead(notification.id) : undefined}>
+                      <div className="flex-grow mr-2">
                         <p className="text-sm font-medium flex items-center">
                            {notification.type === 'announcement' && <Megaphone className="h-4 w-4 mr-1.5 text-primary" />}
                            {notification.type === 'new_user_registration' && <Users className="h-4 w-4 mr-1.5 text-green-600" />}
                           {notification.title}
                         </p>
                         <p className={cn(
-                            "text-xs text-muted-foreground whitespace-pre-wrap", 
-                            !notification.isRead && !notification.isCeoNewUserReg && "font-semibold text-foreground/80"
+                            "text-xs text-muted-foreground whitespace-normal line-clamp-2",  // Allow wrap, limit to 2 lines
+                            !notification.isRead && !notification.isCeoNewUserReg && "text-foreground/80"
                           )}>
                           {notification.messageSnippet}
                         </p>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {new Date(notification.timestamp).toLocaleDateString()} {new Date(notification.timestamp).toLocaleTimeString()}
+                          {new Date(notification.timestamp).toLocaleDateString()} {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </p>
                       </div>
-                      <div className="flex flex-col items-end space-y-1">
+                      <div className="flex flex-col items-end space-y-1 shrink-0">
                         <TooltipProvider>
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -426,7 +438,7 @@ export function AppHeader() {
                            <TooltipProvider>
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-green-600" onClick={(e) => {e.stopPropagation(); handleMarkAnnouncementRead(notification.id)}}>
+                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-green-600" onClick={(e) => {e.stopPropagation(); handleMarkAnnouncementRead(notification)}}>
                                   <CheckCircle2 className="h-3.5 w-3.5"/>
                                 </Button>
                               </TooltipTrigger>
@@ -438,21 +450,19 @@ export function AppHeader() {
                     </DropdownMenuItem>
                   ))}
                   </DropdownMenuGroup>
-                  {(isCEO && ceoNewUserRegNotifications.length > 0) || userAnnouncements.length > 0 ? (
-                    <>
-                      <DropdownMenuSeparator />
-                        {isCEO && ceoNewUserRegNotifications.length > 0 && (
-                            <DropdownMenuItem onClick={handleDismissAllCeoNewUserReg} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                <Trash2 className="mr-2 h-4 w-4" /> All Clear
-                            </DropdownMenuItem>
-                        )}
-                        {userAnnouncements.length > 0 && (
-                            <DropdownMenuItem onClick={handleDismissAllAnnouncements} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                <Trash2 className="mr-2 h-4 w-4" /> All Clear (Announcements)
-                            </DropdownMenuItem>
-                        )}
-                    </>
-                  ) : null}
+                  <DropdownMenuSeparator />
+                  <div className="p-1">
+                    {isCEO && ceoNewUserRegNotifications.length > 0 && (
+                        <DropdownMenuItem onClick={handleDismissAllCeoNewUserReg} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs">
+                            Clear All New User Alerts
+                        </DropdownMenuItem>
+                    )}
+                    {userAnnouncements.length > 0 && (
+                        <DropdownMenuItem onClick={handleDismissAllAnnouncements} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs mt-1">
+                            Clear All Announcements
+                        </DropdownMenuItem>
+                    )}
+                  </div>
                 </>
               )}
             </DropdownMenuContent>
@@ -464,13 +474,24 @@ export function AppHeader() {
           </Button>
         )}
       </div>
-      {currentUser && isCEO && (
-        <CreateAnnouncementDialog 
-          isOpen={isAnnouncementDialogOpen} 
-          onClose={() => setIsAnnouncementDialogOpen(false)}
-          ceoUser={currentUser}
-        />
-      )}
     </header>
+    {currentUser && isCEO && (
+      <CreateAnnouncementDialog 
+        isOpen={isCreateAnnouncementDialogOpen} 
+        onClose={() => setIsCreateAnnouncementDialogOpen(false)}
+        ceoUser={currentUser}
+      />
+    )}
+    {viewingAnnouncement && (
+      <AnnouncementViewDialog
+        isOpen={isViewAnnouncementDialogOpen}
+        onClose={() => {
+          setIsViewAnnouncementDialogOpen(false);
+          setViewingAnnouncement(null);
+        }}
+        announcement={viewingAnnouncement}
+      />
+    )}
+    </>
   );
 }

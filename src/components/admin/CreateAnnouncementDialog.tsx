@@ -43,8 +43,6 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
       setIsLoadingUsers(true);
       getUsers()
         .then(users => {
-          // Filter out CEO from selectable list if needed, though CEO might receive "all users" announcements.
-          // For direct selection, typically you wouldn't select yourself.
           setAvailableUsers(users.filter(u => u.id !== ceoUser.id));
         })
         .catch(err => {
@@ -87,11 +85,11 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
   };
   
   const handleCloseDialog = () => {
-    if (isSending) return; // Prevent closing while sending
+    if (isSending) return; 
     setMessage("");
     setTargetType("all");
     setSelectedUserIds([]);
-    setAvailableUsers([]); // Clear user list to refetch if opened again
+    setAvailableUsers([]); 
     onClose();
   };
 
@@ -117,13 +115,17 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
               placeholder="Type your announcement here..."
               rows={5}
               disabled={isSending}
+              className="min-h-[120px]"
             />
           </div>
           <div className="space-y-2">
             <Label>Target Audience</Label>
             <RadioGroup
               value={targetType}
-              onValueChange={(value: string) => setTargetType(value as TargetType)}
+              onValueChange={(value: string) => {
+                setTargetType(value as TargetType);
+                setSelectedUserIds([]); // Reset selected users when target type changes
+              }}
               className="flex space-x-4"
               disabled={isSending}
             >
@@ -140,14 +142,14 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
 
           {targetType === "selected" && (
             <div className="space-y-2">
-              <Label>Select Users</Label>
+              <Label>Select Users ({selectedUserIds.length} selected)</Label>
               {isLoadingUsers ? (
                 <div className="flex items-center justify-center h-32 border rounded-md">
                   <Loader2 className="h-6 w-6 animate-spin text-primary" />
                 </div>
               ) : availableUsers.length === 0 ? (
                  <div className="flex items-center justify-center h-32 border rounded-md">
-                    <p className="text-sm text-muted-foreground">No users available to select.</p>
+                    <p className="text-sm text-muted-foreground">No other users available to select.</p>
                  </div>
               ) : (
                 <ScrollArea className="h-48 rounded-md border p-3">
@@ -175,7 +177,11 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
           <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSending}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} disabled={isSending || !message.trim() || (targetType === 'selected' && selectedUserIds.length === 0)}>
+          <Button 
+            type="submit" 
+            onClick={handleSubmit} 
+            disabled={isSending || !message.trim() || (targetType === 'selected' && selectedUserIds.length === 0 && availableUsers.length > 0) }
+          >
             {isSending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
