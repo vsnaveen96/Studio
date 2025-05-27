@@ -75,8 +75,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     let isMounted = true;
     let tasksListenerUnsubscribe: Unsubscribe | undefined;
     let projectListenerUnsubscribe: Unsubscribe | undefined;
-    let usersFetchedSuccessfully = false; 
-
+    
     const initializeProjectData = async () => {
       if (!isMounted || !params.projectId) {
         if(isMounted) setIsLoading(false);
@@ -97,11 +96,15 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if(isMounted) setIsLoading(true);
 
       try {
-        if (!usersFetchedSuccessfully) {
-          const usersData = await getUsers(); 
-          if (!isMounted) return;
-          setAllSystemUsers(usersData);
-          usersFetchedSuccessfully = true;
+        // Fetch users if not already fetched or if allSystemUsers is empty
+        // This check might be redundant if allSystemUsers in dependency array handles it,
+        // but it's safer for the initial load.
+        if (allSystemUsers.length === 0) {
+            const usersData = await getUsers();
+            if (!isMounted) return;
+            console.log("[ProjectPage] Fetched allSystemUsers in initializeProjectData:", JSON.parse(JSON.stringify(usersData)));
+            setAllSystemUsers(usersData);
+            // If usersData is empty, enrichment will fail, but we proceed.
         }
         
         const projectRef = dbRef(db, `projects/${params.projectId}`);
@@ -113,12 +116,19 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           if (snapshot.exists()) {
             let projectData = { id: snapshot.key!, ...snapshot.val() } as Project;
             try {
-              projectData = await ensureProjectHasColumns(projectData); 
+              // Ensure project has columns, this might update RTDB and trigger this listener again if columns were added
+              // So, it's important that ensureProjectHasColumns is idempotent or the logic handles re-entry.
+              const ensuredProjectData = await ensureProjectHasColumns(projectData); 
+              // Use the data returned by ensureProjectHasColumns as it might have been updated
+              setProject(ensuredProjectData); 
+              projectData = ensuredProjectData; // Use this for task enrichment
+
             } catch (ensureError: any) {
                 console.error("Error ensuring project columns:", ensureError);
                 toast({ title: "Column Setup Error", description: ensureError.message || "Could not ensure project columns.", variant: "destructive"});
+                setProject(projectData); // Set with potentially missing columns if ensure failed
             }
-            setProject(projectData);
+            
 
             if (!tasksListenerUnsubscribe) {
               const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
@@ -132,11 +142,18 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                   tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                 });
 
-                const enriched = tasksFromDb.map(task => ({
-                  ...task,
-                  assignedUser: task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined,
-                  projectName: projectData.name, 
-                })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
+                console.log("[ProjectPage] Task listener: allSystemUsers for enrichment:", JSON.parse(JSON.stringify(allSystemUsers)));
+                const currentProjectName = projectData.name; // Use name from current projectData scope
+
+                const enriched = tasksFromDb.map(task => {
+                  const assignedUser = task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined;
+                  // console.log(`[ProjectPage] Enriching task "${task.title}", assignedTo: ${task.assignedTo}, found user:`, JSON.parse(JSON.stringify(assignedUser || {})));
+                  return {
+                    ...task,
+                    assignedUser: assignedUser,
+                    projectName: currentProjectName, 
+                  };
+                }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
                 
                 setTasks(enriched);
                 if (isLoading && isMounted) setIsLoading(false); 
@@ -157,11 +174,15 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
               });
             } else {
                // If project data changes (e.g., name), update projectName for existing tasks
-               setTasks(prevTasks => prevTasks.map(task => ({
-                  ...task,
-                  projectName: projectData.name, // Update project name
-                  assignedUser: task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined, // Re-check assigned user if allSystemUsers changed
-               })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
+               // This part might be tricky if allSystemUsers also changes. The listener re-attachment due to allSystemUsers in deps should handle it.
+               setTasks(prevTasks => prevTasks.map(task => {
+                    const assignedUser = task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined;
+                    return {
+                        ...task,
+                        projectName: projectData.name, 
+                        assignedUser: assignedUser, 
+                    };
+                }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
                if (isLoading && isMounted) setIsLoading(false);
             }
 
@@ -191,11 +212,34 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         if (!isMounted) return;
         console.error("Failed to initialize project page (initial data fetch):", error);
         toast({ title: "Error Loading Project Page", description: error.message || "Failed to load project details.", variant: "destructive" });
-        if (isLoading) setIsLoading(false);
+        if (isLoading && isMounted) setIsLoading(false);
       }
     };
+    
+    // Initial fetch of all users if not already populated
+    if (currentUser && allSystemUsers.length === 0 && !authLoading) {
+        setIsLoading(true); // Show loading while users are fetched initially
+        getUsers()
+            .then(usersData => {
+                if (isMounted) {
+                    console.log("[ProjectPage] Fetched allSystemUsers in main useEffect:", JSON.parse(JSON.stringify(usersData)));
+                    setAllSystemUsers(usersData);
+                    // Now that users are fetched, proceed to initialize project and tasks
+                    // but initializeProjectData will run due to allSystemUsers changing state and being a dependency
+                }
+            })
+            .catch(err => {
+                if(isMounted) {
+                    console.error("Failed to fetch all system users in main effect:", err);
+                    toast({ title: "Error", description: "Could not load system users for enrichment.", variant: "destructive" });
+                    setIsLoading(false); // Stop loading if user fetch fails
+                }
+            });
+    } else if (currentUser && !authLoading) {
+      // If users are already available (or attempt was made), proceed
+      initializeProjectData();
+    }
 
-    initializeProjectData();
 
     return () => {
       isMounted = false;
@@ -210,7 +254,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         projectListenerUnsubscribe = undefined;
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router]); // Removed allSystemUsers as direct dependency
+  // CRITICAL: Added allSystemUsers to the dependency array.
+  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); 
 
 
   const handleTaskCreated = (newTask: Task) => {
@@ -253,10 +298,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     ) || [];
 
     try {
+      // The project listener will pick up this change from RTDB
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
+      // If editProject fails, RTDB listener won't update, UI will still show old name from RTDB eventually or state might be inconsistent
     }
   };
 
@@ -278,6 +325,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const updatedColumns = [...currentColumns, newColumn];
 
     try {
+      // The project listener will pick up this change from RTDB
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
       toast({ title: "Column Added", description: `Column "${newColumn.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
@@ -320,6 +368,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const updatedColumns = project.columns?.filter(col => col.id !== columnToDeleteId) || [];
 
     try {
+      // The project listener will pick up this change from RTDB
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
       toast({ title: "Column Deleted", description: "The column has been deleted." });
       setColumnToDeleteId(null);
@@ -549,3 +598,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
+
+
+    
