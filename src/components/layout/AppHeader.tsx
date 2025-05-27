@@ -269,7 +269,7 @@ export function AppHeader() {
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={dismissAllUserNotifications} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                        <Trash2 className="mr-2 h-4 w-4" /> Dismiss All User Registrations
+                        <Trash2 className="mr-2 h-4 w-4" /> All Clear
                       </DropdownMenuItem>
                     </>
                   )}
