@@ -8,7 +8,7 @@ import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users, Loader2 } from "lucide-react";
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2 } from "lucide-react"; // Renamed Users to UsersIconHost
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Tooltip,
@@ -17,8 +17,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
-
-// Interface EnrichedTask is now directly imported from @/types
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
   const params = use(paramsPromise); 
@@ -37,14 +35,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
       if (fetchedProject) {
         setProject(fetchedProject);
-        const rawTasks = await getTasksByProjectId(params.projectId); // Fetches from RTDB
+        const rawTasks = await getTasksByProjectId(params.projectId); 
         
         const enrichedTasksPromises = rawTasks.map(async (task) => {
           const assignedUser = task.assignedTo ? await getUserById(task.assignedTo) : undefined;
-          return { ...task, assignedUser };
+          return { ...task, assignedUser, projectName: fetchedProject.name }; // Add projectName here
         });
         const enrichedTasks = await Promise.all(enrichedTasksPromises);
-        setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); // Sort by creation date
+        setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
       } else {
         console.error("Project not found");
         setProject(null);
@@ -64,33 +62,37 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   }, [fetchProjectAndTasks]);
 
   const handleTaskCreated = async (newTask: Task) => { 
-    // Enrich the newly created task before adding to local state
     const assignedUser = newTask.assignedTo ? await getUserById(newTask.assignedTo) : undefined;
-    const enrichedNewTask: EnrichedTask = { ...newTask, assignedUser };
+    const enrichedNewTask: EnrichedTask = { ...newTask, assignedUser, projectName: project?.name };
     setTasks((prevTasks) => [...prevTasks, enrichedNewTask].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
   };
 
   const handleTaskStatusChange = async (taskId: string, newStatus: TaskStatus) => {
-    const updatedTaskFromDB = await updateTaskStatus(taskId, newStatus); // Updates RTDB, returns Task
+    const updateResult = await updateTaskStatus(taskId, newStatus); // RTDB update
 
-    if (updatedTaskFromDB) {
-        // Re-enrich this single updated task
-        const assignedUser = updatedTaskFromDB.assignedTo 
-            ? await getUserById(updatedTaskFromDB.assignedTo) // Fetch user details for this task
-            : undefined;
-        
-        const enrichedUpdatedTask: EnrichedTask = { ...updatedTaskFromDB, assignedUser, projectName: project?.name };
-
-        setTasks(prevTasks => 
-            prevTasks.map(task => 
-                task.id === taskId ? enrichedUpdatedTask : task
-            ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) // Maintain sort order
-        );
+    if (updateResult && updateResult.status === newStatus) { 
+      setTasks(prevTasks => {
+        const newTasksArray = prevTasks.map(task => {
+          if (task.id === taskId) {
+            // Update the status of the existing enriched task
+            // All other enriched properties (assignedUser, projectName) remain from the original task object
+            return {
+              ...task, 
+              status: newStatus, 
+            };
+          }
+          return task;
+        });
+        // Re-sort for consistency within columns based on creation time.
+        return newTasksArray.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      });
     } else {
-        console.error(`Failed to update status for task ${taskId} in RTDB or task not found.`);
-        // Optionally, show a toast to the user here
+      console.error(`Failed to update status for task ${taskId} in RTDB or status mismatch.`);
+      // Optionally: show toast, or refetch all tasks to ensure consistency as a fallback
+      // fetchProjectAndTasks(); 
     }
   };
+
 
   if (isLoading && !project) { 
     return (
@@ -146,7 +148,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 </div>
                 {project.description && <p className="text-muted-foreground mt-1">{project.description}</p>}
                 <div className="flex items-center space-x-2 mt-2">
-                    <Users className="h-5 w-5 text-muted-foreground" />
+                    <UsersIconHost className="h-5 w-5 text-muted-foreground" />
                     {projectMembers.map(member => ( 
                         <Tooltip key={member.id}>
                             <TooltipTrigger>

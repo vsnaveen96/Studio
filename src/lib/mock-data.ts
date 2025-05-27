@@ -1,7 +1,7 @@
 
 import type { User, Group, Project, Task, TaskStatus } from '@/types';
 import { db } from '@/lib/firebase'; 
-import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo } from 'firebase/database';
+import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, Unsubscribe } from 'firebase/database';
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -95,17 +95,18 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
     throw new Error("CEO account cannot be deleted from here.");
   }
 
-  // Unassign tasks from the deleted user
-  const allTasks = await getAllTasksRTDB();
-  const tasksToUpdate = allTasks.filter(task => task.assignedTo === targetUserId);
-  const updatePromises: Promise<void>[] = [];
-  tasksToUpdate.forEach(task => {
-    updatePromises.push(update(dbRef(db, `tasks/${task.id}`), { assignedTo: null }));
-  });
-  await Promise.all(updatePromises);
-
-  await remove(targetUserRef);
+  // Unassign tasks from the deleted user in RTDB
+  const allTasksSnapshot = await get(query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(targetUserId)));
+  if (allTasksSnapshot.exists()) {
+    const tasksData = allTasksSnapshot.val();
+    const updatePromises: Promise<void>[] = [];
+    Object.keys(tasksData).forEach(taskId => {
+      updatePromises.push(update(dbRef(db, `tasks/${taskId}`), { assignedTo: null }));
+    });
+    await Promise.all(updatePromises);
+  }
   
+  await remove(targetUserRef);
   return true;
 };
 
@@ -157,15 +158,16 @@ export const deleteGroup = async (adminUser: User, groupId: string): Promise<boo
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   
-  const allProjects = await getAllProjects();
-  const projectsInGroup = allProjects.filter(p => p.groupId === groupId);
-
-  const deleteProjectPromises: Promise<boolean>[] = [];
-  for (const project of projectsInGroup) {
-    // deleteProject also handles deleting tasks associated with the project from RTDB
-    deleteProjectPromises.push(deleteProject(adminUser, project.id));
+  // Delete associated projects (and their tasks) from RTDB
+  const projectsInGroupSnapshot = await get(query(dbRef(db, 'projects'), orderByChild('groupId'), equalTo(groupId)));
+  if (projectsInGroupSnapshot.exists()) {
+    const projectsData = projectsInGroupSnapshot.val();
+    const deleteProjectPromises: Promise<boolean>[] = [];
+    Object.keys(projectsData).forEach(projectId => {
+      deleteProjectPromises.push(deleteProject(adminUser, projectId)); // deleteProject handles deleting its tasks
+    });
+    await Promise.all(deleteProjectPromises);
   }
-  await Promise.all(deleteProjectPromises);
 
   await remove(dbRef(db, `groups/${groupId}`));
   return true;
@@ -244,31 +246,20 @@ export const deleteProject = async (adminUser: User, projectId: string): Promise
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   // Delete associated tasks from RTDB
-  const allTasks = await getAllTasksRTDB();
-  const tasksToDelete = allTasks.filter(task => task.projectId === projectId);
-  const deleteTaskPromises: Promise<void>[] = [];
-  tasksToDelete.forEach(task => {
-    deleteTaskPromises.push(remove(dbRef(db, `tasks/${task.id}`)));
-  });
-  await Promise.all(deleteTaskPromises);
-
+  const tasksInProjectSnapshot = await get(query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId)));
+  if (tasksInProjectSnapshot.exists()) {
+    const tasksData = tasksInProjectSnapshot.val();
+    const deleteTaskPromises: Promise<void>[] = [];
+    Object.keys(tasksData).forEach(taskId => {
+      deleteTaskPromises.push(remove(dbRef(db, `tasks/${taskId}`)));
+    });
+    await Promise.all(deleteTaskPromises);
+  }
   await remove(dbRef(db, `projects/${projectId}`));
   return true;
 };
 
 // --- Task Management (RTDB Integrated) ---
-
-const getAllTasksRTDB = async (): Promise<Task[]> => {
-  const tasksSnapshot = await get(dbRef(db, 'tasks'));
-  if (tasksSnapshot.exists()) {
-    const tasksData = tasksSnapshot.val();
-    return Object.keys(tasksData).map(key => ({
-      id: key,
-      ...tasksData[key]
-    } as Task));
-  }
-  return [];
-};
 
 export const getTasksByProjectId = async (projectId: string): Promise<Task[]> => {
   const tasksRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
@@ -334,16 +325,18 @@ export const addTask = async (
   };
 };
 
-export const updateTaskStatus = async (taskId: string, newStatus: TaskStatus): Promise<Task | undefined> => {
+export const updateTaskStatus = async (taskId: string, newStatus: TaskStatus): Promise<{ id: string; status: TaskStatus } | undefined> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
-  const snapshot = await get(taskRef);
-  if (!snapshot.exists()) return undefined;
-  
-  await update(taskRef, { status: newStatus });
-  
-  const updatedSnapshot = await get(taskRef);
-  return updatedSnapshot.exists() ? { id: taskId, ...updatedSnapshot.val() } as Task : undefined;
+  try {
+    await update(taskRef, { status: newStatus });
+    return { id: taskId, status: newStatus }; // Return minimal info indicating success and new status
+  } catch (error) {
+    console.error("Error updating task status in DB:", error);
+    // In a real app, you might want to throw the error or handle it more specifically
+    return undefined; 
+  }
 };
+
 
 export const updateTaskAssignment = async (taskId: string, assignedTo?: string): Promise<Task | undefined> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
