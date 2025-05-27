@@ -9,11 +9,15 @@ export interface User {
   createdBy?: string; 
 }
 
+export type GroupMemberAccess = 'all' | 'selected' | 'only_me';
+
 export interface Group {
   id: string;
   name: string;
   description?: string;
   createdBy?: string; 
+  members?: string[]; // User IDs for 'selected' access
+  memberAccess?: GroupMemberAccess; // 'all', 'selected', 'only_me'
 }
 
 export interface ProjectColumn {

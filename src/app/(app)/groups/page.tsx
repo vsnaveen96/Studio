@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { Group, Project, User } from "@/types";
+import type { Group, Project, User, GroupMemberAccess } from "@/types";
 import { useEffect, useState, useCallback } from "react";
 import { getGroups, getAllProjects, deleteGroup as deleteGroupData, deleteProject as deleteProjectData, getGroupById } from "@/lib/mock-data";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -91,9 +91,13 @@ export default function GroupsPage() {
   const canCurrentUserCreateGroup = currentUser?.email === CEO_EMAIL; // Only CEO can create groups
 
   const fetchAllData = useCallback(async () => {
+    if (!currentUser) {
+      setIsLoading(false); // Don't attempt to load if no user
+      return;
+    }
     setIsLoading(true);
     try {
-      const groups = await getGroups();
+      const groups = await getGroups(currentUser); // Pass currentUser to filter groups by access
       const allProjects = await getAllProjects(); 
 
       const populatedGroups = groups.map(group => {
@@ -109,31 +113,33 @@ export default function GroupsPage() {
     } finally {
         setIsLoading(false);
     }
-  }, [toast]);
+  }, [toast, currentUser]);
 
 
   useEffect(() => {
     fetchAllData();
   }, [fetchAllData]);
 
-  const handleGroupCreated = (newGroup: Group) => {
+  const handleGroupCreatedOrUpdated = () => {
     fetchAllData(); 
   };
 
-  const handleProjectCreated = (newProject: Project) => {
+  const handleProjectCreatedOrUpdated = () => {
     fetchAllData(); 
   };
 
-  // Permission checks
-  const canUserManageGroupItself = (group: Group): boolean => { // For editing/deleting the group itself
+
+  const canUserManageGroupItself = (group: Group): boolean => { 
     if (!currentUser) return false;
-    return currentUser.email === CEO_EMAIL; // Only CEO can edit/delete groups
+    if (currentUser.email === CEO_EMAIL) return true;
+    return currentUser.role === 'CTO' && group.createdBy === currentUser.id;
   };
 
   const canUserAddProjectToGroup = (group: Group): boolean => {
     if (!currentUser) return false;
     if (currentUser.email === CEO_EMAIL) return true;
     if (currentUser.role === 'CTO' && group.name === SARASWATE_PROJECTS_GROUP_NAME) return true;
+    if (currentUser.role === 'CTO' && group.createdBy === currentUser.id) return true; // CTO can add to own groups
     return false;
   };
   
@@ -141,8 +147,7 @@ export default function GroupsPage() {
     if (!currentUser) return false;
     if (currentUser.email === CEO_EMAIL) return true;
     if (currentUser.role === 'CTO' && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) return true;
-    // If CTOs could create projects in other groups that they own:
-    // if (currentUser.role === 'CTO' && project.createdBy === currentUser.id) return true; 
+    if (currentUser.role === 'CTO' && project.createdBy === currentUser.id) return true; // CTO can manage own projects
     return false;
   };
 
@@ -157,10 +162,6 @@ export default function GroupsPage() {
     setIsEditGroupDialogOpen(true);
   };
 
-  const handleGroupUpdated = (updatedGroup: Group) => {
-    fetchAllData(); 
-    setIsEditGroupDialogOpen(false);
-  };
 
   const handleOpenDeleteGroupDialog = (group: Group) => {
      if (!canUserManageGroupItself(group)) {
@@ -177,7 +178,7 @@ export default function GroupsPage() {
         toast({ title: "Confirmation Failed", description: "Group name does not match. Deletion cancelled.", variant: "destructive"});
         return;
     }
-    if (!canUserManageGroupItself(groupToDelete)) { // Double check permission
+    if (!canUserManageGroupItself(groupToDelete)) { 
         toast({title: "Access Denied", description: "You don't have permission to delete this group.", variant: "destructive"});
         return;
     }
@@ -204,11 +205,6 @@ export default function GroupsPage() {
     }
     setProjectToEdit(project);
     setIsEditProjectDialogOpen(true);
-  };
-
-  const handleProjectUpdated = (updatedProject: Project) => {
-    fetchAllData(); 
-    setIsEditProjectDialogOpen(false);
   };
   
   const handleOpenDeleteProjectDialog = (project: Project, parentGroup: Group) => { 
@@ -257,7 +253,7 @@ export default function GroupsPage() {
             <Users className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold tracking-tight">Groups & Projects</h1>
           </div>
-          <Skeleton className="h-10 w-36" />
+          {currentUser?.email === CEO_EMAIL && <Skeleton className="h-10 w-36" />}
         </div>
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {[1,2,3].map(i => (
@@ -284,17 +280,17 @@ export default function GroupsPage() {
            <Users className="h-8 w-8 text-primary" />
            <h1 className="text-3xl font-bold tracking-tight">Groups & Projects</h1>
         </div>
-        {canCurrentUserCreateGroup && currentUser && <CreateGroupDialog currentUser={currentUser} onGroupCreated={handleGroupCreated} />}
+        {canCurrentUserCreateGroup && currentUser && <CreateGroupDialog currentUser={currentUser} onGroupCreated={handleGroupCreatedOrUpdated} />}
       </div>
 
       {groupsWithProjects.length === 0 && !canCurrentUserCreateGroup ? (
          <Card className="text-center p-10">
-          <CardTitle>No groups found.</CardTitle>
-          <CardDescription className="mt-2">Contact an administrator to create groups.</CardDescription>
+          <CardTitle>No groups accessible.</CardTitle>
+          <CardDescription className="mt-2">You may not have access to any groups or no groups have been created yet.</CardDescription>
         </Card>
       ) : groupsWithProjects.length === 0 && canCurrentUserCreateGroup ? (
         <Card className="text-center p-10">
-          <CardTitle>No groups found.</CardTitle>
+          <CardTitle>No groups created yet.</CardTitle>
           <CardDescription className="mt-2">Create a group to get started.</CardDescription>
         </Card>
       ) : (
@@ -316,6 +312,9 @@ export default function GroupsPage() {
                   )}
                 </div>
                 {group.description && <CardDescription className="pt-1">{group.description}</CardDescription>}
+                 <p className="text-xs text-muted-foreground pt-1">
+                  Access: {group.memberAccess === 'only_me' ? 'Only Me' : group.memberAccess === 'selected' ? 'Selected Users' : 'All Users'}
+                </p>
               </CardHeader>
               <CardContent className="flex-grow space-y-3">
                 <h3 className="text-sm font-medium text-muted-foreground">Projects in this group:</h3>
@@ -337,7 +336,7 @@ export default function GroupsPage() {
                 )}
               </CardContent>
               <CardFooter>
-                {canUserAddProjectToGroup(group) && currentUser && <CreateProjectDialog group={group} currentUser={currentUser} onProjectCreated={handleProjectCreated} />}
+                {canUserAddProjectToGroup(group) && currentUser && <CreateProjectDialog group={group} currentUser={currentUser} onProjectCreated={handleProjectCreatedOrUpdated} />}
               </CardFooter>
             </Card>
           ))}
@@ -351,7 +350,7 @@ export default function GroupsPage() {
         group={groupToEdit}
         isOpen={isEditGroupDialogOpen}
         onClose={() => { setIsEditGroupDialogOpen(false); setGroupToEdit(null); }}
-        onGroupUpdated={handleGroupUpdated}
+        onGroupUpdated={handleGroupCreatedOrUpdated}
         currentUser={currentUser}
       />
     )}
@@ -410,7 +409,7 @@ export default function GroupsPage() {
         project={projectToEdit}
         isOpen={isEditProjectDialogOpen}
         onClose={() => { setIsEditProjectDialogOpen(false); setProjectToEdit(null); }}
-        onProjectUpdated={handleProjectUpdated}
+        onProjectUpdated={handleProjectCreatedOrUpdated}
         currentUser={currentUser}
       />
     )}
