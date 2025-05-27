@@ -34,15 +34,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useRouter } from "next/navigation"; // Added for potential redirect
+import { useRouter } from "next/navigation"; 
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
   const params = use(paramsPromise); 
   const { toast } = useToast(); 
-  const { currentUser, loading: authLoading } = useAuth(); // Added authLoading
-  const router = useRouter(); // Added router
+  const { currentUser, loading: authLoading } = useAuth();
+  const router = useRouter();
 
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<EnrichedTask[]>([]); 
@@ -100,11 +100,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           if (snapshot.exists()) {
             let projectData = { id: snapshot.key!, ...snapshot.val() } as Project;
             try {
-              projectData = await ensureProjectHasColumns(projectData); // Ensure columns exist or are defaulted
+              projectData = await ensureProjectHasColumns(projectData); 
             } catch (ensureError: any) {
                 console.error("Error ensuring project columns:", ensureError);
                 toast({ title: "Column Setup Error", description: ensureError.message || "Could not ensure project columns.", variant: "destructive"});
-                // Proceed with potentially non-persisted default columns if DB update failed
             }
             setProject(projectData);
 
@@ -127,7 +126,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 if (isLoading && isMounted) setIsLoading(false); 
               }, (error) => {
                 console.error("Firebase tasks listener error:", error);
-                toast({ title: "Error Listening to Tasks", description: error.message || "Could not sync tasks.", variant: "destructive" });
+                if (error.code === 'PERMISSION_DENIED') {
+                    toast({ title: "Access Denied", description: "You don't have permission to view tasks for this project.", variant: "destructive" });
+                } else {
+                    toast({ title: "Error Listening to Tasks", description: error.message || "Could not sync tasks.", variant: "destructive" });
+                }
                 if (isMounted && isLoading) setIsLoading(false);
               });
             } else {
@@ -174,7 +177,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         off(dbRef(db, `projects/${params.projectId}`), 'value', projectListenerUnsubscribe);
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); // allSystemUsers added to ensure re-enrichment if it changes
+  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); 
 
   const handleTaskCreated = (newTask: Task) => {
     // The onValue listener for tasks will automatically pick up new tasks.
@@ -188,8 +191,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         console.error("Task not found for optimistic update:", taskId);
         return;
     }
+    
+    const originalColumnId = taskToUpdate.columnId;
 
-    // Optimistic UI update
     setTasks(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId ? { ...task, columnId: newColumnId } : task
@@ -198,10 +202,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
-      // RTDB listener will eventually reflect the change for consistency.
     } catch (error: any) {
-      // Revert optimistic update on error
-      setTasks(originalTasks);
+      setTasks(prevTasks =>
+        prevTasks.map(task =>
+          task.id === taskId ? { ...task, columnId: originalColumnId } : task
+        ).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+      );
       toast({
         title: "Update Failed",
         description: `Could not update column for "${taskToUpdate.title}". ${error.message || ""}`,
@@ -397,3 +403,5 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   );
 }
 
+
+    
