@@ -16,11 +16,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { addTaskComment, getTaskComments } from "@/lib/mock-data";
+import { addTaskComment } from "@/lib/mock-data"; // getTaskComments is no longer needed here
 import type { TaskComment, EnrichedTask, User } from "@/types";
 import { Loader2, Send, UserCircle } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { db } from "@/lib/firebase"; // Import db for Firebase
+import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database"; // Import Firebase RTDB functions
 
 interface TaskCommentsDialogProps {
   isOpen: boolean;
@@ -37,29 +39,41 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
   const { toast } = useToast();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
-  const fetchComments = async () => {
-    if (!task) return;
+  useEffect(() => {
+    if (!isOpen || !task) {
+      setComments([]); // Clear comments when dialog is closed or task is null
+      return;
+    }
+
     setIsLoadingComments(true);
-    try {
-      const fetchedComments = await getTaskComments(task.id);
-      setComments(fetchedComments);
-    } catch (error: any) {
+    const commentsQuery = query(dbRef(db, `task_comments/${task.id}`), orderByChild('timestamp'));
+
+    const unsubscribe = onValue(commentsQuery, (snapshot) => {
+      if (snapshot.exists()) {
+        const commentsData = snapshot.val();
+        const fetchedComments: TaskComment[] = Object.keys(commentsData).map(key => ({
+          id: key,
+          ...commentsData[key]
+        } as TaskComment));
+        setComments(fetchedComments);
+      } else {
+        setComments([]);
+      }
+      setIsLoadingComments(false);
+    }, (error) => {
+      console.error("Error fetching comments with listener:", error);
       toast({ title: "Error", description: `Failed to load comments: ${error.message}`, variant: "destructive" });
       setComments([]);
-    } finally {
       setIsLoadingComments(false);
-    }
-  };
+    });
 
-  useEffect(() => {
-    if (isOpen && task) {
-      fetchComments();
-    } else {
-      // Reset when dialog is closed or task is null
-      setComments([]);
-      setNewCommentText("");
-    }
-  }, [isOpen, task]);
+    // Cleanup listener on component unmount or when task/isOpen changes
+    return () => {
+      off(commentsQuery, 'value', unsubscribe);
+    };
+
+  }, [isOpen, task, toast]);
+
 
   useEffect(() => {
     // Scroll to bottom when new comments are added or loaded
@@ -88,7 +102,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
       );
       setNewCommentText("");
       toast({ title: "Comment Added" });
-      fetchComments(); // Refetch comments to include the new one
+      // No need to manually refetch, onValue listener will update comments
     } catch (error: any) {
       toast({ title: "Error", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
