@@ -3,7 +3,7 @@
 
 import type { Task, ProjectColumn, Project, EnrichedTask } from "@/types";
 import { TaskCard } from "./TaskCard";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"; // Added CardFooter
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CreateTaskDialog } from "./CreateTaskDialog";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 
 interface KanbanColumnProps {
   column: ProjectColumn;
-  tasks: EnrichedTask[]; // Changed from Task[] to EnrichedTask[]
+  tasks: EnrichedTask[]; 
   project: Project;
   onTaskColumnChange: (taskId: string, newColumnId: string) => void;
   onTaskCreated: (newTask: Task) => void;
@@ -28,7 +28,7 @@ export function KanbanColumn({ column, tasks, project, onTaskColumnChange, onTas
   const { toast } = useToast();
 
   useEffect(() => {
-    setEditingName(column.name); // Reset editingName if column.name changes externally
+    setEditingName(column.name); 
   }, [column.name]);
 
   const handleStartEdit = () => {
@@ -39,14 +39,14 @@ export function KanbanColumn({ column, tasks, project, onTaskColumnChange, onTas
 
   const handleCancelEdit = () => {
     setIsEditingName(false);
-    setEditingName(column.name); // Reset to original name
+    setEditingName(column.name); 
   };
 
   const handleSaveEdit = () => {
     if (!isCEO) return;
     if (!editingName.trim()) {
       toast({ title: "Invalid Name", description: "Column name cannot be empty.", variant: "destructive" });
-      setEditingName(column.name); // Reset to original if invalid
+      setEditingName(column.name); 
       setIsEditingName(false);
       return;
     }
@@ -57,7 +57,6 @@ export function KanbanColumn({ column, tasks, project, onTaskColumnChange, onTas
   };
   
   const columnColor = () => {
-    // Basic color rotation for columns for visual distinction
     const colors = ["border-t-sky-500", "border-t-amber-500", "border-t-emerald-500", "border-t-rose-500", "border-t-indigo-500"];
     return colors[column.order % colors.length] || "border-t-gray-500";
   };
@@ -115,6 +114,3 @@ export function KanbanColumn({ column, tasks, project, onTaskColumnChange, onTas
     </Card>
   );
 }
-
-
-    
