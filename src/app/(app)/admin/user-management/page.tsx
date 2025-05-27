@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import type { User } from "@/types";
 // Updated imports to use RTDB functions
-import { getUsers, updateUserRole, deleteUser as deleteUserFromDB, adminUpdateUser } from "@/lib/mock-data"; 
+import { getUsers, updateUserRole, deleteUser as deleteUserFromDB } from "@/lib/mock-data"; 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -63,7 +63,7 @@ export default function UserManagementPage() {
 
       // Custom sorting logic
       const rolePriority = (role: User['role'] | undefined | null): number => {
-        if (role === 'CEO') return 0;
+        if (role === 'CEO') return 0; // Should ideally be handled by email check first for the specific CEO
         if (role === 'CGO') return 1;
         if (role === 'CTO') return 2;
         if (role === 'Developer') return 3;
@@ -72,6 +72,11 @@ export default function UserManagementPage() {
       };
 
       allUsers.sort((a, b) => {
+        // CEO always at the top
+        if (a.email === CEO_EMAIL && b.email !== CEO_EMAIL) return -1;
+        if (a.email !== CEO_EMAIL && b.email === CEO_EMAIL) return 1;
+        
+        // Then sort by role priority
         const priorityA = rolePriority(a.role);
         const priorityB = rolePriority(b.role);
 
