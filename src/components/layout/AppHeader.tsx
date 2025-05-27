@@ -2,13 +2,14 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell } from "lucide-react";
+import { Sheet, SheetContent, SheetTrigger, SheetClose } from "@/components/ui/sheet"; // Added SheetClose
+import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { auth } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
-import { useRouter, usePathname } from "next/navigation"; // Added usePathname
+import { ref as dbRef, onValue, off, remove } from "firebase/database";
+import { useRouter, usePathname } from "next/navigation";
 import { AppLogo } from "@/components/AppLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -18,6 +19,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -27,6 +29,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Badge } from "@/components/ui/badge";
+import React, { useEffect, useState } from "react"; // Added React, useEffect, useState
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -38,6 +42,13 @@ const baseNavItems = [
 const adminNavItems = [
   { href: "/admin/user-management", label: "User Management", icon: Users },
 ];
+
+interface NewUserNotification {
+  id: string;
+  name: string;
+  email: string;
+  timestamp: number;
+}
 
 
 function UserNav() {
@@ -105,6 +116,49 @@ function UserNav() {
 export function AppHeader() {
   const { currentUser } = useAuth();
   const pathname = usePathname();
+  const { toast } = useToast();
+  const [newUserNotifications, setNewUserNotifications] = useState<NewUserNotification[]>([]);
+
+  const isCEO = currentUser?.email === CEO_EMAIL;
+
+  useEffect(() => {
+    if (isCEO) {
+      const notificationsRef = dbRef(db, 'notifications/ceo_new_users');
+      const listener = onValue(notificationsRef, (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+          const notificationsArray = Object.keys(data).map(key => ({
+            id: key,
+            ...data[key]
+          })).sort((a, b) => b.timestamp - a.timestamp); // Sort newest first
+          setNewUserNotifications(notificationsArray);
+        } else {
+          setNewUserNotifications([]);
+        }
+      });
+      return () => off(notificationsRef, 'value', listener); // Cleanup listener
+    } else {
+      setNewUserNotifications([]); // Clear notifications if not CEO
+    }
+  }, [isCEO]);
+
+  const dismissUserNotification = async (notificationId: string) => {
+    try {
+      await remove(dbRef(db, `notifications/ceo_new_users/${notificationId}`));
+      toast({ title: "Notification Dismissed", description: "The new user notification has been dismissed." });
+    } catch (error) {
+      toast({ title: "Error", description: "Could not dismiss notification.", variant: "destructive"});
+    }
+  };
+
+  const dismissAllUserNotifications = async () => {
+    try {
+      await remove(dbRef(db, 'notifications/ceo_new_users'));
+      toast({ title: "All Notifications Dismissed", description: "All new user notifications have been dismissed." });
+    } catch (error) {
+      toast({ title: "Error", description: "Could not dismiss all notifications.", variant: "destructive"});
+    }
+  };
 
   const getNavItems = () => {
     let items = [...baseNavItems];
@@ -145,31 +199,74 @@ export function AppHeader() {
             <span className="sr-only">Toggle navigation menu</span>
           </Button>
         </SheetTrigger>
-        <SheetContent side="left">
+        <SheetContent side="left" className="md:hidden"> {/* Ensure mobile sheet closes on nav */}
           <nav className="grid gap-6 text-lg font-medium">
             <AppLogo className="mb-4"/>
             {currentUser && navItems.map(item => ( 
-               <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 transition-all hover:text-primary",
-                    pathname === item.href ? "bg-muted text-primary" : "text-muted-foreground"
-                )}
-              >
-                <item.icon className="h-5 w-5" />
-                {item.label}
-              </Link>
+               <SheetClose asChild key={item.href}>
+                 <Link
+                  href={item.href}
+                  className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 transition-all hover:text-primary",
+                      pathname === item.href ? "bg-muted text-primary" : "text-muted-foreground"
+                  )}
+                >
+                  <item.icon className="h-5 w-5" />
+                  {item.label}
+                </Link>
+              </SheetClose>
             ))}
           </nav>
         </SheetContent>
       </Sheet>
       <div className="ml-auto flex items-center gap-2">
-        {currentUser && (
+        {currentUser && isCEO && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="relative h-9 w-9">
+                <Bell className="h-5 w-5" />
+                {newUserNotifications.length > 0 && (
+                  <Badge variant="destructive" className="absolute -top-1 -right-1 h-4 w-4 min-w-min p-0 flex items-center justify-center text-xs rounded-full">
+                    {newUserNotifications.length}
+                  </Badge>
+                )}
+                <span className="sr-only">Notifications</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-80">
+              <DropdownMenuLabel>New User Registrations</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {newUserNotifications.length === 0 ? (
+                <DropdownMenuItem disabled>No new user notifications</DropdownMenuItem>
+              ) : (
+                <>
+                  <DropdownMenuGroup className="max-h-60 overflow-y-auto">
+                  {newUserNotifications.map(notification => (
+                    <DropdownMenuItem key={notification.id} className="flex justify-between items-center">
+                      <div>
+                        <p className="text-sm font-medium">{notification.name}</p>
+                        <p className="text-xs text-muted-foreground">{notification.email}</p>
+                      </div>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={(e) => {e.stopPropagation(); dismissUserNotification(notification.id)}}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuItem>
+                  ))}
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={dismissAllUserNotifications} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                    <Trash2 className="mr-2 h-4 w-4" /> Dismiss All
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+         {currentUser && !isCEO && ( // Bell icon for non-CEO users (placeholder)
             <TooltipProvider>
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => { /* TODO: Implement notification panel */ }}>
+                        <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => { toast({title: "Notifications", description: "No new notifications."}) }}>
                             <Bell className="h-5 w-5" />
                             <span className="sr-only">Notifications</span>
                         </Button>
