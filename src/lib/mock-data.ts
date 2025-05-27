@@ -1,13 +1,13 @@
 
 import type { User, Group, Project, Task, TaskStatus } from '@/types';
 
-export const mockUsers: User[] = [
-  { id: 'user-ceo', name: 'Alice Wonderland', email: 'ceo@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png', role: 'CEO', dataAiHint: 'woman portrait' },
-  { id: 'user-cgo', name: 'Bob The Builder', email: 'cgo@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png', role: 'CGO', dataAiHint: 'man portrait' },
-  { id: 'user-cto', name: 'Charlie Brown', email: 'cto@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png', role: 'CTO', dataAiHint: 'man glasses' },
-  { id: 'user-dev1', name: 'David Copperfield', email: 'dev1@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png', role: 'Developer', dataAiHint: 'developer code' },
-  { id: 'user-dev2', name: 'Eve Polastri', email: 'dev2@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png', role: 'Developer', dataAiHint: 'woman tech' },
-  { id: 'user-dev3', name: 'Frankenstein Monster', email: 'dev3@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png', role: 'Developer', dataAiHint: 'person thinking' },
+export let mockUsers: User[] = [ // Changed to let to allow adding new users
+  { id: 'user-ceo', name: 'Alice Wonderland', email: 'ceo@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=AW', role: 'CEO', dataAiHint: 'woman portrait' },
+  { id: 'user-cgo', name: 'Bob The Builder', email: 'cgo@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=BB', role: 'CGO', dataAiHint: 'man portrait' },
+  { id: 'user-cto', name: 'Charlie Brown', email: 'cto@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=CB', role: 'CTO', dataAiHint: 'man glasses' },
+  { id: 'user-dev1', name: 'David Copperfield', email: 'dev1@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=DC', role: 'Developer', dataAiHint: 'developer code' },
+  { id: 'user-dev2', name: 'Eve Polastri', email: 'dev2@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=EP', role: 'Developer', dataAiHint: 'woman tech' },
+  { id: 'user-dev3', name: 'Frankenstein Monster', email: 'dev3@saraswate.com', avatarUrl: 'https://placehold.co/100x100.png?text=FM', role: 'Developer', dataAiHint: 'person thinking' },
 ];
 
 export const mockGroups: Group[] = [
@@ -16,14 +16,14 @@ export const mockGroups: Group[] = [
   { id: 'group-design', name: 'Design Studio', description: 'UI/UX designers and creative minds.' },
 ];
 
-export const mockProjects: Project[] = [
+export let mockProjects: Project[] = [ // Changed to let
   { id: 'proj-website', name: 'Company Website Relaunch', groupId: 'group-leadership', description: 'Revamp the main company website.', members: ['user-ceo', 'user-cgo', 'user-cto'] },
   { id: 'proj-mobileq1', name: 'TaskFlow Mobile App Q1', groupId: 'group-developers', description: 'Develop core features for the new mobile app.', members: ['user-cto', 'user-dev1', 'user-dev2'] },
   { id: 'proj-apirefactor', name: 'Internal API Refactor', groupId: 'group-developers', description: 'Modernize and optimize internal APIs.', members: ['user-cto', 'user-dev1', 'user-dev3'] },
   { id: 'proj-branding', name: 'New Brand Guidelines', groupId: 'group-design', description: 'Establish new branding identity.', members: ['user-cgo', 'user-ceo'] },
 ];
 
-export const mockTasks: Task[] = [
+export let mockTasks: Task[] = [ // Changed to let
   { id: 'task-mvp', title: 'Define MVP Scope for Website', projectId: 'proj-website', assignedTo: 'user-ceo', status: 'To Do', dueDate: '2024-08-15' },
   { id: 'task-market', title: 'Market Research Analysis', projectId: 'proj-website', assignedTo: 'user-cgo', status: 'In Progress', dueDate: '2024-08-20' },
   { id: 'task-staging', title: 'Setup Staging Environment', projectId: 'proj-mobileq1', assignedTo: 'user-cto', status: 'To Do', dueDate: '2024-08-10' },
@@ -37,44 +37,81 @@ export const mockTasks: Task[] = [
 
 // Helper functions to get data (simulating API calls)
 export const getGroups = async (): Promise<Group[]> => {
-  await new Promise(resolve => setTimeout(resolve, 50)); // Simulate network delay
-  return mockGroups;
+  await new Promise(resolve => setTimeout(resolve, 50)); 
+  return [...mockGroups];
 };
 
 export const getProjectsByGroupId = async (groupId: string): Promise<Project[]> => {
   await new Promise(resolve => setTimeout(resolve, 50));
-  return mockProjects.filter(p => p.groupId === groupId);
+  return [...mockProjects.filter(p => p.groupId === groupId)];
 };
 
 export const getAllProjects = async (): Promise<Project[]> => {
   await new Promise(resolve => setTimeout(resolve, 50));
-  return mockProjects;
+  return [...mockProjects];
 };
 
 export const getProjectById = async (projectId: string): Promise<Project | undefined> => {
   await new Promise(resolve => setTimeout(resolve, 50));
-  return mockProjects.find(p => p.id === projectId);
+  const project = mockProjects.find(p => p.id === projectId);
+  return project ? {...project} : undefined;
 };
 
 export const getTasksByProjectId = async (projectId: string): Promise<Task[]> => {
   await new Promise(resolve => setTimeout(resolve, 50));
-  return mockTasks.filter(t => t.projectId === projectId);
+  return [...mockTasks.filter(t => t.projectId === projectId)];
 };
 
 export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
   await new Promise(resolve => setTimeout(resolve, 50));
-  return mockTasks.filter(t => t.assignedTo === userId);
+  return [...mockTasks.filter(t => t.assignedTo === userId)];
 };
 
 export const getUserById = (userId?: string): User | undefined => {
   if (!userId) return undefined;
-  return mockUsers.find(u => u.id === userId);
+  const user = mockUsers.find(u => u.id === userId);
+  return user ? {...user} : undefined;
 };
 
 export const getUsers = async (): Promise<User[]> => {
   await new Promise(resolve => setTimeout(resolve, 50));
-  return mockUsers;
+  return [...mockUsers];
 }
+
+export const addUserToMock = async (newUser: User): Promise<User> => {
+  await new Promise(resolve => setTimeout(resolve, 50));
+  if (!mockUsers.find(u => u.id === newUser.id || u.email === newUser.email)) {
+    mockUsers.push(newUser);
+  }
+  return {...newUser};
+};
+
+export const updateUserProfile = async (userId: string, name: string, avatarUrl?: string): Promise<User | undefined> => {
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const userIndex = mockUsers.findIndex(u => u.id === userId);
+  if (userIndex !== -1) {
+    mockUsers[userIndex].name = name;
+    if (avatarUrl) {
+      mockUsers[userIndex].avatarUrl = avatarUrl;
+    }
+    // If a new avatar is uploaded, its dataAiHint might need to be generic or removed
+    // For simplicity, we'll keep the existing or a generic one if avatar changes
+    mockUsers[userIndex].dataAiHint = avatarUrl ? 'custom portrait' : mockUsers[userIndex].dataAiHint;
+    return { ...mockUsers[userIndex] };
+  }
+  return undefined;
+};
+
+export const updateUserRole = async (userId: string, role: User['role']): Promise<User | undefined> => {
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const userIndex = mockUsers.findIndex(u => u.id === userId);
+  if (userIndex !== -1 && mockUsers[userIndex].email !== 'ceo@saraswate.com') { // CEO role cannot be changed
+    mockUsers[userIndex].role = role;
+    return { ...mockUsers[userIndex] };
+  }
+  return undefined;
+};
+
 
 export const addGroup = async (groupName: string, description?: string): Promise<Group> => {
   await new Promise(resolve => setTimeout(resolve, 50));
@@ -84,7 +121,7 @@ export const addGroup = async (groupName: string, description?: string): Promise
     description,
   };
   mockGroups.push(newGroup);
-  return newGroup;
+  return {...newGroup};
 }
 
 export const addProject = async (projectName: string, groupId: string, description?: string, members: string[] = []): Promise<Project> => {
@@ -97,7 +134,7 @@ export const addProject = async (projectName: string, groupId: string, descripti
     members
   };
   mockProjects.push(newProject);
-  return newProject;
+  return {...newProject};
 }
 
 export const addTask = async (
@@ -119,7 +156,7 @@ export const addTask = async (
     dueDate
   };
   mockTasks.push(newTask);
-  return newTask;
+  return {...newTask};
 };
 
 export const updateTaskStatus = async (taskId: string, newStatus: TaskStatus): Promise<Task | undefined> => {
@@ -127,7 +164,7 @@ export const updateTaskStatus = async (taskId: string, newStatus: TaskStatus): P
   const taskIndex = mockTasks.findIndex(t => t.id === taskId);
   if (taskIndex !== -1) {
     mockTasks[taskIndex].status = newStatus;
-    return mockTasks[taskIndex];
+    return {...mockTasks[taskIndex]};
   }
   return undefined;
 };
@@ -137,7 +174,7 @@ export const updateTaskAssignment = async (taskId: string, assignedTo?: string):
   const taskIndex = mockTasks.findIndex(t => t.id === taskId);
   if (taskIndex !== -1) {
     mockTasks[taskIndex].assignedTo = assignedTo;
-    return mockTasks[taskIndex];
+    return {...mockTasks[taskIndex]};
   }
   return undefined;
 }

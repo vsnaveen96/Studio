@@ -3,12 +3,12 @@
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation"; // Added usePathname
 import { AppLogo } from "@/components/AppLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -20,12 +20,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
-const navItems = [
+const CEO_EMAIL = "ceo@saraswate.com";
+
+const baseNavItems = [
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks },
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban },
-  // Add more items here if needed, e.g., dashboard
-  // { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+];
+
+const adminNavItems = [
+  { href: "/admin/user-management", label: "User Management", icon: Users },
 ];
 
 
@@ -66,17 +71,27 @@ function UserNav() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {/* Example items, can be expanded
-        <DropdownMenuItem>
-          <UserCircle className="mr-2 h-4 w-4" />
-          <span>Profile</span>
+        <DropdownMenuItem asChild>
+          <Link href="/profile">
+            <UserCircle className="mr-2 h-4 w-4" />
+            <span>Profile</span>
+          </Link>
         </DropdownMenuItem>
+         {currentUser.email === CEO_EMAIL && (
+           <DropdownMenuItem asChild>
+            <Link href="/admin/user-management">
+                <Users className="mr-2 h-4 w-4" />
+                <span>User Management</span>
+            </Link>
+           </DropdownMenuItem>
+         )}
+        {/* Example items, can be expanded
         <DropdownMenuItem>
           <Settings className="mr-2 h-4 w-4" />
           <span>Settings</span>
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
         */}
+        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleLogout}>
           <LogOut className="mr-2 h-4 w-4" />
           <span>Log out</span>
@@ -89,6 +104,20 @@ function UserNav() {
 
 export function AppHeader() {
   const { currentUser } = useAuth();
+  const pathname = usePathname();
+
+  const getNavItems = () => {
+    let items = [...baseNavItems];
+    if (currentUser && currentUser.email === CEO_EMAIL) {
+      // Only add adminNavItems if not already in dropdown (to avoid duplication if it's there too)
+      // Or, decide if admin links are main nav or dropdown only. For now, let's add to main nav for CEO.
+      items = [...items, ...adminNavItems];
+    }
+    return items;
+  };
+  
+  const navItems = getNavItems();
+
 
   return (
     <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 shadow-sm">
@@ -98,7 +127,10 @@ export function AppHeader() {
           <Link
             key={item.href}
             href={item.href}
-            className="text-muted-foreground transition-colors hover:text-foreground"
+            className={cn(
+                "transition-colors hover:text-foreground",
+                pathname === item.href ? "text-foreground font-semibold" : "text-muted-foreground"
+            )}
           >
             {item.label}
           </Link>
@@ -118,11 +150,14 @@ export function AppHeader() {
         <SheetContent side="left">
           <nav className="grid gap-6 text-lg font-medium">
             <AppLogo className="mb-4"/>
-            {currentUser && navItems.map(item => (
+            {currentUser && navItems.map(item => ( // Use combined navItems for mobile too
                <Link
                 key={item.href}
                 href={item.href}
-                className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
+                className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2 transition-all hover:text-primary",
+                    pathname === item.href ? "bg-muted text-primary" : "text-muted-foreground"
+                )}
               >
                 <item.icon className="h-5 w-5" />
                 {item.label}

@@ -5,6 +5,7 @@ export interface User {
   email: string;
   avatarUrl?: string;
   role?: 'CEO' | 'CGO' | 'CTO' | 'Developer'; // Optional: to map to specific roles
+  dataAiHint?: string; // Added for consistency with mock data generation
 }
 
 export interface Group {

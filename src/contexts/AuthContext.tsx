@@ -7,13 +7,13 @@ import type { ReactNode } from "react";
 import React, { createContext, useEffect, useState } from "react";
 import { auth } from "@/lib/firebase";
 import type { User as AppUser } from "@/types";
-import { getUserById, mockUsers } from "@/lib/mock-data"; // Using mock for now
+import { mockUsers, addUserToMock, getUserById } from "@/lib/mock-data";
 
 interface AuthContextType {
   currentUser: AppUser | null;
   firebaseUser: FirebaseUser | null;
   loading: boolean;
-  setCurrentUser: (user: AppUser | null) => void;
+  setCurrentUser: (user: AppUser | null) => void; // To allow manual update after profile change
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -24,24 +24,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
-        // In a real app, you'd fetch user profile from Firestore based on user.uid
-        // For now, let's find a mock user by email or pick one
-        const matchedMockUser = mockUsers.find(mockUser => mockUser.email === user.email);
-        if (matchedMockUser) {
-          setCurrentUser(matchedMockUser);
-        } else {
-          // Fallback or create a new AppUser from FirebaseUser
-           setCurrentUser({
-             id: user.uid,
-             name: user.displayName || user.email || "Anonymous User",
-             email: user.email || "",
-             avatarUrl: user.photoURL || `https://placehold.co/100x100.png`,
-             dataAiHint: 'person'
-           });
+        let appUser = mockUsers.find(mockUser => mockUser.email === user.email);
+        
+        if (!appUser) {
+          // If user signed up and is not in mockUsers, create and add them
+          const newAppUser: AppUser = {
+            id: user.uid,
+            name: user.displayName || user.email || "New User",
+            email: user.email!, // Firebase user from onAuthStateChanged will have email if signed up
+            avatarUrl: user.photoURL || `https://placehold.co/100x100.png?text=${user.email?.[0].toUpperCase() || 'U'}`,
+            dataAiHint: 'person', // Generic hint for new users
+            role: undefined, // New users don't have a role initially
+          };
+          appUser = await addUserToMock(newAppUser);
         }
+        setCurrentUser(appUser || null); // appUser might be null if addUserToMock had issues, though unlikely here
       } else {
         setCurrentUser(null);
       }
