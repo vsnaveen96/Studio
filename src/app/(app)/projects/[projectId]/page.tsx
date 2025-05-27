@@ -1,14 +1,14 @@
 
 "use client";
 
-import type { Project, User, EnrichedTask, Task } from "@/types"; 
-import { useEffect, useState, useCallback, use } from "react"; 
-import { getProjectById, updateTaskColumnId, getUsers, getUserById } from "@/lib/mock-data"; 
+import type { Project, User, EnrichedTask, Task, ProjectColumn } from "@/types"; 
+import { useEffect, useState, use } from "react"; 
+import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2 } from "lucide-react";
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Tooltip,
@@ -19,64 +19,118 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase";
-import { ref as dbRef, onValue, query, orderByChild, equalTo, type Unsubscribe } from "firebase/database";
+import { ref as dbRef, onValue, query, orderByChild, equalTo, type Unsubscribe, off } from "firebase/database";
+import { useAuth } from "@/hooks/useAuth";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const CEO_EMAIL = "ceo@saraswate.com";
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
   const params = use(paramsPromise); 
   const { toast } = useToast(); 
+  const { currentUser } = useAuth();
 
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<EnrichedTask[]>([]); 
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); 
   const [isLoading, setIsLoading] = useState(true);
+  const [isCEO, setIsCEO] = useState(false);
+
+  // For adding new column
+  const [isAddColumnDialogOpen, setIsAddColumnDialogOpen] = useState(false);
+  const [newColumnName, setNewColumnName] = useState("");
+  const [isSavingColumn, setIsSavingColumn] = useState(false);
+
+
+  useEffect(() => {
+    setIsCEO(currentUser?.email === CEO_EMAIL);
+  }, [currentUser]);
 
   useEffect(() => {
     let isMounted = true;
     let tasksListenerUnsubscribe: Unsubscribe | undefined;
+    let projectListenerUnsubscribe: Unsubscribe | undefined;
 
     const initializePage = async () => {
-      if (!isMounted || !params.projectId) return;
+      if (!isMounted || !params.projectId) {
+        setIsLoading(false);
+        return;
+      }
       setIsLoading(true);
 
       try {
-        // Fetch project details and all users once
-        const projectData = await getProjectById(params.projectId);
-        if (!isMounted) return; 
-        setProject(projectData);
-
+        // Fetch all users once
         const usersData = await getUsers();
         if (!isMounted) return;
         setAllSystemUsers(usersData);
         
-        if (projectData) {
-          // Set up real-time listener for tasks
-          const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
-          
-          tasksListenerUnsubscribe = onValue(tasksQuery, (snapshot) => {
-            if (!isMounted) return;
-            const tasksFromDb: Task[] = [];
-            snapshot.forEach(childSnapshot => {
-              tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
-            });
+        // Set up real-time listener for project details (including columns)
+        const projectRef = dbRef(db, `projects/${params.projectId}`);
+        projectListenerUnsubscribe = onValue(projectRef, async (snapshot) => {
+          if (!isMounted) return;
+          if (snapshot.exists()) {
+            let projectData = { id: snapshot.key!, ...snapshot.val() } as Project;
+            // Ensure project has columns, save defaults if not
+            projectData = await ensureProjectHasColumns(projectData);
+            setProject(projectData);
 
-            const enriched = tasksFromDb.map(task => ({
-              ...task,
-              assignedUser: task.assignedTo ? usersData.find(u => u.id === task.assignedTo) : undefined,
-              projectName: projectData.name, // Use projectData from the outer scope
-            })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-            
-            setTasks(enriched);
-            if (isLoading) setIsLoading(false); 
-          }, (error) => {
-            console.error("Firebase tasks listener error:", error);
-            toast({ title: "Error Listening to Tasks", description: error.message || "Could not sync tasks in real-time.", variant: "destructive" });
+            // If tasks listener is already set up, it will use the new projectData for enrichment
+            // Otherwise, set up tasks listener now that project data (especially columns) is available
+            if (!tasksListenerUnsubscribe) {
+              const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
+              tasksListenerUnsubscribe = onValue(tasksQuery, (tasksSnapshot) => {
+                if (!isMounted) return;
+                const tasksFromDb: Task[] = [];
+                tasksSnapshot.forEach(childSnapshot => {
+                  tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
+                });
+
+                const enriched = tasksFromDb.map(task => ({
+                  ...task,
+                  assignedUser: task.assignedTo ? usersData.find(u => u.id === task.assignedTo) : undefined,
+                  projectName: projectData.name, // Use current projectData from outer scope
+                })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                
+                setTasks(enriched);
+                if (isLoading) setIsLoading(false); 
+              }, (error) => {
+                console.error("Firebase tasks listener error:", error);
+                toast({ title: "Error Listening to Tasks", description: error.message || "Could not sync tasks.", variant: "destructive" });
+                if (isMounted && isLoading) setIsLoading(false);
+              });
+            } else {
+              // Tasks listener exists, re-enrich tasks with potentially updated project name
+               setTasks(prevTasks => prevTasks.map(task => ({
+                  ...task,
+                  projectName: projectData.name,
+               })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+               if (isLoading) setIsLoading(false);
+            }
+
+          } else {
+            setProject(null);
+            setTasks([]);
             if (isMounted && isLoading) setIsLoading(false);
-          });
-        } else {
-          // Project not found
-          setTasks([]);
+            toast({ title: "Project Not Found", description: "The requested project does not exist.", variant: "destructive"});
+          }
+        }, (error) => {
+          console.error("Firebase project listener error:", error);
+          toast({ title: "Error Loading Project", description: error.message || "Could not sync project details.", variant: "destructive" });
           if (isMounted && isLoading) setIsLoading(false);
-        }
+        });
+
       } catch (error: any) {
         console.error("Failed to initialize project page:", error);
         toast({ title: "Error Loading Project", description: error.message || "Failed to load project details.", variant: "destructive" });
@@ -89,23 +143,25 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     return () => {
       isMounted = false;
       if (tasksListenerUnsubscribe) {
-        tasksListenerUnsubscribe();
+        off(query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId)), 'value', tasksListenerUnsubscribe);
+      }
+      if (projectListenerUnsubscribe) {
+        off(dbRef(db, `projects/${params.projectId}`), 'value', projectListenerUnsubscribe);
       }
     };
-  }, [params.projectId, toast]); 
+  }, [params.projectId, toast, currentUser]); // currentUser added to re-check CEO status for editProject calls
 
   const handleTaskCreated = (newTask: Task) => {
-    // The onValue listener will pick up new tasks from DB.
+    // The onValue listener for tasks will automatically pick up new tasks.
     // Toast is shown in CreateTaskDialog.
   };
 
   const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
-    const originalTasks = [...tasks];
-    const taskToUpdate = originalTasks.find(t => t.id === taskId);
-
+    const taskToUpdate = tasks.find(t => t.id === taskId);
     if (!taskToUpdate) return;
 
     // Optimistic UI update
+    const originalTasks = [...tasks];
     setTasks(prevTasks => 
       prevTasks.map(task => 
         task.id === taskId ? { ...task, columnId: newColumnId } : task
@@ -117,11 +173,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if (!updateResult) { 
         throw new Error("Failed to update columnId in database.");
       }
-      // If successful, the onValue listener will eventually update the state
-      // from the database, confirming the change.
+      // Real-time listener will eventually confirm the change.
     } catch (error: any) {
-      // Revert optimistic update on failure
-      setTasks(originalTasks);
+      setTasks(originalTasks); // Revert optimistic update
       toast({
         title: "Update Failed",
         description: `Could not update column for "${taskToUpdate.title}". ${error.message || ""}`,
@@ -130,6 +184,55 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     }
   };
 
+  const handleSaveColumnName = async (columnId: string, newName: string) => {
+    if (!project || !currentUser || !isCEO) return;
+    if (!newName.trim()) {
+      toast({ title: "Invalid Name", description: "Column name cannot be empty.", variant: "destructive" });
+      return;
+    }
+
+    const updatedColumns = project.columns?.map(col => 
+      col.id === columnId ? { ...col, name: newName.trim() } : col
+    ) || [];
+
+    try {
+      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
+      toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
+      // Project listener will update the UI.
+    } catch (error: any) {
+      toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
+    }
+  };
+
+  const handleAddNewColumn = async () => {
+    if (!project || !currentUser || !isCEO || !newColumnName.trim()) {
+      toast({ title: "Invalid Input", description: "New column name cannot be empty.", variant: "destructive" });
+      if (!newColumnName.trim()) setNewColumnName(""); // Clear if only spaces
+      return;
+    }
+    setIsSavingColumn(true);
+    const currentColumns = project.columns || [];
+    const newOrder = currentColumns.length > 0 ? Math.max(...currentColumns.map(c => c.order)) + 1 : 0;
+    const newColumn: ProjectColumn = {
+      id: `col_${Date.now()}`, // Simple unique ID
+      name: newColumnName.trim(),
+      order: newOrder,
+    };
+
+    const updatedColumns = [...currentColumns, newColumn];
+
+    try {
+      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
+      toast({ title: "Column Added", description: `Column "${newColumn.name}" has been added.` });
+      setIsAddColumnDialogOpen(false);
+      setNewColumnName("");
+      // Project listener will update the UI.
+    } catch (error: any) {
+      toast({ title: "Add Column Failed", description: error.message || "Could not add new column.", variant: "destructive" });
+    } finally {
+      setIsSavingColumn(false);
+    }
+  };
 
   if (isLoading && !project) { 
     return (
@@ -161,17 +264,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     );
   }
   
-  // Ensure project.columns exists and has default values if not present
-  const projectColumns = project.columns && project.columns.length > 0 
-    ? project.columns.sort((a, b) => a.order - b.order) 
-    : [
-        { id: 'col_todo', name: 'To Do', order: 0 },
-        { id: 'col_inprogress', name: 'In Progress', order: 1 },
-        { id: 'col_completed', name: 'Completed', order: 2 }
-      ];
+  const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
 
-
-  // Derive projectMembers from allSystemUsers and project.members
   const projectMembers: User[] = project.members && allSystemUsers.length > 0
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
@@ -184,8 +278,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         <Button variant="outline" size="sm" asChild className="mb-4">
           <Link href="/groups"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Groups</Link>
         </Button>
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+            <div className="flex-grow">
                 <div className="flex items-center gap-3">
                     <FolderKanban className="h-8 w-8 text-primary" />
                     <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
@@ -207,22 +301,75 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     {projectMembers.length === 0 && <span className="text-sm text-muted-foreground">No members assigned</span>}
                 </div>
             </div>
-            <CreateTaskDialog project={project} onTaskCreated={handleTaskCreated} />
+            <div className="flex flex-col sm:flex-row gap-2 items-start md:items-center">
+              {isCEO && (
+                <AlertDialog open={isAddColumnDialogOpen} onOpenChange={setIsAddColumnDialogOpen}>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <PlusCircle className="mr-2 h-4 w-4" /> Add Column
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Add New Column</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Enter a name for the new Kanban column.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <div className="py-2">
+                      <Label htmlFor="new-column-name" className="sr-only">New Column Name</Label>
+                      <Input 
+                        id="new-column-name"
+                        value={newColumnName}
+                        onChange={(e) => setNewColumnName(e.target.value)}
+                        placeholder="e.g., Review" 
+                        disabled={isSavingColumn}
+                      />
+                    </div>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel disabled={isSavingColumn}>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={handleAddNewColumn} disabled={isSavingColumn}>
+                        {isSavingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Add Column
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+              <CreateTaskDialog project={project} onTaskCreated={handleTaskCreated} />
+            </div>
         </div>
       </div>
 
-      <div className="grid flex-grow grid-cols-1 md:grid-cols-3 gap-6 items-start">
-        {projectColumns.map(column => (
-          <KanbanColumn 
-            key={column.id}
-            column={column} 
-            tasks={tasks.filter(task => task.columnId === column.id)} 
-            project={project} 
-            onTaskColumnChange={handleTaskColumnChange} 
-            onTaskCreated={handleTaskCreated} />
-        ))}
-      </div>
+      {isLoading && projectColumns.length === 0 ? (
+         <div className="grid md:grid-cols-3 gap-6">
+            {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-full" /> ))}
+        </div>
+      ) : projectColumns.length === 0 ? (
+        <div className="text-center py-10 text-muted-foreground">
+          <p>No columns defined for this project yet.</p>
+          {isCEO && <p>Click "Add Column" to get started.</p>}
+        </div>
+      ) : (
+        <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-${projectColumns.length > 3 ? 3 : projectColumns.length} xl:grid-cols-${projectColumns.length > 4 ? 4 : projectColumns.length} gap-6 items-start`}>
+          {projectColumns.map(column => (
+            <KanbanColumn 
+              key={column.id}
+              column={column} 
+              tasks={tasks.filter(task => task.columnId === column.id)} 
+              project={project} 
+              onTaskColumnChange={handleTaskColumnChange} 
+              onTaskCreated={handleTaskCreated}
+              onSaveColumnName={handleSaveColumnName}
+              isCEO={isCEO}
+            />
+          ))}
+        </div>
+      )}
     </div>
     </TooltipProvider>
   );
 }
+
+
+    

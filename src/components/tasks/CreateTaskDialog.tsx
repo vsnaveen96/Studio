@@ -19,8 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
-import { addTask, getUsers } from "@/lib/mock-data"; // Removed mockUsers, kept getUsers
-import type { Task, Project, User, TaskStatus } from "@/types";
+import { addTask, getUsers } from "@/lib/mock-data"; 
+import type { Task, Project, User, ProjectColumn } from "@/types";
 import { CalendarIcon, Loader2, PlusCircle } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -28,15 +28,20 @@ import { cn } from "@/lib/utils";
 interface CreateTaskDialogProps {
   project: Project;
   onTaskCreated: (newTask: Task) => void;
-  columnStatus?: TaskStatus; 
+  initialColumnId?: string; 
 }
 
-export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: CreateTaskDialogProps) {
+export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: CreateTaskDialogProps) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assignedTo, setAssignedTo] = useState<string | undefined>(undefined);
-  const [status, setStatus] = useState<TaskStatus>(columnStatus || "To Do");
+  
+  // Get sorted project columns or default if none
+  const projectColumns = project.columns ? [...project.columns].sort((a,b) => a.order - b.order) : [];
+  const defaultColumnId = initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined);
+  const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(defaultColumnId);
+
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
@@ -56,10 +61,9 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
           const projectMemberIds = project.members || [];
           if (projectMemberIds.length > 0) {
             const projectMembers = fetchedUsers.filter(u => projectMemberIds.includes(u.id));
-            // If project members are defined, list them. Otherwise, list all users.
             setAvailableUsersForDropdown(projectMembers.length > 0 ? projectMembers : fetchedUsers);
           } else {
-            setAvailableUsersForDropdown(fetchedUsers); // If project has no specific members, show all users
+            setAvailableUsersForDropdown(fetchedUsers); 
           }
         } catch (error) {
           console.error("Failed to load users for assignment:", error);
@@ -75,15 +79,19 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
 
 
   useEffect(() => {
-    if(columnStatus) {
-      setStatus(columnStatus);
-    }
-  }, [columnStatus, open]);
+    // Update selectedColumnId if initialColumnId changes (e.g. opening dialog from different columns)
+    const effectiveInitialColumnId = initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined);
+    setSelectedColumnId(effectiveInitialColumnId);
+  }, [initialColumnId, projectColumns, open]);
 
 
   const handleSubmit = async () => {
     if (!title.trim()) {
       toast({ title: "Validation Error", description: "Task title cannot be empty.", variant: "destructive" });
+      return;
+    }
+    if (!selectedColumnId) {
+      toast({ title: "Validation Error", description: "Please select a column for the task.", variant: "destructive" });
       return;
     }
     setIsLoading(true);
@@ -92,20 +100,21 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
         title,
         project.id,
         description,
-        assignedTo === "unassigned" ? undefined : assignedTo, // Handle "unassigned"
-        status,
+        assignedTo === "unassigned" ? undefined : assignedTo, 
+        selectedColumnId,
         dueDate?.toISOString()
       );
       onTaskCreated(newTask);
-      toast({ title: "Task Created", description: `Task "${newTask.title}" added to ${project.name}.` });
+      const columnName = projectColumns.find(c => c.id === selectedColumnId)?.name || "the board";
+      toast({ title: "Task Created", description: `Task "${newTask.title}" added to ${columnName}.` });
       setOpen(false);
       setTitle("");
       setDescription("");
       setAssignedTo(undefined);
-      setStatus(columnStatus || "To Do");
+      setSelectedColumnId(initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined));
       setDueDate(undefined);
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to create task.", variant: "destructive" });
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to create task.", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -114,7 +123,7 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="default" size={columnStatus ? "sm" : "default"}> 
+        <Button variant="default" size={initialColumnId ? "sm" : "default"} className={initialColumnId ? "w-full" : ""}> 
           <PlusCircle className="mr-2 h-4 w-4" /> Add Task
         </Button>
       </DialogTrigger>
@@ -166,15 +175,18 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="status">Status</Label>
-              <Select value={status} onValueChange={(value) => setStatus(value as TaskStatus)}>
-                <SelectTrigger id="status">
-                  <SelectValue placeholder="Select status" />
+              <Label htmlFor="columnSelect">Column</Label>
+              <Select 
+                value={selectedColumnId} 
+                onValueChange={(value) => setSelectedColumnId(value as string)}
+              >
+                <SelectTrigger id="columnSelect">
+                  <SelectValue placeholder="Select column" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="To Do">To Do</SelectItem>
-                  <SelectItem value="In Progress">In Progress</SelectItem>
-                  <SelectItem value="Completed">Completed</SelectItem>
+                  {projectColumns.map(col => (
+                    <SelectItem key={col.id} value={col.id}>{col.name}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -209,7 +221,7 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
           <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading || isLoadingUsers}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} disabled={isLoading || isLoadingUsers}>
+          <Button type="submit" onClick={handleSubmit} disabled={isLoading || isLoadingUsers || !selectedColumnId}>
             {(isLoading || isLoadingUsers) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Create Task
           </Button>
@@ -218,3 +230,5 @@ export function CreateTaskDialog({ project, onTaskCreated, columnStatus }: Creat
     </Dialog>
   );
 }
+
+    

@@ -197,12 +197,17 @@ export const getAllProjects = async (): Promise<Project[]> => {
 export const getProjectById = async (projectId: string): Promise<Project | undefined> => {
   const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
   if (projectSnapshot.exists()) {
-    const projectData = projectSnapshot.val();
+    let projectData = projectSnapshot.val();
+    if (!projectData.columns || projectData.columns.length === 0) {
+      projectData.columns = DEFAULT_PROJECT_COLUMNS;
+      // Optionally, save the default columns back to RTDB if they were missing
+      // await update(dbRef(db, `projects/${projectId}`), { columns: DEFAULT_PROJECT_COLUMNS });
+    }
     return { 
       id: projectId, 
       ...projectData,
       members: projectData.members || [],
-      columns: projectData.columns || DEFAULT_PROJECT_COLUMNS, 
+      // columns field is now directly from projectData or defaulted
     } as Project;
   }
   return undefined;
@@ -219,7 +224,7 @@ export const addProject = async (projectName: string, groupId: string, descripti
     groupId,
     description: description || "",
     members: members || [],
-    columns: DEFAULT_PROJECT_COLUMNS,
+    columns: DEFAULT_PROJECT_COLUMNS, // Initialize with default columns
   };
   await set(newProjectRef, newProjectData);
   return { id: newProjectId, ...newProjectData }; 
@@ -231,7 +236,7 @@ export const editProject = async (
   newName: string, 
   newDescription?: string, 
   newMembers?: string[],
-  newColumns?: ProjectColumn[]
+  newColumns?: ProjectColumn[] // Added to update columns
 ): Promise<Project | undefined> => {
   if (adminUser.email !== CEO_EMAIL) {
     throw new Error("Unauthorized: Only CEO can perform this action.");
@@ -240,10 +245,14 @@ export const editProject = async (
   
   const updates: Partial<Omit<Project, 'id'>> = { 
     name: newName, 
-    description: newDescription || "",
-    members: newMembers || [] 
+    description: newDescription || "" ,
+    members: newMembers // Keep undefined if not provided to avoid clearing
   };
-  if (newColumns) {
+
+  if (newMembers !== undefined) {
+    updates.members = newMembers;
+  }
+  if (newColumns !== undefined) {
     updates.columns = newColumns;
   }
 
@@ -267,6 +276,7 @@ export const deleteProject = async (adminUser: User, projectId: string): Promise
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   
+  // Delete tasks associated with this project from RTDB
   const tasksInProjectSnapshot = await get(query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId)));
   if (tasksInProjectSnapshot.exists()) {
     const tasksData = tasksInProjectSnapshot.val();
@@ -313,7 +323,7 @@ export const addTask = async (
   projectId: string,
   description?: string,
   assignedTo?: string,
-  columnId?: string, // Changed from status
+  columnId?: string, 
   dueDate?: string
 ): Promise<Task> => {
   const tasksCollRef = dbRef(db, 'tasks');
@@ -321,7 +331,6 @@ export const addTask = async (
   const newTaskId = newTaskRef.key;
   if (!newTaskId) throw new Error("Failed to generate task ID");
 
-  // Fetch project to get the default columnId if not provided
   let effectiveColumnId = columnId;
   if (!effectiveColumnId) {
     const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
@@ -331,7 +340,7 @@ export const addTask = async (
         ? projectData.columns.sort((a,b) => a.order - b.order)[0].id 
         : DEFAULT_PROJECT_COLUMNS[0].id;
     } else {
-      effectiveColumnId = DEFAULT_PROJECT_COLUMNS[0].id; // Fallback if project not found
+      effectiveColumnId = DEFAULT_PROJECT_COLUMNS[0].id; 
     }
   }
 
@@ -341,23 +350,33 @@ export const addTask = async (
     projectId,
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
-    columnId: effectiveColumnId, // Use effectiveColumnId
+    columnId: effectiveColumnId, 
     dueDate: dueDate || null,
     createdAt: serverTimestamp() 
   };
 
   await set(newTaskRef, newTaskData);
-  return { 
-    id: newTaskId, 
+  const taskSnapshot = await get(newTaskRef); // Fetch to get server timestamp
+  if(taskSnapshot.exists()){
+      const savedTaskData = taskSnapshot.val();
+      return { 
+        id: newTaskId, 
+        ...savedTaskData
+      };
+  }
+  // Fallback, though ideally server timestamp should be fetched
+  return {
+    id: newTaskId,
     title: newTaskData.title,
     projectId: newTaskData.projectId,
     description: newTaskData.description,
     assignedTo: newTaskData.assignedTo,
     columnId: newTaskData.columnId,
     dueDate: newTaskData.dueDate,
-    createdAt: Date.now() 
+    createdAt: Date.now() // Client-side timestamp as fallback
   };
 };
+
 
 export const updateTaskColumnId = async (taskId: string, newColumnId: string): Promise<{ id: string; columnId: string } | undefined> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
@@ -390,3 +409,15 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
   }
   return undefined;
 };
+
+// Helper function to ensure project has columns, and saves them if not.
+export const ensureProjectHasColumns = async (projectData: Project): Promise<Project> => {
+  if (!projectData.columns || projectData.columns.length === 0) {
+    const projectWithDefaultColumns = { ...projectData, columns: DEFAULT_PROJECT_COLUMNS };
+    await update(dbRef(db, `projects/${projectData.id}`), { columns: DEFAULT_PROJECT_COLUMNS });
+    return projectWithDefaultColumns;
+  }
+  return projectData;
+};
+
+    
