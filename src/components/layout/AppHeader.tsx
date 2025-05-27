@@ -48,6 +48,7 @@ interface NewUserNotification {
   name: string;
   email: string;
   timestamp: number;
+  userId: string;
 }
 
 
@@ -127,25 +128,27 @@ export function AppHeader() {
       const listener = onValue(notificationsRef, (snapshot) => {
         const data = snapshot.val();
         if (data) {
-          const notificationsArray = Object.keys(data).map(key => ({
-            id: key,
-            ...data[key]
+          const notificationsArray: NewUserNotification[] = Object.keys(data).map(key => ({
+            id: key, // This is the notification ID, which is also the newUserId
+            ...(data[key] as Omit<NewUserNotification, 'id'>) 
           })).sort((a, b) => b.timestamp - a.timestamp); // Sort newest first
           setNewUserNotifications(notificationsArray);
         } else {
           setNewUserNotifications([]);
         }
       });
-      return () => off(notificationsRef, 'value', listener); // Cleanup listener
+      // Cleanup listener on component unmount
+      return () => off(notificationsRef, 'value', listener);
     } else {
-      setNewUserNotifications([]); // Clear notifications if not CEO
+      setNewUserNotifications([]); // Clear notifications if not CEO or on logout
     }
-  }, [isCEO]);
+  }, [isCEO]); // Rerun effect if isCEO changes
 
   const dismissUserNotification = async (notificationId: string) => {
     try {
+      // notificationId is the user's UID in this context
       await remove(dbRef(db, `notifications/ceo_new_users/${notificationId}`));
-      toast({ title: "Notification Dismissed", description: "The new user notification has been dismissed." });
+      toast({ title: "Notification Dismissed", description: "The user registration notification has been dismissed." });
     } catch (error) {
       toast({ title: "Error", description: "Could not dismiss notification.", variant: "destructive"});
     }
@@ -154,7 +157,7 @@ export function AppHeader() {
   const dismissAllUserNotifications = async () => {
     try {
       await remove(dbRef(db, 'notifications/ceo_new_users'));
-      toast({ title: "All Notifications Dismissed", description: "All new user notifications have been dismissed." });
+      toast({ title: "All Notifications Dismissed", description: "All user registration notifications have been dismissed." });
     } catch (error) {
       toast({ title: "Error", description: "Could not dismiss all notifications.", variant: "destructive"});
     }
@@ -227,36 +230,49 @@ export function AppHeader() {
                 <Bell className="h-5 w-5" />
                 {newUserNotifications.length > 0 && (
                   <Badge variant="destructive" className="absolute -top-1 -right-1 h-4 w-4 min-w-min p-0 flex items-center justify-center text-xs rounded-full">
-                    {newUserNotifications.length}
+                    {newUserNotifications.length > 9 ? '9+' : newUserNotifications.length}
                   </Badge>
                 )}
                 <span className="sr-only">Notifications</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-80">
-              <DropdownMenuLabel>New User Registrations</DropdownMenuLabel>
+              <DropdownMenuLabel>Notifications</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {newUserNotifications.length === 0 ? (
-                <DropdownMenuItem disabled>No new user notifications</DropdownMenuItem>
+                <DropdownMenuItem disabled>No new notifications</DropdownMenuItem>
               ) : (
                 <>
                   <DropdownMenuGroup className="max-h-60 overflow-y-auto">
                   {newUserNotifications.map(notification => (
-                    <DropdownMenuItem key={notification.id} className="flex justify-between items-center">
+                    <DropdownMenuItem key={notification.id} className="flex justify-between items-center pr-2">
                       <div>
-                        <p className="text-sm font-medium">{notification.name}</p>
+                        <p className="text-sm font-medium">New User: {notification.name}</p>
                         <p className="text-xs text-muted-foreground">{notification.email}</p>
                       </div>
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={(e) => {e.stopPropagation(); dismissUserNotification(notification.id)}}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={(e) => {e.stopPropagation(); dismissUserNotification(notification.id)}}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="left">
+                            <p>Dismiss</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     </DropdownMenuItem>
                   ))}
                   </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={dismissAllUserNotifications} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                    <Trash2 className="mr-2 h-4 w-4" /> Dismiss All
-                  </DropdownMenuItem>
+                  {newUserNotifications.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={dismissAllUserNotifications} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                        <Trash2 className="mr-2 h-4 w-4" /> Dismiss All User Registrations
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </>
               )}
             </DropdownMenuContent>
@@ -286,3 +302,4 @@ export function AppHeader() {
     </header>
   );
 }
+
