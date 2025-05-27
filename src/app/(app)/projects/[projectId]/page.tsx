@@ -63,7 +63,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     let isMounted = true;
     let tasksListenerUnsubscribe: Unsubscribe | undefined;
     let projectListenerUnsubscribe: Unsubscribe | undefined;
-    let usersFetched = false; 
+    let usersFetchedSuccessfully = false; 
 
     const initializeProjectData = async () => {
       if (!isMounted || !params.projectId) {
@@ -78,25 +78,28 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
       if (!currentUser) {
         if(isMounted) setIsLoading(false);
-        console.error("ProjectPage: currentUser is null after auth loading finished.");
-        toast({ title: "Authentication Error", description: "User not authenticated. Redirecting to login...", variant: "destructive" });
-        router.push('/login');
+        console.log("ProjectPage: currentUser is null. Listeners should be cleaned up or not initiated.");
+        // If redirecting, ensure listeners are off. The cleanup function of this effect handles this.
+        // router.push('/login'); // This might be too aggressive, withAuth HOC handles redirection
         return;
       }
       
       if(isMounted) setIsLoading(true);
 
       try {
-        if (!usersFetched) {
-          const usersData = await getUsers();
+        if (!usersFetchedSuccessfully) {
+          const usersData = await getUsers(); // Fetches from RTDB
           if (!isMounted) return;
           setAllSystemUsers(usersData);
-          usersFetched = true;
+          usersFetchedSuccessfully = true;
         }
         
         const projectRef = dbRef(db, `projects/${params.projectId}`);
         projectListenerUnsubscribe = onValue(projectRef, async (snapshot) => {
-          if (!isMounted) return;
+          if (!isMounted || !currentUser) { // Check currentUser again in case of quick logout
+            if (isMounted) setIsLoading(false);
+            return;
+          }
           if (snapshot.exists()) {
             let projectData = { id: snapshot.key!, ...snapshot.val() } as Project;
             try {
@@ -107,10 +110,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             }
             setProject(projectData);
 
+            // Setup tasks listener only after project data (especially columns) is confirmed
             if (!tasksListenerUnsubscribe) {
               const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
               tasksListenerUnsubscribe = onValue(tasksQuery, (tasksSnapshot) => {
-                if (!isMounted) return;
+                if (!isMounted || !currentUser) { // Check currentUser again
+                    if(isMounted) setIsLoading(false);
+                    return;
+                }
                 const tasksFromDb: Task[] = [];
                 tasksSnapshot.forEach(childSnapshot => {
                   tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
@@ -125,18 +132,25 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 setTasks(enriched);
                 if (isLoading && isMounted) setIsLoading(false); 
               }, (error) => {
+                if (!isMounted) return; // Listener is being torn down
+                if (!currentUser) { // If user logged out, this error is expected
+                  console.log("Task listener permission error after logout, ignoring toast.", error.message);
+                  if (isLoading && isMounted) setIsLoading(false);
+                  return; 
+                }
                 console.error("Firebase tasks listener error:", error);
                 if (error.code === 'PERMISSION_DENIED') {
                     toast({ title: "Access Denied", description: "You don't have permission to view tasks for this project.", variant: "destructive" });
                 } else {
                     toast({ title: "Error Listening to Tasks", description: error.message || "Could not sync tasks.", variant: "destructive" });
                 }
-                if (isMounted && isLoading) setIsLoading(false);
+                if (isLoading && isMounted) setIsLoading(false);
               });
             } else {
+                // If tasks listener already exists, re-enrich tasks if project name or users changed (unlikely here, but good for robustness)
                setTasks(prevTasks => prevTasks.map(task => ({
                   ...task,
-                  projectName: projectData.name,
+                  projectName: projectData.name, // Project name might have changed if project listener updated it
                   assignedUser: task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined,
                })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
                if (isLoading && isMounted) setIsLoading(false);
@@ -149,6 +163,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             toast({ title: "Project Not Found", description: "The requested project does not exist.", variant: "destructive"});
           }
         }, (error: any) => {
+          if (!isMounted) return;
+          if (!currentUser) { // If user logged out, this error is expected
+            console.log("Project listener permission error after logout, ignoring toast.", error.message);
+            if (isLoading && isMounted) setIsLoading(false);
+            return;
+          }
           console.error("Firebase project listener error:", error);
           if (error.code === 'PERMISSION_DENIED') {
              toast({ title: "Access Denied", description: "You don't have permission to view this project.", variant: "destructive" });
@@ -159,9 +179,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         });
 
       } catch (error: any) {
+        if (!isMounted) return;
         console.error("Failed to initialize project page (initial data fetch):", error);
         toast({ title: "Error Loading Project Page", description: error.message || "Failed to load project details.", variant: "destructive" });
-        if (isMounted && isLoading) setIsLoading(false);
+        if (isLoading) setIsLoading(false);
       }
     };
 
@@ -171,16 +192,23 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       isMounted = false;
       if (tasksListenerUnsubscribe) {
         const tasksQueryPath = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
+        console.log(`[ProjectPage Cleanup] Detaching tasks listener for project ${params.projectId}`);
         off(tasksQueryPath, 'value', tasksListenerUnsubscribe);
+        tasksListenerUnsubscribe = undefined;
       }
       if (projectListenerUnsubscribe) {
-        off(dbRef(db, `projects/${params.projectId}`), 'value', projectListenerUnsubscribe);
+        const projectPath = dbRef(db, `projects/${params.projectId}`);
+        console.log(`[ProjectPage Cleanup] Detaching project listener for project ${params.projectId}`);
+        off(projectPath, 'value', projectListenerUnsubscribe);
+        projectListenerUnsubscribe = undefined;
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); 
+  }, [params.projectId, currentUser, authLoading, toast, router]); // allSystemUsers removed from deps, it's fetched inside
+
 
   const handleTaskCreated = (newTask: Task) => {
     // The onValue listener for tasks will automatically pick up new tasks.
+    // No need to manually add to local state if listeners are robust.
   };
 
   const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
@@ -194,20 +222,20 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     
     const originalColumnId = taskToUpdate.columnId;
 
+    // Optimistic UI update
     setTasks(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId ? { ...task, columnId: newColumnId } : task
-      ).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+      ).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)) // Keep consistent sort order
     );
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
+      // RTDB listener will eventually confirm this change.
+      // For perceived speed, optimistic update is usually enough.
     } catch (error: any) {
-      setTasks(prevTasks =>
-        prevTasks.map(task =>
-          task.id === taskId ? { ...task, columnId: originalColumnId } : task
-        ).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-      );
+      // Revert UI on error
+      setTasks(originalTasks); // Revert to the original full list
       toast({
         title: "Update Failed",
         description: `Could not update column for "${taskToUpdate.title}". ${error.message || ""}`,
@@ -228,10 +256,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     ) || [];
 
     try {
+      // editProject updates the entire project, including its columns array
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
+      // RTDB listener for the project will update the UI.
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
+      // If RTDB listener doesn't revert, might need manual state revert here based on getProjectById if error is critical
     }
   };
 
@@ -243,9 +274,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     }
     setIsSavingColumn(true);
     const currentColumns = project.columns || [];
+    // Ensure new order is greater than existing max order
     const newOrder = currentColumns.length > 0 ? Math.max(...currentColumns.map(c => c.order)) + 1 : 0;
     const newColumn: ProjectColumn = {
-      id: `col_${Date.now()}`, 
+      id: `col_${Date.now()}`, // Simple unique ID generation
       name: newColumnName.trim(),
       order: newOrder,
     };
@@ -254,6 +286,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
+      // RTDB listener for project will update UI.
       toast({ title: "Column Added", description: `Column "${newColumn.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
@@ -372,11 +405,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         </div>
       </div>
 
-      {isLoading && projectColumns.length === 0 ? (
+      {isLoading && projectColumns.length === 0 ? ( // Show skeleton if loading and no columns yet (initial load)
          <div className="flex flex-row overflow-x-auto gap-6 pb-4">
             {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))}
         </div>
-      ) : projectColumns.length === 0 ? (
+      ) : projectColumns.length === 0 ? ( // Show message if not loading but no columns
         <div className="text-center py-10 text-muted-foreground">
           <p>No columns defined for this project yet.</p>
           {isCEO && <p>Click "Add Column" to get started.</p>}
@@ -390,7 +423,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 tasks={tasks.filter(task => task.columnId === column.id)} 
                 project={project} 
                 onTaskColumnChange={handleTaskColumnChange} 
-                onTaskCreated={handleTaskCreated}
+                onTaskCreated={handleTaskCreated} // This can be simplified if RTDB handles all task additions
                 onSaveColumnName={handleSaveColumnName}
                 isCEO={isCEO}
               />
@@ -403,5 +436,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   );
 }
 
+
+    
 
     
