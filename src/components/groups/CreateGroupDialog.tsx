@@ -73,8 +73,8 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
       toast({ title: "Validation Error", description: "Group name cannot be empty.", variant: "destructive" });
       return;
     }
-    if (memberAccess === "selected" && selectedMemberIds.length === 0) {
-      toast({ title: "Validation Error", description: "Please select at least one member for 'Selected Users' access.", variant: "destructive" });
+    if (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0) {
+      toast({ title: "Validation Error", description: "Please select at least one member for 'Selected Users' access or choose a different access type.", variant: "destructive" });
       return;
     }
     if (!currentUser) {
@@ -186,7 +186,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
                    <p className="text-xs text-muted-foreground">(You will be added automatically as the creator)</p>
                 </div>
               ) : (
-                <ScrollArea className="h-48 rounded-md border p-3">
+                <ScrollArea className="h-40 rounded-md border p-3">
                   <div className="space-y-2">
                     {availableUsers.map(user => (
                       <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">

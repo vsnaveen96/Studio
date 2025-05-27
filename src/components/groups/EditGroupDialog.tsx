@@ -85,20 +85,9 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
       toast({ title: "Validation Error", description: "Group name cannot be empty.", variant: "destructive" });
       return;
     }
-     if (memberAccess === "selected" && selectedMemberIds.length === 0) {
-      // If creator is not in availableUsers (e.g. if creator is current user and was filtered out)
-      // and no other members are selected, this might be an issue if group.createdBy is not automatically re-added by backend.
-      // For now, we rely on the user to select at least one member if 'selected' is chosen and if the creator isn't implicitly included.
-      // A better approach might be to ensure creator is always part of selection if "selected" is picked and they are not in the list.
-      // However, current 'editGroup' might handle 'only_me' by using group.createdBy.
-      // Let's check if any users are available to be selected:
-      if (availableUsers.length > 0) {
+     if (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0) {
         toast({ title: "Validation Error", description: "Please select at least one member for 'Selected Users' access, or choose a different access type.", variant: "destructive" });
         return;
-      }
-      // If no users are available (e.g. only creator exists and is filtered out), 'selected' might mean only creator.
-      // The backend editGroup logic for 'selected' should ensure group.createdBy is included if newSelectedMemberIds is empty but was intended for selected access for just the creator.
-      // For clarity, 'Only Me' is a better option for that.
     }
 
     setIsLoading(true);
@@ -196,7 +185,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
                     <p className="text-xs text-muted-foreground">(Group creator is automatically included if not listed)</p>
                  </div>
               ) : (
-                <ScrollArea className="h-48 rounded-md border p-3">
+                <ScrollArea className="h-40 rounded-md border p-3">
                   <div className="space-y-2">
                     {availableUsers.map(user => (
                       <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
