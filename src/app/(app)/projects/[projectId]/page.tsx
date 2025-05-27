@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { Project, Task, TaskStatus, User } from "@/types"; 
+import type { Project, Task, TaskStatus, User, EnrichedTask } from "@/types"; 
 import { useEffect, useState, useCallback, use } from "react"; 
 import { getProjectById, getTasksByProjectId, updateTaskStatus, getUsers, getUserById } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
@@ -18,9 +18,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 
-interface EnrichedTask extends Task {
-  assignedUser?: User;
-}
+// Interface EnrichedTask is now directly imported from @/types
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
   const params = use(paramsPromise); 
@@ -70,25 +68,27 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const assignedUser = newTask.assignedTo ? await getUserById(newTask.assignedTo) : undefined;
     const enrichedNewTask: EnrichedTask = { ...newTask, assignedUser };
     setTasks((prevTasks) => [...prevTasks, enrichedNewTask].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
-    // Optionally, could call fetchProjectAndTasks() again to ensure perfect sync,
-    // but adding locally is faster for UI.
   };
 
   const handleTaskStatusChange = async (taskId: string, newStatus: TaskStatus) => {
-    const updatedBasicTask = await updateTaskStatus(taskId, newStatus); // Updates RTDB
+    const updatedTaskFromDB = await updateTaskStatus(taskId, newStatus); // Updates RTDB, returns Task
 
-    if (updatedBasicTask) {
-      // Refetch all tasks for this project to ensure UI consistency
-      // This is simpler than trying to manually update the enrichment of a single task.
-      const rawTasks = await getTasksByProjectId(params.projectId);
-      const enrichedTasksPromises = rawTasks.map(async (task) => {
-        const assignedUser = task.assignedTo ? await getUserById(task.assignedTo) : undefined;
-        return { ...task, assignedUser };
-      });
-      const enrichedTasks = await Promise.all(enrichedTasksPromises);
-      setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+    if (updatedTaskFromDB) {
+        // Re-enrich this single updated task
+        const assignedUser = updatedTaskFromDB.assignedTo 
+            ? await getUserById(updatedTaskFromDB.assignedTo) // Fetch user details for this task
+            : undefined;
+        
+        const enrichedUpdatedTask: EnrichedTask = { ...updatedTaskFromDB, assignedUser, projectName: project?.name };
+
+        setTasks(prevTasks => 
+            prevTasks.map(task => 
+                task.id === taskId ? enrichedUpdatedTask : task
+            ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) // Maintain sort order
+        );
     } else {
-      console.error(`Failed to update status for task ${taskId} in RTDB.`);
+        console.error(`Failed to update status for task ${taskId} in RTDB or task not found.`);
+        // Optionally, show a toast to the user here
     }
   };
 
@@ -174,4 +174,3 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
-
