@@ -45,7 +45,7 @@ export default function LoginPage() {
             title: "Photo Too Large",
             description: (
               <>
-                Photo size exceeds the limit. Please use a smaller image (approx. 7KB).
+                Photo size exceeds the limit. Please use a smaller image (approx. {MAX_PHOTO_SIZE_CHARS / 1000}KB).
                 <br />
                 You can reduce image size at:{" "}
                 <a
@@ -59,7 +59,7 @@ export default function LoginPage() {
               </>
             ),
             variant: "destructive",
-            duration: 9000,
+            duration: Infinity, // Make toast sticky until manually closed
           });
           setPhotoBase64(null);
           setPhotoPreview(null);
