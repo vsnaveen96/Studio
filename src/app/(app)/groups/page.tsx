@@ -11,7 +11,7 @@ import { CreateGroupDialog } from "@/components/groups/CreateGroupDialog";
 import { CreateProjectDialog } from "@/components/projects/CreateProjectDialog";
 import { EditGroupDialog } from "@/components/groups/EditGroupDialog";
 import { EditProjectDialog } from "@/components/projects/EditProjectDialog";
-import { FolderKanban, Users, Edit3, Trash2, PlusCircle, Loader2 } from "lucide-react";
+import { FolderKanban, Users, Edit3, Trash2, PlusCircle, Loader2, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -25,6 +25,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -77,6 +79,8 @@ export default function GroupsPage() {
   const [isEditGroupDialogOpen, setIsEditGroupDialogOpen] = useState(false);
   const [groupToDelete, setGroupToDelete] = useState<Group | null>(null);
   const [isDeleteGroupConfirmOpen, setIsDeleteGroupConfirmOpen] = useState(false);
+  const [groupNameToDeleteConfirm, setGroupNameToDeleteConfirm] = useState("");
+
 
   const [projectToEdit, setProjectToEdit] = useState<Project | null>(null);
   const [isEditProjectDialogOpen, setIsEditProjectDialogOpen] = useState(false);
@@ -87,17 +91,24 @@ export default function GroupsPage() {
 
   const fetchAllData = useCallback(async () => {
     setIsLoading(true);
-    const groups = await getGroups();
-    const allProjects = await getAllProjects(); 
+    try {
+      const groups = await getGroups();
+      const allProjects = await getAllProjects(); 
 
-    const populatedGroups = groups.map(group => {
-      const projectsForGroup = allProjects.filter(p => p.groupId === group.id);
-      return { ...group, projects: projectsForGroup };
-    });
+      const populatedGroups = groups.map(group => {
+        const projectsForGroup = allProjects.filter(p => p.groupId === group.id);
+        return { ...group, projects: projectsForGroup };
+      });
 
-    setGroupsWithProjects(populatedGroups);
-    setIsLoading(false);
-  }, []);
+      setGroupsWithProjects(populatedGroups);
+    } catch (error: any) {
+        console.error("Error fetching groups/projects data:", error);
+        toast({ title: "Error Loading Data", description: error.message || "Could not load groups and projects.", variant: "destructive" });
+        setGroupsWithProjects([]);
+    } finally {
+        setIsLoading(false);
+    }
+  }, [toast]);
 
 
   useEffect(() => {
@@ -125,11 +136,15 @@ export default function GroupsPage() {
 
   const handleOpenDeleteGroupDialog = (group: Group) => {
     setGroupToDelete(group);
+    setGroupNameToDeleteConfirm(""); // Reset confirmation input
     setIsDeleteGroupConfirmOpen(true);
   };
 
   const handleConfirmDeleteGroup = async () => {
-    if (!groupToDelete || !currentUser) return;
+    if (!groupToDelete || !currentUser || groupNameToDeleteConfirm !== groupToDelete.name) {
+        toast({ title: "Confirmation Failed", description: "Group name does not match. Deletion cancelled.", variant: "destructive"});
+        return;
+    }
     setIsProcessing(true);
     try {
       await deleteGroupData(currentUser, groupToDelete.id);
@@ -141,6 +156,7 @@ export default function GroupsPage() {
       setIsProcessing(false);
       setIsDeleteGroupConfirmOpen(false);
       setGroupToDelete(null);
+      setGroupNameToDeleteConfirm("");
     }
   };
 
@@ -285,17 +301,44 @@ export default function GroupsPage() {
 
     {/* Delete Group Confirmation */}
     {groupToDelete && (
-      <AlertDialog open={isDeleteGroupConfirmOpen} onOpenChange={setIsDeleteGroupConfirmOpen}>
+      <AlertDialog open={isDeleteGroupConfirmOpen} onOpenChange={(open) => {
+        setIsDeleteGroupConfirmOpen(open);
+        if (!open) {
+            setGroupToDelete(null);
+            setGroupNameToDeleteConfirm("");
+        }
+      }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure you want to delete this group?</AlertDialogTitle>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action will delete the group <span className="font-semibold">{groupToDelete.name}</span> and all its associated projects and tasks. This cannot be undone.
+              <div className="flex items-center space-x-2 text-destructive mb-2">
+                <AlertTriangle className="h-5 w-5" />
+                <span>This action is irreversible.</span>
+              </div>
+              This will permanently delete the group <span className="font-semibold">{groupToDelete.name}</span> and all its associated projects and tasks.
+              <div className="mt-4">
+                <Label htmlFor="confirmGroupName" className="font-medium">
+                  To confirm, type "<span className="font-bold text-primary">{groupToDelete.name}</span>" in the box below:
+                </Label>
+                <Input
+                  id="confirmGroupName"
+                  value={groupNameToDeleteConfirm}
+                  onChange={(e) => setGroupNameToDeleteConfirm(e.target.value)}
+                  placeholder={groupToDelete.name}
+                  className="mt-1"
+                  disabled={isProcessing}
+                />
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setGroupToDelete(null)} disabled={isProcessing}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDeleteGroup} disabled={isProcessing} className="bg-destructive hover:bg-destructive/90">
+            <AlertDialogCancel onClick={() => { setGroupToDelete(null); setGroupNameToDeleteConfirm(""); }} disabled={isProcessing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={handleConfirmDeleteGroup} 
+              disabled={isProcessing || groupNameToDeleteConfirm !== groupToDelete.name} 
+              className="bg-destructive hover:bg-destructive/90"
+            >
               {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Delete Group
             </AlertDialogAction>
