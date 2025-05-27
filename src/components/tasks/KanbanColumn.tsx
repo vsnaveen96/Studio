@@ -22,7 +22,7 @@ interface KanbanColumnProps {
   onDeleteTask: (task: EnrichedTask) => void; 
   onSaveColumnName: (columnId: string, newName: string) => void;
   onDeleteColumn: (columnId: string) => void;
-  canManageColumn: boolean; // Renamed from isCEO for clarity
+  canManageColumn: boolean; 
 }
 
 export function KanbanColumn({ 
@@ -71,8 +71,10 @@ export function KanbanColumn({
   };
   
   const columnColor = () => {
-    const colors = ["border-t-sky-500", "border-t-amber-500", "border-t-emerald-500", "border-t-rose-500", "border-t-indigo-500"];
-    // Use a consistent color based on order or ID hash if order is not always sequential from 0
+    if (column.name.toLowerCase() === 'completed') {
+      return "border-t-emerald-500"; // Using emerald for a nice green
+    }
+    const colors = ["border-t-sky-500", "border-t-amber-500", "border-t-rose-500", "border-t-indigo-500"];
     const orderIndex = column.order % colors.length;
     return colors[orderIndex] || "border-t-gray-500";
   };
@@ -139,7 +141,7 @@ export function KanbanColumn({
         </CardContent>
       </ScrollArea>
       <CardFooter className="p-2 border-t">
-         { (canManageColumn || project.members.includes(project.createdBy || '')) && /* Allow task creation if user can manage or is a member (basic check) */
+         { (canManageColumn || (project.members && project.createdBy && project.members.includes(project.createdBy))) && /* Allow task creation if user can manage or is a member (basic check) */
            <CreateTaskDialog project={project} onTaskCreated={onTaskCreated} initialColumnId={column.id} />
          }
       </CardFooter>
