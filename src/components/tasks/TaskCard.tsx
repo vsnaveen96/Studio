@@ -1,11 +1,10 @@
 
 "use client";
 
-import type { User, ProjectColumn, EnrichedTask } from "@/types"; 
+import type { User, ProjectColumn, EnrichedTask, Task } from "@/types"; 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-// import { Badge } from "@/components/ui/badge"; // No longer using status badge
-import { CalendarDays, MoreVertical, User as UserIcon } from "lucide-react";
+import { CalendarDays, MoreVertical, User as UserIcon, Edit2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,11 +21,10 @@ interface TaskCardProps {
   task: EnrichedTask; 
   projectColumns: ProjectColumn[];
   onColumnChange: (taskId: string, newColumnId: string) => void;
-  // onAssignUser?: (taskId: string, userId?: string) => void; // Future use
-  // onEdit?: (task: Task) => void; // Future use
+  onEditTask: (task: EnrichedTask) => void; 
 }
 
-export function TaskCard({ task, projectColumns, onColumnChange }: TaskCardProps) {
+export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: TaskCardProps) {
   const assignedUser = task.assignedUser; 
 
   const assignedUserName = assignedUser?.name || "N/A";
@@ -39,7 +37,7 @@ export function TaskCard({ task, projectColumns, onColumnChange }: TaskCardProps
 
   return (
     <Card className="mb-3 hover:shadow-lg transition-shadow duration-200 bg-card">
-      <CardHeader className="p-4 pb-2"> {/* Reduced bottom padding */}
+      <CardHeader className="p-4 pb-2">
         <div className="flex justify-between items-start">
           <CardTitle className="text-base font-semibold">{task.title}</CardTitle>
           <DropdownMenu>
@@ -49,6 +47,11 @@ export function TaskCard({ task, projectColumns, onColumnChange }: TaskCardProps
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => onEditTask(task)}>
+                <Edit2 className="mr-2 h-4 w-4" />
+                Edit Task
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuLabel>Move to Column</DropdownMenuLabel>
               <DropdownMenuRadioGroup 
                 value={task.columnId} 
@@ -58,7 +61,6 @@ export function TaskCard({ task, projectColumns, onColumnChange }: TaskCardProps
                    <DropdownMenuRadioItem key={col.id} value={col.id}>{col.name}</DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
-              {/* Future: Add Edit Task / Assign User options here */}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -66,7 +68,7 @@ export function TaskCard({ task, projectColumns, onColumnChange }: TaskCardProps
           <CardDescription className="text-xs mt-1 line-clamp-2">{task.description}</CardDescription>
         )}
       </CardHeader>
-      <CardContent className="p-4 pt-2"> {/* Reduced top padding */}
+      <CardContent className="p-4 pt-2"> 
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {task.dueDate && (
             <div className="flex items-center gap-1">
@@ -74,7 +76,7 @@ export function TaskCard({ task, projectColumns, onColumnChange }: TaskCardProps
               <span>{new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
             </div>
           )}
-          <div className="flex-grow"></div> {/* Spacer to push assignee to the right if no due date */}
+          <div className="flex-grow"></div> 
           {assignedUser ? (
             <TooltipProvider delayDuration={100}>
               <Tooltip>
@@ -83,7 +85,7 @@ export function TaskCard({ task, projectColumns, onColumnChange }: TaskCardProps
                     <AvatarImage 
                       src={assignedUserAvatarUrl} 
                       alt={assignedUserName} 
-                      data-ai-hint={assignedUserDataAiHint} 
+                      data-ai-hint={assignedUserDataAiHint || "person"} 
                     />
                     <AvatarFallback>{assignedUserFallbackChar}</AvatarFallback>
                   </Avatar>
@@ -127,5 +129,3 @@ const TooltipContent = React.forwardRef<
   />
 ))
 TooltipContent.displayName = TooltipPrimitive.Content.displayName
-
-    

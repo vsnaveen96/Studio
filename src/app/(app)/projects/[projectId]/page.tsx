@@ -3,12 +3,13 @@
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn } from "@/types"; 
 import { useEffect, useState, use } from "react"; 
-import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns } from "@/lib/mock-data"; 
+import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
+import { EditTaskDialog } from "@/components/tasks/EditTaskDialog"; // Import EditTaskDialog
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle } from "lucide-react";
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Tooltip,
@@ -54,6 +55,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const [newColumnName, setNewColumnName] = useState("");
   const [isSavingColumn, setIsSavingColumn] = useState(false);
 
+  const [taskToEdit, setTaskToEdit] = useState<EnrichedTask | null>(null);
+  const [isEditTaskDialogOpen, setIsEditTaskDialogOpen] = useState(false);
+
+  const [columnToDeleteId, setColumnToDeleteId] = useState<string | null>(null);
+  const [isDeleteColumnConfirmOpen, setIsDeleteColumnConfirmOpen] = useState(false);
+  const [isDeletingColumn, setIsDeletingColumn] = useState(false);
+
 
   useEffect(() => {
     setIsCEO(currentUser?.email === CEO_EMAIL);
@@ -79,8 +87,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if (!currentUser) {
         if(isMounted) setIsLoading(false);
         console.log("ProjectPage: currentUser is null. Listeners should be cleaned up or not initiated.");
-        // If redirecting, ensure listeners are off. The cleanup function of this effect handles this.
-        // router.push('/login'); // This might be too aggressive, withAuth HOC handles redirection
         return;
       }
       
@@ -88,7 +94,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
       try {
         if (!usersFetchedSuccessfully) {
-          const usersData = await getUsers(); // Fetches from RTDB
+          const usersData = await getUsers(); 
           if (!isMounted) return;
           setAllSystemUsers(usersData);
           usersFetchedSuccessfully = true;
@@ -96,7 +102,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         
         const projectRef = dbRef(db, `projects/${params.projectId}`);
         projectListenerUnsubscribe = onValue(projectRef, async (snapshot) => {
-          if (!isMounted || !currentUser) { // Check currentUser again in case of quick logout
+          if (!isMounted || !currentUser) { 
             if (isMounted) setIsLoading(false);
             return;
           }
@@ -110,11 +116,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             }
             setProject(projectData);
 
-            // Setup tasks listener only after project data (especially columns) is confirmed
             if (!tasksListenerUnsubscribe) {
               const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
               tasksListenerUnsubscribe = onValue(tasksQuery, (tasksSnapshot) => {
-                if (!isMounted || !currentUser) { // Check currentUser again
+                if (!isMounted || !currentUser) { 
                     if(isMounted) setIsLoading(false);
                     return;
                 }
@@ -132,8 +137,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 setTasks(enriched);
                 if (isLoading && isMounted) setIsLoading(false); 
               }, (error) => {
-                if (!isMounted) return; // Listener is being torn down
-                if (!currentUser) { // If user logged out, this error is expected
+                if (!isMounted) return; 
+                if (!currentUser) { 
                   console.log("Task listener permission error after logout, ignoring toast.", error.message);
                   if (isLoading && isMounted) setIsLoading(false);
                   return; 
@@ -147,10 +152,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 if (isLoading && isMounted) setIsLoading(false);
               });
             } else {
-                // If tasks listener already exists, re-enrich tasks if project name or users changed (unlikely here, but good for robustness)
                setTasks(prevTasks => prevTasks.map(task => ({
                   ...task,
-                  projectName: projectData.name, // Project name might have changed if project listener updated it
+                  projectName: projectData.name,
                   assignedUser: task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined,
                })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
                if (isLoading && isMounted) setIsLoading(false);
@@ -164,7 +168,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           }
         }, (error: any) => {
           if (!isMounted) return;
-          if (!currentUser) { // If user logged out, this error is expected
+          if (!currentUser) { 
             console.log("Project listener permission error after logout, ignoring toast.", error.message);
             if (isLoading && isMounted) setIsLoading(false);
             return;
@@ -192,53 +196,41 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       isMounted = false;
       if (tasksListenerUnsubscribe) {
         const tasksQueryPath = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
-        console.log(`[ProjectPage Cleanup] Detaching tasks listener for project ${params.projectId}`);
         off(tasksQueryPath, 'value', tasksListenerUnsubscribe);
         tasksListenerUnsubscribe = undefined;
       }
       if (projectListenerUnsubscribe) {
         const projectPath = dbRef(db, `projects/${params.projectId}`);
-        console.log(`[ProjectPage Cleanup] Detaching project listener for project ${params.projectId}`);
         off(projectPath, 'value', projectListenerUnsubscribe);
         projectListenerUnsubscribe = undefined;
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router]); // allSystemUsers removed from deps, it's fetched inside
+  }, [params.projectId, currentUser, authLoading, toast, router]);
 
 
   const handleTaskCreated = (newTask: Task) => {
-    // The onValue listener for tasks will automatically pick up new tasks.
-    // No need to manually add to local state if listeners are robust.
+    // RTDB listener handles updates, no manual state update needed here for creation
   };
 
   const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
     const originalTasks = [...tasks];
-    const taskToUpdate = originalTasks.find(t => t.id === taskId);
+    const taskIndex = originalTasks.findIndex(t => t.id === taskId);
+    if (taskIndex === -1) return;
 
-    if (!taskToUpdate) {
-        console.error("Task not found for optimistic update:", taskId);
-        return;
-    }
-    
-    const originalColumnId = taskToUpdate.columnId;
+    const updatedTask = { ...originalTasks[taskIndex], columnId: newColumnId };
+    const newTasks = [...originalTasks];
+    newTasks[taskIndex] = updatedTask;
 
-    // Optimistic UI update
-    setTasks(prevTasks =>
-      prevTasks.map(task =>
-        task.id === taskId ? { ...task, columnId: newColumnId } : task
-      ).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)) // Keep consistent sort order
-    );
+    setTasks(newTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
-      // RTDB listener will eventually confirm this change.
-      // For perceived speed, optimistic update is usually enough.
+      // RTDB listener will eventually confirm this.
     } catch (error: any) {
-      // Revert UI on error
-      setTasks(originalTasks); // Revert to the original full list
+      setTasks(originalTasks); 
       toast({
         title: "Update Failed",
-        description: `Could not update column for "${taskToUpdate.title}". ${error.message || ""}`,
+        description: `Could not update column for "${updatedTask.title}". ${error.message || ""}`,
         variant: "destructive",
       });
     }
@@ -256,13 +248,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     ) || [];
 
     try {
-      // editProject updates the entire project, including its columns array
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
-      // RTDB listener for the project will update the UI.
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
-      // If RTDB listener doesn't revert, might need manual state revert here based on getProjectById if error is critical
     }
   };
 
@@ -274,10 +263,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     }
     setIsSavingColumn(true);
     const currentColumns = project.columns || [];
-    // Ensure new order is greater than existing max order
     const newOrder = currentColumns.length > 0 ? Math.max(...currentColumns.map(c => c.order)) + 1 : 0;
     const newColumn: ProjectColumn = {
-      id: `col_${Date.now()}`, // Simple unique ID generation
+      id: `col_${Date.now()}`, 
       name: newColumnName.trim(),
       order: newOrder,
     };
@@ -286,7 +274,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
-      // RTDB listener for project will update UI.
       toast({ title: "Column Added", description: `Column "${newColumn.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
@@ -296,6 +283,52 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       setIsSavingColumn(false);
     }
   };
+
+  const handleOpenEditTaskDialog = (task: EnrichedTask) => {
+    setTaskToEdit(task);
+    setIsEditTaskDialogOpen(true);
+  };
+
+  const handleTaskUpdated = (updatedTaskData: Task) => {
+    // RTDB listener will handle updating the main tasks list.
+    // No manual update needed here if listener is working correctly.
+    setIsEditTaskDialogOpen(false);
+    setTaskToEdit(null);
+    toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.`});
+  };
+  
+  const handleOpenDeleteColumnDialog = (columnId: string) => {
+    if (tasks.some(task => task.columnId === columnId)) {
+      toast({
+        title: "Cannot Delete Column",
+        description: "This column contains tasks. Please move or delete the tasks before deleting the column.",
+        variant: "destructive",
+        duration: 7000,
+      });
+      return;
+    }
+    setColumnToDeleteId(columnId);
+    setIsDeleteColumnConfirmOpen(true);
+  };
+
+  const handleConfirmDeleteColumn = async () => {
+    if (!project || !currentUser || !isCEO || !columnToDeleteId) return;
+    
+    setIsDeletingColumn(true);
+    const updatedColumns = project.columns?.filter(col => col.id !== columnToDeleteId) || [];
+
+    try {
+      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
+      toast({ title: "Column Deleted", description: "The column has been deleted." });
+      setColumnToDeleteId(null);
+      setIsDeleteColumnConfirmOpen(false);
+    } catch (error: any) {
+      toast({ title: "Delete Column Failed", description: error.message || "Could not delete column.", variant: "destructive" });
+    } finally {
+      setIsDeletingColumn(false);
+    }
+  };
+
 
   if (isLoading || authLoading && !project) { 
     return (
@@ -405,11 +438,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         </div>
       </div>
 
-      {isLoading && projectColumns.length === 0 ? ( // Show skeleton if loading and no columns yet (initial load)
+      {isLoading && projectColumns.length === 0 ? ( 
          <div className="flex flex-row overflow-x-auto gap-6 pb-4">
             {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))}
         </div>
-      ) : projectColumns.length === 0 ? ( // Show message if not loading but no columns
+      ) : projectColumns.length === 0 ? ( 
         <div className="text-center py-10 text-muted-foreground">
           <p>No columns defined for this project yet.</p>
           {isCEO && <p>Click "Add Column" to get started.</p>}
@@ -423,8 +456,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 tasks={tasks.filter(task => task.columnId === column.id)} 
                 project={project} 
                 onTaskColumnChange={handleTaskColumnChange} 
-                onTaskCreated={handleTaskCreated} // This can be simplified if RTDB handles all task additions
+                onTaskCreated={handleTaskCreated}
+                onEditTask={handleOpenEditTaskDialog}
                 onSaveColumnName={handleSaveColumnName}
+                onDeleteColumn={handleOpenDeleteColumnDialog}
                 isCEO={isCEO}
               />
             </div>
@@ -432,11 +467,37 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         </div>
       )}
     </div>
+
+    {taskToEdit && project && (
+        <EditTaskDialog
+            isOpen={isEditTaskDialogOpen}
+            onClose={() => { setIsEditTaskDialogOpen(false); setTaskToEdit(null); }}
+            task={taskToEdit}
+            project={project}
+            allSystemUsers={allSystemUsers}
+            onTaskUpdated={handleTaskUpdated}
+        />
+    )}
+
+    {columnToDeleteId && (
+        <AlertDialog open={isDeleteColumnConfirmOpen} onOpenChange={setIsDeleteColumnConfirmOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Are you sure you want to delete this column?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        This action cannot be undone. Deleting a column is only allowed if it contains no tasks.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel onClick={() => setColumnToDeleteId(null)} disabled={isDeletingColumn}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleConfirmDeleteColumn} disabled={isDeletingColumn} className="bg-destructive hover:bg-destructive/90">
+                        {isDeletingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Delete Column
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    )}
     </TooltipProvider>
   );
 }
-
-
-    
-
-    

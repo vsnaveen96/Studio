@@ -3,11 +3,11 @@
 
 import type { Task, ProjectColumn, Project, EnrichedTask } from "@/types";
 import { TaskCard } from "./TaskCard";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"; // Added CardFooter
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"; 
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CreateTaskDialog } from "./CreateTaskDialog";
 import { Button } from "@/components/ui/button";
-import { Edit3, Check, X } from "lucide-react";
+import { Edit3, Check, X, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -17,12 +17,24 @@ interface KanbanColumnProps {
   tasks: EnrichedTask[]; 
   project: Project;
   onTaskColumnChange: (taskId: string, newColumnId: string) => void;
-  onTaskCreated: (newTask: Task) => void;
+  onTaskCreated: (newTask: Task) => void; // Still useful for RTDB listener trigger
+  onEditTask: (task: EnrichedTask) => void;
   onSaveColumnName: (columnId: string, newName: string) => void;
+  onDeleteColumn: (columnId: string) => void;
   isCEO: boolean;
 }
 
-export function KanbanColumn({ column, tasks, project, onTaskColumnChange, onTaskCreated, onSaveColumnName, isCEO }: KanbanColumnProps) {
+export function KanbanColumn({ 
+  column, 
+  tasks, 
+  project, 
+  onTaskColumnChange, 
+  onTaskCreated, 
+  onEditTask,
+  onSaveColumnName,
+  onDeleteColumn, 
+  isCEO 
+}: KanbanColumnProps) {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editingName, setEditingName] = useState(column.name);
   const { toast } = useToast();
@@ -83,10 +95,21 @@ export function KanbanColumn({ column, tasks, project, onTaskColumnChange, onTas
               </Button>
             </div>
           ) : (
-            <CardTitle className="text-lg font-semibold flex items-center gap-2 cursor-default" onClick={isCEO ? handleStartEdit : undefined}>
-              {column.name}
-              {isCEO && <Edit3 className="h-4 w-4 text-muted-foreground hover:text-primary cursor-pointer transition-colors" onClick={(e) => {e.stopPropagation(); handleStartEdit();}}/>}
-            </CardTitle>
+            <div className="flex items-center gap-2 flex-grow">
+              <CardTitle className="text-lg font-semibold flex-grow cursor-default" onClick={isCEO ? handleStartEdit : undefined}>
+                {column.name}
+              </CardTitle>
+              {isCEO && (
+                <div className="flex items-center">
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={(e) => {e.stopPropagation(); handleStartEdit();}}>
+                    <Edit3 className="h-4 w-4"/>
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => onDeleteColumn(column.id)}>
+                    <Trash2 className="h-4 w-4"/>
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
           <span className="text-sm font-normal text-muted-foreground whitespace-nowrap">({tasks.length})</span>
         </div>
@@ -103,7 +126,8 @@ export function KanbanColumn({ column, tasks, project, onTaskColumnChange, onTas
               key={task.id} 
               task={task} 
               projectColumns={project.columns || []} 
-              onColumnChange={onTaskColumnChange} 
+              onColumnChange={onTaskColumnChange}
+              onEditTask={onEditTask}
             />
           ))}
         </CardContent>
