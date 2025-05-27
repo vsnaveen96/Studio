@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { User, ProjectColumn, EnrichedTask, Task } from "@/types"; 
+import type { User, ProjectColumn, EnrichedTask, Task } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CalendarDays, MoreVertical, User as UserIcon, Edit2 } from "lucide-react";
@@ -16,32 +16,32 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "../ui/button";
-import { cn } from "@/lib/utils"; 
-import { isPast, parseISO } from 'date-fns'; 
+import { cn } from "@/lib/utils";
+import { isPast, parseISO } from 'date-fns';
 import * as React from "react"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 
 interface TaskCardProps {
-  task: EnrichedTask; 
+  task: EnrichedTask;
   projectColumns: ProjectColumn[];
   onColumnChange: (taskId: string, newColumnId: string) => void;
-  onEditTask: (task: EnrichedTask) => void; 
+  onEditTask: (task: EnrichedTask) => void;
 }
 
 export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: TaskCardProps) {
-  const assignedUser = task.assignedUser; 
-  const isOverdue = task.dueDate ? isPast(parseISO(task.dueDate)) : false;
+  const assignedUser = task.assignedUser;
+  const isOverdue = task.dueDate && task.status !== "Completed" ? isPast(parseISO(task.dueDate)) : false;
 
   return (
     <Card className={cn(
         "mb-3 hover:shadow-lg transition-shadow duration-200 bg-card",
-        isOverdue && "border-destructive border-2" 
+        isOverdue && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id && "border-destructive border-2"
       )}>
       <CardHeader className="p-4 pb-2">
         <div className="flex justify-between items-start">
           <CardTitle className={cn(
               "text-base font-semibold",
-              isOverdue && "text-destructive" 
+              isOverdue && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id && "text-destructive"
             )}>{task.title}</CardTitle>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -56,8 +56,8 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel>Move to Column</DropdownMenuLabel>
-              <DropdownMenuRadioGroup 
-                value={task.columnId} 
+              <DropdownMenuRadioGroup
+                value={task.columnId}
                 onValueChange={(newColumnId) => onColumnChange(task.id, newColumnId)}
               >
                 {projectColumns.sort((a,b) => a.order - b.order).map(col => (
@@ -71,34 +71,34 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
           <CardDescription className="text-xs mt-1 line-clamp-2">{task.description}</CardDescription>
         )}
       </CardHeader>
-      <CardContent className="p-4 pt-2"> 
+      <CardContent className="p-4 pt-2">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {task.dueDate && (
-            <div className={cn("flex items-center gap-1", isOverdue && "text-destructive font-semibold")}>
+            <div className={cn("flex items-center gap-1", isOverdue && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id && "text-destructive font-semibold")}>
               <CalendarDays className="h-3 w-3" />
               <span>{new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
             </div>
           )}
-          <div className="flex-grow"></div> 
+          <div className="flex-grow"></div>
           {assignedUser ? (
             <TooltipProvider delayDuration={100}>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Avatar className="h-6 w-6 border-2 border-background">
-                    <AvatarImage 
-                      src={assignedUser.avatarUrl || undefined} 
-                      alt={assignedUser.name || "User"} 
-                      data-ai-hint={assignedUser.dataAiHint || "person"}
+                    <AvatarImage
+                      src={assignedUser.avatarUrl || undefined}
+                      alt={assignedUser?.name || "User"} // Refined alt prop
+                      data-ai-hint={assignedUser?.dataAiHint || "person"}
                     />
                     <AvatarFallback>
-                      {assignedUser.name && assignedUser.name.length > 0 
-                        ? assignedUser.name.charAt(0).toUpperCase() 
+                      {assignedUser.name && assignedUser.name.length > 0
+                        ? assignedUser.name.charAt(0).toUpperCase()
                         : <UserIcon className="h-3 w-3" />}
                     </AvatarFallback>
                   </Avatar>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">
-                  <p>{assignedUser.name || "Unknown User"}</p> 
+                  <p>{assignedUser.name || "Unknown User"}</p>
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
