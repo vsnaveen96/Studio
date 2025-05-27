@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import type { User } from "@/types";
-// Updated imports to use RTDB functions from mock-data.ts
-import { getUsers, updateUserRole, deleteUser as deleteUserFromDB } from "@/lib/mock-data"; 
+// Updated imports to use RTDB functions
+import { getUsers, updateUserRole, deleteUser as deleteUserFromDB, adminUpdateUser } from "@/lib/mock-data"; 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -59,7 +59,7 @@ export default function UserManagementPage() {
   const fetchUsers = async () => {
     setIsLoading(true);
     try {
-      const allUsers = await getUsers(); // getUsers now fetches from RTDB
+      const allUsers = await getUsers(); 
       setUsers(allUsers);
     } catch (error) {
       console.error("Failed to fetch users:", error);
@@ -78,7 +78,6 @@ export default function UserManagementPage() {
     }
     setUpdatingRoleId(userId);
     try {
-      // updateUserRole now updates RTDB
       const updatedUser = await updateUserRole(userId, newRole); 
       if (updatedUser) {
         setUsers(prevUsers => prevUsers.map(u => u.id === userId ? updatedUser : u));
@@ -88,7 +87,6 @@ export default function UserManagementPage() {
       }
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update role.", variant: "destructive" });
-      // Revert optimistic UI update by re-fetching
       fetchUsers(); 
     } finally {
       setUpdatingRoleId(null);
@@ -101,7 +99,6 @@ export default function UserManagementPage() {
   };
 
   const handleUserUpdated = (updatedUser: User) => {
-    // Called after adminUpdateUser (RTDB) in EditUserDialog is successful
     setUsers(prevUsers => prevUsers.map(u => u.id === updatedUser.id ? updatedUser : u));
     setIsEditUserDialogOpen(false);
     setUserToEdit(null);
@@ -116,10 +113,14 @@ export default function UserManagementPage() {
     if (!userToDelete || !currentUser) return;
     setIsDeleting(true);
     try {
-      // deleteUserFromDB now deletes from RTDB, takes adminUser object
       await deleteUserFromDB(currentUser, userToDelete.id); 
       setUsers(prevUsers => prevUsers.filter(u => u.id !== userToDelete.id));
-      toast({ title: "User Deleted", description: `${userToDelete.name} has been removed.` });
+      toast({ 
+        title: "User Data Removed", 
+        description: `${userToDelete.name}'s data has been removed from the application database. Their authentication account may still exist. If re-registration with the same email is needed, the Firebase Auth record might require manual deletion from the Firebase Console.`,
+        variant: "default", // Keep it default, but could be 'warning' if a variant existed
+        duration: 9000, // Longer duration for this important info
+      });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete user.", variant: "destructive" });
     } finally {
@@ -138,7 +139,6 @@ export default function UserManagementPage() {
   }
   
   if (currentUser?.email !== CEO_EMAIL) {
-    // This check is redundant due to useEffect but good for safety
     return null; 
   }
 
@@ -226,7 +226,7 @@ export default function UserManagementPage() {
       </Card>
     </div>
 
-    {userToEdit && currentUser && ( // Pass currentUser (CEO) to EditUserDialog
+    {userToEdit && currentUser && ( 
       <EditUserDialog
         ceoUser={currentUser} 
         userToEdit={userToEdit}
@@ -242,14 +242,14 @@ export default function UserManagementPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action will permanently delete the user <span className="font-semibold">{userToDelete.name}</span> ({userToDelete.email}). This cannot be undone.
+              This action will remove the user <span className="font-semibold">{userToDelete.name}</span> ({userToDelete.email}) from the application's database. Their authentication record may persist.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setUserToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
               {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Delete User
+              Remove User Data
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
