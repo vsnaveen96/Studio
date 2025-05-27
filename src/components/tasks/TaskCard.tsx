@@ -15,11 +15,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button, buttonVariants } from "../ui/button"; // Import buttonVariants
+import { Button, buttonVariants } from "../ui/button"; 
 import { cn } from "@/lib/utils";
 import { isPast, parseISO } from 'date-fns';
-import * as React from "react"
-import * as TooltipPrimitive from "@radix-ui/react-tooltip"
+import * as React from "react";
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 
 interface TaskCardProps {
   task: EnrichedTask;
@@ -33,6 +33,56 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
   const assignedUser = task.assignedUser;
   const isOverdue = task.dueDate && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id ? isPast(parseISO(task.dueDate)) : false;
 
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const isDraggingRef = React.useRef(false);
+  const pointerDownPosRef = React.useRef<{ x: number; y: number } | null>(null);
+
+  const handleTriggerPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return; // Only handle primary button interactions
+    
+    // Prevent Radix's default open-on-pointerdown behavior
+    // and also prevent any default action like text selection if dragging starts.
+    event.preventDefault(); 
+    
+    // Capture the pointer to ensure subsequent pointermove and pointerup events
+    // are dispatched to this element, even if the pointer moves outside its bounds.
+    (event.target as HTMLElement).setPointerCapture(event.pointerId);
+    
+    pointerDownPosRef.current = { x: event.clientX, y: event.clientY };
+    isDraggingRef.current = false; // Reset drag state
+  };
+
+  const handleTriggerPointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!pointerDownPosRef.current || !(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
+      // Not in a pointer down state that we're tracking for this element or pointer not captured
+      return;
+    }
+
+    const deltaX = Math.abs(event.clientX - pointerDownPosRef.current.x);
+    const deltaY = Math.abs(event.clientY - pointerDownPosRef.current.y);
+
+    // If moved beyond a small threshold, consider it dragging
+    if (deltaX > 5 || deltaY > 5) {
+      isDraggingRef.current = true;
+    }
+  };
+
+  const handleTriggerPointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
+      return; // Event not relevant if pointer wasn't captured by this element
+    }
+    (event.target as HTMLElement).releasePointerCapture(event.pointerId);
+
+    if (!isDraggingRef.current) {
+      // If it wasn't a drag, toggle the menu state
+      setMenuOpen((prevOpen) => !prevOpen);
+    }
+    
+    // Reset states for the next interaction
+    pointerDownPosRef.current = null;
+    isDraggingRef.current = false;
+  };
+  
   // console.log(`[TaskCard] Task: "${task.title}", Assigned User:`, JSON.parse(JSON.stringify(assignedUser)));
 
   return (
@@ -46,12 +96,17 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
               "text-base font-semibold",
               isOverdue && "text-destructive"
             )}>{task.title}</CardTitle>
-          <DropdownMenu>
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger
               className={cn(
-                buttonVariants({ variant: "ghost" }), // Apply base ghost button styles
-                "h-7 w-7 p-0" // Override size and padding for a compact icon button
+                buttonVariants({ variant: "ghost" }),
+                "h-7 w-7 p-0" // Apply base ghost button styles, then override size and padding
               )}
+              onPointerDown={handleTriggerPointerDown}
+              onPointerMove={handleTriggerPointerMove}
+              onPointerUp={handleTriggerPointerUp}
+              // Keyboard accessibility (Enter, Space) is handled by Radix's DropdownMenu component
+              // when 'open' and 'onOpenChange' props are correctly wired up.
             >
               <MoreVertical className="h-4 w-4 text-muted-foreground" />
             </DropdownMenuTrigger>
@@ -89,7 +144,7 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
               <span>{new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
             </div>
           )}
-          <div className="flex-grow"></div>
+          <div className="flex-grow"></div> {/* Pushes assignee to the right */}
           {assignedUser ? (
             <TooltipProvider delayDuration={100}>
               <Tooltip>
@@ -140,4 +195,4 @@ const TooltipContent = React.forwardRef<
     {...props}
   />
 ))
-TooltipContent.displayName = TooltipPrimitive.Content.displayName
+TooltipContent.displayName = TooltipPrimitive.Content.displayName;
