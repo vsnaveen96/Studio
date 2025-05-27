@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { Project, Task, TaskStatus, User, EnrichedTask } from "@/types"; 
+import type { Project, TaskStatus, User, EnrichedTask } from "@/types"; 
 import { useEffect, useState, useCallback, use } from "react"; 
 import { getProjectById, getTasksByProjectId, updateTaskStatus, getUsers, getUserById } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
@@ -17,9 +17,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast"; // Import useToast
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
   const params = use(paramsPromise); 
+  const { toast } = useToast(); // Initialize toast
 
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<EnrichedTask[]>([]); 
@@ -68,28 +70,45 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   };
 
   const handleTaskStatusChange = async (taskId: string, newStatus: TaskStatus) => {
-    const updateResult = await updateTaskStatus(taskId, newStatus); // RTDB update
+    const originalTasks = [...tasks]; // Keep a copy for potential revert
 
-    if (updateResult && updateResult.status === newStatus) { 
-      setTasks(prevTasks => {
-        const newTasksArray = prevTasks.map(task => {
-          if (task.id === taskId) {
-            // Update the status of the existing enriched task
-            // All other enriched properties (assignedUser, projectName) remain from the original task object
-            return {
-              ...task, 
-              status: newStatus, 
-            };
-          }
-          return task;
-        });
-        // Re-sort for consistency within columns based on creation time.
-        return newTasksArray.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    // Optimistically update the UI
+    setTasks(prevTasks => {
+      const newTasksArray = prevTasks.map(task => {
+        if (task.id === taskId) {
+          return {
+            ...task, // Keep all enriched properties
+            status: newStatus,
+          };
+        }
+        return task;
       });
-    } else {
-      console.error(`Failed to update status for task ${taskId} in RTDB or status mismatch.`);
-      // Optionally: show toast, or refetch all tasks to ensure consistency as a fallback
-      // fetchProjectAndTasks(); 
+      return newTasksArray.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    });
+
+    // Attempt to update the database
+    try {
+      const updateResult = await updateTaskStatus(taskId, newStatus);
+
+      if (!updateResult) { // Check if updateResult is undefined or indicates failure
+        console.error(`Failed to update status for task ${taskId} in RTDB.`);
+        setTasks(originalTasks); // Revert to the original tasks
+        const failedTaskTitle = originalTasks.find(t => t.id === taskId)?.title || "this task";
+        toast({
+          title: "Update Failed",
+          description: `Could not update status for "${failedTaskTitle}". Please try again.`,
+          variant: "destructive",
+        });
+      }
+      // If updateResult is truthy, DB update was successful, UI is already updated.
+    } catch (error) {
+      console.error(`Error during task status update for ${taskId}:`, error);
+      setTasks(originalTasks); // Revert to the original tasks
+      toast({
+        title: "Update Error",
+        description: "An unexpected error occurred while updating task status.",
+        variant: "destructive",
+      });
     }
   };
 
