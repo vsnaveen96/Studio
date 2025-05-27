@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetClose } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetClose, SheetTrigger } from "@/components/ui/sheet"; // Added SheetTrigger
 import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -193,18 +193,18 @@ export function AppHeader() {
     if (isCEO) {
       ceoNewUserRegNotifications.forEach(n => {
         allNotifications.push({
-          id: n.id, // Use newUserId as ID for this type in combined list
+          id: n.id, 
           type: 'new_user_registration',
           title: "New User Registered",
           messageSnippet: `${n.name} (${n.email})`,
           timestamp: n.timestamp,
-          isRead: false, // New user notifications are implicitly unread for the CEO display
+          isRead: false, 
           newUserId: n.userId,
           newUserEmail: n.email,
           newUserName: n.name,
           isCeoNewUserReg: true,
         });
-        currentUnreadCount++; // All new user reg notifications are considered "unread" for badge
+        currentUnreadCount++; 
       });
     }
 
@@ -237,7 +237,7 @@ export function AppHeader() {
   const handleDismissAllCeoNewUserReg = async () => {
      try {
       await dismissAllCeoNewUserRegistrationNotifications();
-      toast({ title: "All New User Notifications Cleared"});
+      toast({ title: "All Clear"});
     } catch (error) {
       toast({ title: "Error", description: "Could not clear notifications.", variant: "destructive"});
     }
@@ -437,15 +437,16 @@ export function AppHeader() {
                   {(isCEO && ceoNewUserRegNotifications.length > 0) || userAnnouncements.length > 0 ? (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem 
-                        onClick={() => {
-                          if(isCEO) handleDismissAllCeoNewUserReg();
-                          handleDismissAllAnnouncements();
-                        }} 
-                        className="text-destructive focus:text-destructive focus:bg-destructive/10"
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" /> Clear All Notifications
-                      </DropdownMenuItem>
+                        {isCEO && ceoNewUserRegNotifications.length > 0 && (
+                            <DropdownMenuItem onClick={handleDismissAllCeoNewUserReg} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                                <Trash2 className="mr-2 h-4 w-4" /> All Clear (New Users)
+                            </DropdownMenuItem>
+                        )}
+                        {userAnnouncements.length > 0 && (
+                            <DropdownMenuItem onClick={handleDismissAllAnnouncements} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                                <Trash2 className="mr-2 h-4 w-4" /> All Clear (Announcements)
+                            </DropdownMenuItem>
+                        )}
                     </>
                   ) : null}
                 </>
@@ -469,3 +470,5 @@ export function AppHeader() {
     </header>
   );
 }
+
+    
