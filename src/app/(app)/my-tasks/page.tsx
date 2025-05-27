@@ -18,21 +18,28 @@ interface EnrichedTask extends Task {
 }
 
 function TaskItem({ task }: { task: EnrichedTask }) {
-  const getStatusColor = (status: Task["status"]) => {
-    switch (status) {
-      case "To Do": return "bg-gray-500";
-      case "In Progress": return "bg-blue-500";
-      case "Completed": return "bg-green-500";
-      default: return "bg-gray-300";
-    }
+  const getStatusColor = (columnId: string) => {
+    // This is a placeholder. You'll need to map columnId to actual status names or colors if needed.
+    // For now, just using a generic approach.
+    if (task.columnId?.includes('completed')) return "bg-green-500";
+    if (task.columnId?.includes('progress')) return "bg-blue-500";
+    return "bg-gray-500"; 
   };
+
+  // Placeholder for column name - ideally, project columns would be available here or status derived differently
+  const getStatusName = (columnId: string) => {
+    if (columnId?.includes('completed')) return "Completed";
+    if (columnId?.includes('progress')) return "In Progress";
+    if (columnId?.includes('todo')) return "To Do";
+    return "To Do"; // Default
+  }
   
   return (
     <Card className="hover:shadow-md transition-shadow">
       <CardHeader className="pb-3">
         <div className="flex justify-between items-start">
           <CardTitle className="text-lg">{task.title}</CardTitle>
-          <Badge variant={task.status === 'Completed' ? 'default' : 'secondary'} className={`${getStatusColor(task.status)} text-white`}>{task.status}</Badge>
+          <Badge className={`${getStatusColor(task.columnId)} text-white`}>{getStatusName(task.columnId)}</Badge>
         </div>
         {task.description && <CardDescription className="pt-1">{task.description}</CardDescription>}
       </CardHeader>
@@ -78,27 +85,23 @@ export default function MyTasksPage() {
     if (currentUser) {
       setIsLoading(true);
       try {
-        const userTasks = await getTasksByUserId(currentUser.id); // Fetches from RTDB
+        const userTasks = await getTasksByUserId(currentUser.id); 
         const enrichedTasks = await Promise.all(
           userTasks.map(async (task) => {
-            const project = await getProjectById(task.projectId); // Fetches from RTDB
-            // assignedUser is already part of the task if fetched by getTasksByUserId correctly,
-            // but we still need to enrich with details if only ID is present.
-            // However, getTasksByUserId returns tasks assigned to currentUser, so task.assignedUser is currentUser.
-            // We'll fetch assignee details for completeness, though it might be the current user.
-            const assignedUser = await getUserById(task.assignedTo || undefined); // Fetches from RTDB
+            const project = await getProjectById(task.projectId); 
+            const assignedUser = await getUserById(task.assignedTo || undefined); 
             return { ...task, projectName: project?.name, assignedUser };
           })
         );
-        setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); // Sort by creation date, newest first
+        setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); 
       } catch (error) {
         console.error("Failed to fetch tasks:", error);
-        setTasks([]); // Clear tasks on error
+        setTasks([]); 
       } finally {
         setIsLoading(false);
       }
     } else {
-      setTasks([]); // Clear tasks if no current user
+      setTasks([]); 
       setIsLoading(false);
     }
   }, [currentUser]);

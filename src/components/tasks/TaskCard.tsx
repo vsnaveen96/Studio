@@ -30,18 +30,26 @@ interface TaskCardProps {
 
 export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: TaskCardProps) {
   const assignedUser = task.assignedUser;
-  const isOverdue = task.dueDate && task.status !== "Completed" ? isPast(parseISO(task.dueDate)) : false;
+  const isOverdue = task.dueDate && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id ? isPast(parseISO(task.dueDate)) : false;
+
+  // Log the assignedUser object when the TaskCard renders
+  if (assignedUser) {
+    console.log(`[TaskCard] Task: "${task.title}", Assigned User:`, JSON.parse(JSON.stringify(assignedUser)));
+  } else if (task.assignedTo) {
+    console.log(`[TaskCard] Task: "${task.title}", assignedTo ID: ${task.assignedTo}, but assignedUser object is undefined.`);
+  }
+
 
   return (
     <Card className={cn(
         "mb-3 hover:shadow-lg transition-shadow duration-200 bg-card",
-        isOverdue && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id && "border-destructive border-2"
+        isOverdue && "border-destructive border-2"
       )}>
       <CardHeader className="p-4 pb-2">
         <div className="flex justify-between items-start">
           <CardTitle className={cn(
               "text-base font-semibold",
-              isOverdue && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id && "text-destructive"
+              isOverdue && "text-destructive"
             )}>{task.title}</CardTitle>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -74,7 +82,7 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
       <CardContent className="p-4 pt-2">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {task.dueDate && (
-            <div className={cn("flex items-center gap-1", isOverdue && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id && "text-destructive font-semibold")}>
+            <div className={cn("flex items-center gap-1", isOverdue && "text-destructive font-semibold")}>
               <CalendarDays className="h-3 w-3" />
               <span>{new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
             </div>
@@ -84,11 +92,11 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
             <TooltipProvider delayDuration={100}>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Avatar className="h-6 w-6 border-2 border-background">
+                  <Avatar className="h-6 w-6 border-2 border-background shadow-sm">
                     <AvatarImage
                       src={assignedUser.avatarUrl || undefined}
-                      alt={assignedUser?.name || "User"} // Refined alt prop
-                      data-ai-hint={assignedUser?.dataAiHint || "person"}
+                      alt={assignedUser.name || "User"} 
+                      data-ai-hint={assignedUser.dataAiHint || "person"}
                     />
                     <AvatarFallback>
                       {assignedUser.name && assignedUser.name.length > 0
