@@ -40,7 +40,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               email: fbUser.email!,
               avatarUrl: fbUser.photoURL || `https://placehold.co/100x100.png?text=${fbUser.email?.[0].toUpperCase() || 'U'}`,
               dataAiHint: 'person', // Generic hint
-              role: undefined, // New users don't have a role initially
+              role: null, // New users don't have a role initially, use null instead of undefined
             };
             await set(userNodeRef, newAppUser);
             setCurrentUser(newAppUser);
