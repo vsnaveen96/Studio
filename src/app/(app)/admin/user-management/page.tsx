@@ -114,7 +114,7 @@ export default function UserManagementPage() {
                         <AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
                       </Avatar>
                       <span className="font-medium">{user.name}</span>
-                      {user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" titleAccess="CEO Account"/>}
+                      {user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" title="CEO Account"/>}
                     </div>
                   </TableCell>
                   <TableCell>{user.email}</TableCell>
