@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { User, ProjectColumn, EnrichedTask, Task } from "@/types";
+import type { ProjectColumn, EnrichedTask } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CalendarDays, MoreVertical, User as UserIcon, Edit2, Trash2 } from "lucide-react";
@@ -15,7 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button } from "../ui/button";
+import { Button, buttonVariants } from "../ui/button"; // Import buttonVariants
 import { cn } from "@/lib/utils";
 import { isPast, parseISO } from 'date-fns';
 import * as React from "react"
@@ -47,11 +47,13 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
               isOverdue && "text-destructive"
             )}>{task.title}</CardTitle>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              {/* This Button acts as the click/tap trigger for the dropdown menu */}
-              <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                <MoreVertical className="h-4 w-4 text-muted-foreground" />
-              </Button>
+            <DropdownMenuTrigger
+              className={cn(
+                buttonVariants({ variant: "ghost" }), // Apply base ghost button styles
+                "h-7 w-7 p-0" // Override size and padding for a compact icon button
+              )}
+            >
+              <MoreVertical className="h-4 w-4 text-muted-foreground" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => onEditTask(task)}>
@@ -132,7 +134,7 @@ const TooltipContent = React.forwardRef<
     ref={ref}
     sideOffset={sideOffset}
     className={cn(
-      "z-50 overflow-hidden rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95",
+      "z-50 overflow-hidden rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
       className
     )}
     {...props}
