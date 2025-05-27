@@ -26,7 +26,7 @@ interface TaskCardProps {
   projectColumns: ProjectColumn[];
   onColumnChange: (taskId: string, newColumnId: string) => void;
   onEditTask: (task: EnrichedTask) => void;
-  onDeleteTask: (task: EnrichedTask) => void; // New prop
+  onDeleteTask: (task: EnrichedTask) => void; 
 }
 
 export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onDeleteTask }: TaskCardProps) {
@@ -48,6 +48,7 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
             )}>{task.title}</CardTitle>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
+              {/* This Button acts as the click/tap trigger for the dropdown menu */}
               <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
                 <MoreVertical className="h-4 w-4 text-muted-foreground" />
               </Button>
