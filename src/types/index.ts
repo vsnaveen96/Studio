@@ -4,7 +4,7 @@ export interface User {
   name: string;
   email: string;
   avatarUrl?: string;
-  role?: 'CEO' | 'CGO' | 'CTO' | 'Developer' | null; // Added null
+  role?: 'CEO' | 'CGO' | 'CTO' | 'Developer' | null;
   dataAiHint?: string; 
 }
 
@@ -14,15 +14,20 @@ export interface Group {
   description?: string;
 }
 
+export interface ProjectColumn {
+  id: string;
+  name: string;
+  order: number;
+}
+
 export interface Project {
   id: string;
   name: string;
   groupId: string;
   description?: string;
   members: string[]; // Array of user IDs
+  columns?: ProjectColumn[];
 }
-
-export type TaskStatus = 'To Do' | 'In Progress' | 'Completed';
 
 export interface Task {
   id: string;
@@ -30,7 +35,7 @@ export interface Task {
   description?: string;
   projectId: string;
   assignedTo?: string | null; // User ID, can be null
-  status: TaskStatus;
+  columnId: string; // Changed from status: TaskStatus
   dueDate?: string | null; // ISO date string, can be null
   createdAt?: number; // Timestamp (e.g., Date.now() or Firebase server timestamp)
 }
@@ -40,4 +45,3 @@ export interface EnrichedTask extends Task {
   projectName?: string;
   assignedUser?: User; // Full User object for assignee
 }
-

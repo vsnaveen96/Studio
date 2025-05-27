@@ -1,9 +1,15 @@
 
-import type { User, Group, Project, Task, TaskStatus } from '@/types';
+import type { User, Group, Project, Task, ProjectColumn } from '@/types';
 import { db } from '@/lib/firebase'; 
-import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, Unsubscribe } from 'firebase/database';
+import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe } from 'firebase/database';
 
 const CEO_EMAIL = "ceo@saraswate.com";
+
+const DEFAULT_PROJECT_COLUMNS: ProjectColumn[] = [
+  { id: 'col_todo', name: 'To Do', order: 0 },
+  { id: 'col_inprogress', name: 'In Progress', order: 1 },
+  { id: 'col_completed', name: 'Completed', order: 2 }
+];
 
 // --- User Management Functions (RTDB Integrated) ---
 
@@ -158,13 +164,12 @@ export const deleteGroup = async (adminUser: User, groupId: string): Promise<boo
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   
-  // Delete associated projects (and their tasks) from RTDB
   const projectsInGroupSnapshot = await get(query(dbRef(db, 'projects'), orderByChild('groupId'), equalTo(groupId)));
   if (projectsInGroupSnapshot.exists()) {
     const projectsData = projectsInGroupSnapshot.val();
     const deleteProjectPromises: Promise<boolean>[] = [];
     Object.keys(projectsData).forEach(projectId => {
-      deleteProjectPromises.push(deleteProject(adminUser, projectId)); // deleteProject handles deleting its tasks
+      deleteProjectPromises.push(deleteProject(adminUser, projectId)); 
     });
     await Promise.all(deleteProjectPromises);
   }
@@ -182,7 +187,8 @@ export const getAllProjects = async (): Promise<Project[]> => {
     return Object.keys(projectsData).map(key => ({
       id: key,
       ...projectsData[key],
-      members: projectsData[key].members || [] 
+      members: projectsData[key].members || [],
+      columns: projectsData[key].columns || DEFAULT_PROJECT_COLUMNS,
     } as Project));
   }
   return [];
@@ -195,7 +201,8 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     return { 
       id: projectId, 
       ...projectData,
-      members: projectData.members || [] 
+      members: projectData.members || [],
+      columns: projectData.columns || DEFAULT_PROJECT_COLUMNS, 
     } as Project;
   }
   return undefined;
@@ -211,22 +218,35 @@ export const addProject = async (projectName: string, groupId: string, descripti
     name: projectName,
     groupId,
     description: description || "",
-    members: members || []
+    members: members || [],
+    columns: DEFAULT_PROJECT_COLUMNS,
   };
   await set(newProjectRef, newProjectData);
   return { id: newProjectId, ...newProjectData }; 
 };
 
-export const editProject = async (adminUser: User, projectId: string, newName: string, newDescription?: string, newMembers?: string[]): Promise<Project | undefined> => {
+export const editProject = async (
+  adminUser: User, 
+  projectId: string, 
+  newName: string, 
+  newDescription?: string, 
+  newMembers?: string[],
+  newColumns?: ProjectColumn[]
+): Promise<Project | undefined> => {
   if (adminUser.email !== CEO_EMAIL) {
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   const projectRef = dbRef(db, `projects/${projectId}`);
+  
   const updates: Partial<Omit<Project, 'id'>> = { 
     name: newName, 
     description: newDescription || "",
-    members: newMembers || []
+    members: newMembers || [] 
   };
+  if (newColumns) {
+    updates.columns = newColumns;
+  }
+
   await update(projectRef, updates);
 
   const updatedSnapshot = await get(projectRef);
@@ -235,7 +255,8 @@ export const editProject = async (adminUser: User, projectId: string, newName: s
     return { 
         id: projectId, 
         ...projectData,
-        members: projectData.members || [] 
+        members: projectData.members || [],
+        columns: projectData.columns || DEFAULT_PROJECT_COLUMNS,
     } as Project;
   }
   return undefined;
@@ -245,7 +266,7 @@ export const deleteProject = async (adminUser: User, projectId: string): Promise
   if (adminUser.email !== CEO_EMAIL) {
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
-  // Delete associated tasks from RTDB
+  
   const tasksInProjectSnapshot = await get(query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId)));
   if (tasksInProjectSnapshot.exists()) {
     const tasksData = tasksInProjectSnapshot.val();
@@ -269,7 +290,7 @@ export const getTasksByProjectId = async (projectId: string): Promise<Task[]> =>
     return Object.keys(tasksData).map(key => ({
       id: key,
       ...tasksData[key]
-    } as Task));
+    } as Task)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }
   return [];
 };
@@ -279,10 +300,10 @@ export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
   const snapshot = await get(tasksRef);
   if (snapshot.exists()) {
     const tasksData = snapshot.val();
-    return Object.keys(tasksData).map(key => ({
+     return Object.keys(tasksData).map(key => ({
       id: key,
       ...tasksData[key]
-    } as Task));
+    } as Task)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }
   return [];
 };
@@ -292,7 +313,7 @@ export const addTask = async (
   projectId: string,
   description?: string,
   assignedTo?: string,
-  status: TaskStatus = 'To Do',
+  columnId?: string, // Changed from status
   dueDate?: string
 ): Promise<Task> => {
   const tasksCollRef = dbRef(db, 'tasks');
@@ -300,39 +321,51 @@ export const addTask = async (
   const newTaskId = newTaskRef.key;
   if (!newTaskId) throw new Error("Failed to generate task ID");
 
+  // Fetch project to get the default columnId if not provided
+  let effectiveColumnId = columnId;
+  if (!effectiveColumnId) {
+    const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
+    if (projectSnapshot.exists()) {
+      const projectData = projectSnapshot.val() as Project;
+      effectiveColumnId = projectData.columns && projectData.columns.length > 0 
+        ? projectData.columns.sort((a,b) => a.order - b.order)[0].id 
+        : DEFAULT_PROJECT_COLUMNS[0].id;
+    } else {
+      effectiveColumnId = DEFAULT_PROJECT_COLUMNS[0].id; // Fallback if project not found
+    }
+  }
+
+
   const newTaskData: Omit<Task, 'id' | 'createdAt'> & { createdAt: object } = {
     title,
     projectId,
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
-    status,
+    columnId: effectiveColumnId, // Use effectiveColumnId
     dueDate: dueDate || null,
     createdAt: serverTimestamp() 
   };
 
   await set(newTaskRef, newTaskData);
-  // For immediate use, we can approximate createdAt with Date.now()
-  // The serverTimestamp will be resolved by Firebase later.
   return { 
     id: newTaskId, 
     title: newTaskData.title,
     projectId: newTaskData.projectId,
     description: newTaskData.description,
     assignedTo: newTaskData.assignedTo,
-    status: newTaskData.status,
+    columnId: newTaskData.columnId,
     dueDate: newTaskData.dueDate,
-    createdAt: Date.now() // Approximate for client-side immediate use
+    createdAt: Date.now() 
   };
 };
 
-export const updateTaskStatus = async (taskId: string, newStatus: TaskStatus): Promise<{ id: string; status: TaskStatus } | undefined> => {
+export const updateTaskColumnId = async (taskId: string, newColumnId: string): Promise<{ id: string; columnId: string } | undefined> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
   try {
-    await update(taskRef, { status: newStatus });
-    return { id: taskId, status: newStatus }; // Return minimal info indicating success and new status
+    await update(taskRef, { columnId: newColumnId });
+    return { id: taskId, columnId: newColumnId }; 
   } catch (error) {
-    console.error("Error updating task status in DB:", error);
-    // In a real app, you might want to throw the error or handle it more specifically
+    console.error("Error updating task columnId in DB:", error);
     return undefined; 
   }
 };
@@ -349,7 +382,6 @@ export const updateTaskAssignment = async (taskId: string, assignedTo?: string):
   return updatedSnapshot.exists() ? { id: taskId, ...updatedSnapshot.val() } as Task : undefined;
 };
 
-// Not used by current UI but good for completeness
 export const getTaskById = async (taskId: string): Promise<Task | undefined> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
   const snapshot = await get(taskRef);

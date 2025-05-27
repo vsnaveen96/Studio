@@ -1,9 +1,9 @@
 
 "use client";
 
-import type { Project, TaskStatus, User, EnrichedTask, Task } from "@/types"; 
+import type { Project, User, EnrichedTask, Task } from "@/types"; 
 import { useEffect, useState, useCallback, use } from "react"; 
-import { getProjectById, updateTaskStatus, getUsers, getUserById } from "@/lib/mock-data"; 
+import { getProjectById, updateTaskColumnId, getUsers, getUserById } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       try {
         // Fetch project details and all users once
         const projectData = await getProjectById(params.projectId);
-        if (!isMounted) return; // Check mount status after each await
+        if (!isMounted) return; 
         setProject(projectData);
 
         const usersData = await getUsers();
@@ -66,7 +66,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
             
             setTasks(enriched);
-            if (isLoading) setIsLoading(false); // Ensure loading is set to false after first successful task data load
+            if (isLoading) setIsLoading(false); 
           }, (error) => {
             console.error("Firebase tasks listener error:", error);
             toast({ title: "Error Listening to Tasks", description: error.message || "Could not sync tasks in real-time.", variant: "destructive" });
@@ -92,39 +92,39 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         tasksListenerUnsubscribe();
       }
     };
-  }, [params.projectId, toast]); // Removed isLoading from dependencies
+  }, [params.projectId, toast]); 
 
-  // handleTaskCreated: The onValue listener will pick up new tasks.
-  // CreateTaskDialog already shows a success toast.
   const handleTaskCreated = (newTask: Task) => {
-    // Optionally, show a project-specific toast or log here if needed
-    // The main task list update is handled by the onValue listener
+    // The onValue listener will pick up new tasks from DB.
+    // Toast is shown in CreateTaskDialog.
   };
 
-  const handleTaskStatusChange = async (taskId: string, newStatus: TaskStatus) => {
+  const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
     const originalTasks = [...tasks];
-    
+    const taskToUpdate = originalTasks.find(t => t.id === taskId);
+
+    if (!taskToUpdate) return;
+
     // Optimistic UI update
     setTasks(prevTasks => 
       prevTasks.map(task => 
-        task.id === taskId ? { ...task, status: newStatus } : task
+        task.id === taskId ? { ...task, columnId: newColumnId } : task
       ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
     );
 
     try {
-      const updateResult = await updateTaskStatus(taskId, newStatus);
-      if (!updateResult) { // If updateTaskStatus indicates failure (e.g., returns undefined)
-        throw new Error("Failed to update status in database.");
+      const updateResult = await updateTaskColumnId(taskId, newColumnId);
+      if (!updateResult) { 
+        throw new Error("Failed to update columnId in database.");
       }
       // If successful, the onValue listener will eventually update the state
       // from the database, confirming the change.
     } catch (error: any) {
       // Revert optimistic update on failure
       setTasks(originalTasks);
-      const failedTaskTitle = originalTasks.find(t => t.id === taskId)?.title || "this task";
       toast({
         title: "Update Failed",
-        description: `Could not update status for "${failedTaskTitle}". ${error.message || ""}`,
+        description: `Could not update column for "${taskToUpdate.title}". ${error.message || ""}`,
         variant: "destructive",
       });
     }
@@ -160,10 +160,16 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       </div>
     );
   }
+  
+  // Ensure project.columns exists and has default values if not present
+  const projectColumns = project.columns && project.columns.length > 0 
+    ? project.columns.sort((a, b) => a.order - b.order) 
+    : [
+        { id: 'col_todo', name: 'To Do', order: 0 },
+        { id: 'col_inprogress', name: 'In Progress', order: 1 },
+        { id: 'col_completed', name: 'Completed', order: 2 }
+      ];
 
-  const tasksToDo = tasks.filter((task) => task.status === "To Do");
-  const tasksInProgress = tasks.filter((task) => task.status === "In Progress");
-  const tasksCompleted = tasks.filter((task) => task.status === "Completed");
 
   // Derive projectMembers from allSystemUsers and project.members
   const projectMembers: User[] = project.members && allSystemUsers.length > 0
@@ -206,12 +212,17 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       </div>
 
       <div className="grid flex-grow grid-cols-1 md:grid-cols-3 gap-6 items-start">
-        <KanbanColumn title="To Do" tasks={tasksToDo} project={project} onTaskStatusChange={handleTaskStatusChange} onTaskCreated={handleTaskCreated} />
-        <KanbanColumn title="In Progress" tasks={tasksInProgress} project={project} onTaskStatusChange={handleTaskStatusChange} onTaskCreated={handleTaskCreated} />
-        <KanbanColumn title="Completed" tasks={tasksCompleted} project={project} onTaskStatusChange={handleTaskStatusChange} onTaskCreated={handleTaskCreated} />
+        {projectColumns.map(column => (
+          <KanbanColumn 
+            key={column.id}
+            column={column} 
+            tasks={tasks.filter(task => task.columnId === column.id)} 
+            project={project} 
+            onTaskColumnChange={handleTaskColumnChange} 
+            onTaskCreated={handleTaskCreated} />
+        ))}
       </div>
     </div>
     </TooltipProvider>
   );
 }
-
