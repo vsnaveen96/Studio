@@ -37,7 +37,6 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
   const [description, setDescription] = useState("");
   const [assignedTo, setAssignedTo] = useState<string | undefined>(undefined);
   
-  // Get sorted project columns or default if none
   const projectColumns = project.columns ? [...project.columns].sort((a,b) => a.order - b.order) : [];
   const defaultColumnId = initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined);
   const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(defaultColumnId);
@@ -53,20 +52,31 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
   useEffect(() => {
     async function loadUsersAndDetermineAvailable() {
       if (open) { 
+        console.log("[CreateTaskDialog] Dialog opened. Project:", JSON.parse(JSON.stringify(project)));
         setIsLoadingUsers(true);
         try {
           const fetchedUsers = await getUsers();
+          console.log("[CreateTaskDialog] Fetched users from getUsers():", fetchedUsers);
           setAllSystemUsers(fetchedUsers);
 
           const projectMemberIds = project.members || [];
+          console.log("[CreateTaskDialog] Project member IDs:", projectMemberIds);
+          
+          let usersForDropdown: User[] = [];
           if (projectMemberIds.length > 0) {
             const projectMembers = fetchedUsers.filter(u => projectMemberIds.includes(u.id));
-            setAvailableUsersForDropdown(projectMembers.length > 0 ? projectMembers : fetchedUsers);
+            console.log("[CreateTaskDialog] Filtered project members based on projectMemberIds:", projectMembers);
+            // If project has members defined, show them. If no members from fetchedUsers match, fall back to all fetched users.
+            usersForDropdown = projectMembers.length > 0 ? projectMembers : fetchedUsers;
           } else {
-            setAvailableUsersForDropdown(fetchedUsers); 
+            // If project has no members defined, show all fetched users.
+            usersForDropdown = fetchedUsers;
           }
+          console.log("[CreateTaskDialog] Final users for dropdown:", usersForDropdown);
+          setAvailableUsersForDropdown(usersForDropdown);
+
         } catch (error) {
-          console.error("Failed to load users for assignment:", error);
+          console.error("[CreateTaskDialog] Failed to load users for assignment:", error);
           toast({ title: "Error", description: "Failed to load users.", variant: "destructive" });
           setAvailableUsersForDropdown([]);
         } finally {
@@ -75,11 +85,10 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
       }
     }
     loadUsersAndDetermineAvailable();
-  }, [open, project.members, toast]);
+  }, [open, project, toast]); // Changed dependency from project.members to project
 
 
   useEffect(() => {
-    // Update selectedColumnId if initialColumnId changes (e.g. opening dialog from different columns)
     const effectiveInitialColumnId = initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined);
     setSelectedColumnId(effectiveInitialColumnId);
   }, [initialColumnId, projectColumns, open]);
@@ -104,7 +113,11 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
         selectedColumnId,
         dueDate?.toISOString()
       );
-      onTaskCreated(newTask);
+      // onTaskCreated is no longer strictly needed if ProjectPage uses RTDB listeners for tasks
+      // but can be kept if immediate local actions are desired or for non-RTDB scenarios.
+      if (onTaskCreated) { // Check if onTaskCreated is provided
+         onTaskCreated(newTask);
+      }
       const columnName = projectColumns.find(c => c.id === selectedColumnId)?.name || "the board";
       toast({ title: "Task Created", description: `Task "${newTask.title}" added to ${columnName}.` });
       setOpen(false);
@@ -121,7 +134,18 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(isOpen) => {
+      setOpen(isOpen);
+      if (!isOpen) { // Reset states when dialog closes
+        setTitle("");
+        setDescription("");
+        setAssignedTo(undefined);
+        setSelectedColumnId(initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined));
+        setDueDate(undefined);
+        setAvailableUsersForDropdown([]); // Clear users list
+        setIsLoadingUsers(false); // Reset loading state
+      }
+    }}>
       <DialogTrigger asChild>
         <Button variant="default" size={initialColumnId ? "sm" : "default"} className={initialColumnId ? "w-full" : ""}> 
           <PlusCircle className="mr-2 h-4 w-4" /> Add Task
@@ -168,8 +192,11 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
                   {availableUsersForDropdown.map(user => (
-                    <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                    <SelectItem key={user.id} value={user.id}>{user.name || "Unnamed User"}</SelectItem>
                   ))}
+                   {availableUsersForDropdown.length === 0 && !isLoadingUsers && (
+                     <div className="px-2 py-1.5 text-sm text-muted-foreground">No users available.</div>
+                   )}
                 </SelectContent>
               </Select>
               )}
@@ -179,14 +206,18 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
               <Select 
                 value={selectedColumnId} 
                 onValueChange={(value) => setSelectedColumnId(value as string)}
+                disabled={projectColumns.length === 0}
               >
                 <SelectTrigger id="columnSelect">
-                  <SelectValue placeholder="Select column" />
+                  <SelectValue placeholder={projectColumns.length > 0 ? "Select column" : "No columns available"} />
                 </SelectTrigger>
                 <SelectContent>
                   {projectColumns.map(col => (
                     <SelectItem key={col.id} value={col.id}>{col.name}</SelectItem>
                   ))}
+                  {projectColumns.length === 0 && (
+                     <div className="px-2 py-1.5 text-sm text-muted-foreground">Project has no columns.</div>
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -221,7 +252,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
           <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading || isLoadingUsers}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} disabled={isLoading || isLoadingUsers || !selectedColumnId}>
+          <Button type="submit" onClick={handleSubmit} disabled={isLoading || isLoadingUsers || !selectedColumnId || projectColumns.length === 0}>
             {(isLoading || isLoadingUsers) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Create Task
           </Button>
@@ -230,5 +261,3 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
     </Dialog>
   );
 }
-
-    
