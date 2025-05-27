@@ -11,9 +11,11 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Loader2, UserCircle, Lock, Image as ImageIcon } from "lucide-react";
-import { auth } from "@/lib/firebase";
-import { updatePassword as firebaseUpdatePassword, reauthenticateWithEmailAndPassword, EmailAuthProvider } from "firebase/auth";
-import { updateUserProfile as mockUpdateUserProfile } from "@/lib/mock-data";
+import { auth, db } from "@/lib/firebase"; // Import db for Realtime Database
+import { updatePassword as firebaseUpdatePassword } from "firebase/auth";
+import { ref as dbRef, update as updateRtdb } from "firebase/database"; // Import RTDB functions
+import type { User as AppUser } from "@/types";
+
 
 const MAX_PHOTO_SIZE_CHARS = 10000; // Approx 7.5KB for base64
 
@@ -25,7 +27,7 @@ export default function ProfilePage() {
   const [name, setName] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [photo, setPhoto] = useState<string | null>(null); // Base64 string
+  const [photo, setPhoto] = useState<string | null>(null); // Base64 string for new photo
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPasswordLoading, setIsPasswordLoading] = useState(false);
@@ -52,8 +54,8 @@ export default function ProfilePage() {
           setPhoto(null);
           setPhotoPreview(currentUser?.avatarUrl || null); // Revert preview
         } else {
-          setPhoto(base64String);
-          setPhotoPreview(base64String);
+          setPhoto(base64String); // Store the new base64 photo
+          setPhotoPreview(base64String); // Preview the new photo
         }
       };
       reader.readAsDataURL(file);
@@ -61,16 +63,32 @@ export default function ProfilePage() {
   };
 
   const handleProfileUpdate = async () => {
-    if (!currentUser) return;
+    if (!currentUser || !firebaseUser) return;
     setIsSubmitting(true);
     try {
-      const updatedUser = await mockUpdateUserProfile(currentUser.id, name, photo || undefined);
-      if (updatedUser) {
-        setCurrentUser(updatedUser); // Update context
-        toast({ title: "Profile Updated", description: "Your profile has been successfully updated." });
-      } else {
-        throw new Error("Failed to update profile in mock data.");
+      const userRtdbRef = dbRef(db, `users/${firebaseUser.uid}`);
+      const updates: Partial<AppUser> = {
+        name: name,
+      };
+      if (photo) { // If a new photo was selected and processed
+        updates.avatarUrl = photo;
+        updates.dataAiHint = 'custom portrait'; // Indicate it's a custom upload
       }
+
+      await updateRtdb(userRtdbRef, updates);
+
+      // Construct the updated user object to update the context
+      const updatedUserForContext: AppUser = {
+        ...currentUser, // Spread existing currentUser to keep fields like role, email, id
+        name: name,
+        avatarUrl: photo || currentUser.avatarUrl, // Use new photo if set, else keep old
+        dataAiHint: photo ? 'custom portrait' : currentUser.dataAiHint,
+      };
+      
+      setCurrentUser(updatedUserForContext); // Update AuthContext
+      if (!photo) setPhotoPreview(currentUser.avatarUrl || null); // if no new photo, ensure preview matches current avatar
+
+      toast({ title: "Profile Updated", description: "Your profile has been successfully updated." });
     } catch (error: any) {
       toast({
         title: "Profile Update Failed",
@@ -107,8 +125,6 @@ export default function ProfilePage() {
           description: "Please enter your current password to change it.",
           variant: "destructive",
         });
-        // Here you could implement a re-authentication flow if needed.
-        // For simplicity, we'll just show the error.
       } else {
         toast({
           title: "Password Change Failed",
@@ -130,7 +146,7 @@ export default function ProfilePage() {
   }
 
   if (!currentUser) {
-    router.replace("/login"); // Should be handled by withAuth, but as a fallback
+    router.replace("/login"); 
     return null;
   }
 
@@ -148,7 +164,7 @@ export default function ProfilePage() {
           <div className="flex items-center space-x-4">
             <Avatar className="h-20 w-20">
               <AvatarImage src={photoPreview || undefined} alt={name} data-ai-hint={currentUser.dataAiHint as string} />
-              <AvatarFallback>{name.charAt(0).toUpperCase()}</AvatarFallback>
+              <AvatarFallback>{name?.charAt(0).toUpperCase()}</AvatarFallback>
             </Avatar>
             <div className="space-y-1">
               <Label htmlFor="photo">Profile Photo</Label>
@@ -162,7 +178,7 @@ export default function ProfilePage() {
             <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" disabled={isSubmitting} />
           </div>
           
-          <Button onClick={handleProfileUpdate} disabled={isSubmitting} className="w-full sm:w-auto">
+          <Button onClick={handleProfileUpdate} disabled={isSubmitting || name === currentUser?.name && !photo} className="w-full sm:w-auto">
             {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Profile Changes
           </Button>
@@ -187,7 +203,7 @@ export default function ProfilePage() {
           </div>
         </CardContent>
         <CardFooter>
-          <Button onClick={handlePasswordChange} disabled={isPasswordLoading} className="w-full sm:w-auto">
+          <Button onClick={handlePasswordChange} disabled={isPasswordLoading || !newPassword || !confirmPassword} className="w-full sm:w-auto">
             {isPasswordLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Change Password
           </Button>

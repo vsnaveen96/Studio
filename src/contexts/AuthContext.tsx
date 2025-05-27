@@ -5,15 +5,15 @@ import type { User as FirebaseUser } from "firebase/auth";
 import { onAuthStateChanged } from "firebase/auth";
 import type { ReactNode } from "react";
 import React, { createContext, useEffect, useState } from "react";
-import { auth } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase"; // db is from firebase.ts, already Realtime Database
 import type { User as AppUser } from "@/types";
-import { mockUsers, addUserToMock, getUserById } from "@/lib/mock-data";
+import { getDatabase, ref as dbRef, get, set } from "firebase/database"; // dbRef is aliased
 
 interface AuthContextType {
   currentUser: AppUser | null;
   firebaseUser: FirebaseUser | null;
   loading: boolean;
-  setCurrentUser: (user: AppUser | null) => void; // To allow manual update after profile change
+  setCurrentUser: (user: AppUser | null) => void;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -24,24 +24,31 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (user) {
-        let appUser = mockUsers.find(mockUser => mockUser.email === user.email);
-        
-        if (!appUser) {
-          // If user signed up and is not in mockUsers, create and add them
-          const newAppUser: AppUser = {
-            id: user.uid,
-            name: user.displayName || user.email || "New User",
-            email: user.email!, // Firebase user from onAuthStateChanged will have email if signed up
-            avatarUrl: user.photoURL || `https://placehold.co/100x100.png?text=${user.email?.[0].toUpperCase() || 'U'}`,
-            dataAiHint: 'person', // Generic hint for new users
-            role: undefined, // New users don't have a role initially
-          };
-          appUser = await addUserToMock(newAppUser);
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (fbUser) {
+        const userNodeRef = dbRef(db, `users/${fbUser.uid}`);
+        try {
+          const snapshot = await get(userNodeRef);
+          if (snapshot.exists()) {
+            setCurrentUser(snapshot.val() as AppUser);
+          } else {
+            // User exists in Firebase Auth but not in RTDB (e.g., first sign-up)
+            const newAppUser: AppUser = {
+              id: fbUser.uid,
+              name: fbUser.displayName || fbUser.email?.split('@')[0] || "New User",
+              email: fbUser.email!,
+              avatarUrl: fbUser.photoURL || `https://placehold.co/100x100.png?text=${fbUser.email?.[0].toUpperCase() || 'U'}`,
+              dataAiHint: 'person', // Generic hint
+              role: undefined, // New users don't have a role initially
+            };
+            await set(userNodeRef, newAppUser);
+            setCurrentUser(newAppUser);
+          }
+        } catch (error) {
+          console.error("Error fetching/creating user in RTDB:", error);
+          setCurrentUser(null); 
         }
-        setCurrentUser(appUser || null); // appUser might be null if addUserToMock had issues, though unlikely here
       } else {
         setCurrentUser(null);
       }
