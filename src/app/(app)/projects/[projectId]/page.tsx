@@ -2,7 +2,7 @@
 "use client";
 
 import type { Project, Task, TaskStatus } from "@/types";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, use } from "react"; // Added 'use'
 import { getProjectById, getTasksByProjectId, updateTaskStatus } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
@@ -19,16 +19,21 @@ import {
 } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export default function ProjectPage({ params }: { params: { projectId: string } }) {
+// Updated params prop type to be a Promise
+export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
+  const params = use(paramsPromise); // Unwrap the params promise
+
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchProjectData = useCallback(async () => {
     setIsLoading(true);
+    // Use unwrapped params.projectId
     const fetchedProject = await getProjectById(params.projectId);
     if (fetchedProject) {
       setProject(fetchedProject);
+      // Use unwrapped params.projectId
       const fetchedTasks = await getTasksByProjectId(params.projectId);
       setTasks(fetchedTasks);
     } else {
@@ -36,7 +41,7 @@ export default function ProjectPage({ params }: { params: { projectId: string } 
       console.error("Project not found");
     }
     setIsLoading(false);
-  }, [params.projectId]);
+  }, [params.projectId]); // Dependency uses unwrapped params.projectId
 
   useEffect(() => {
     fetchProjectData();
@@ -55,7 +60,7 @@ export default function ProjectPage({ params }: { params: { projectId: string } 
     }
   };
 
-  if (isLoading) {
+  if (isLoading && !project) { // Ensure isLoading is true AND project isn't loaded yet for skeleton
     return (
       <div className="container mx-auto py-4">
         <Skeleton className="h-10 w-48 mb-2" />
@@ -138,4 +143,3 @@ export default function ProjectPage({ params }: { params: { projectId: string } 
     </TooltipProvider>
   );
 }
-
