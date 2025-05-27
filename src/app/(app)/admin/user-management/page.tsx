@@ -72,7 +72,7 @@ export default function UserManagementPage() {
       };
 
       allUsers.sort((a, b) => {
-        // CEO always at the top
+        // CEO always at the top by email check
         if (a.email === CEO_EMAIL && b.email !== CEO_EMAIL) return -1;
         if (a.email !== CEO_EMAIL && b.email === CEO_EMAIL) return 1;
         
@@ -100,10 +100,6 @@ export default function UserManagementPage() {
   const handleRoleChange = async (userId: string, newRoleValue: string) => {
     const newRole = newRoleValue === "undefined" ? undefined : newRoleValue as User['role'];
     
-    if (userId === currentUser?.id && currentUser?.email === CEO_EMAIL) {
-      toast({ title: "Action Not Allowed", description: "CEO role cannot be changed.", variant: "destructive"});
-      return;
-    }
     setUpdatingRoleId(userId);
     try {
       const updatedUser = await updateUserRole(userId, newRole); 
@@ -216,28 +212,24 @@ export default function UserManagementPage() {
                   <TableCell>{user.email}</TableCell>
                   <TableCell>{user.role || "Not Assigned"}</TableCell>
                   <TableCell>
-                    {user.email !== CEO_EMAIL ? (
-                      <Select
-                        value={user.role || "undefined"} 
-                        onValueChange={(newRoleValue) => handleRoleChange(user.id, newRoleValue)}
-                        disabled={updatingRoleId === user.id}
-                      >
-                        <SelectTrigger className="w-[180px]">
-                           {updatingRoleId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                          <SelectValue placeholder="Select role" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ROLES.map((role) => (
-                            <SelectItem key={role} value={role}>
-                              {role}
-                            </SelectItem>
-                          ))}
-                           <SelectItem value="undefined">Not Assigned</SelectItem> 
-                        </SelectContent>
-                      </Select>
-                    ) : (
-                      <span className="text-sm text-muted-foreground italic">CEO</span>
-                    )}
+                    <Select
+                      value={user.role || "undefined"} 
+                      onValueChange={(newRoleValue) => handleRoleChange(user.id, newRoleValue)}
+                      disabled={updatingRoleId === user.id}
+                    >
+                      <SelectTrigger className="w-[180px]">
+                         {updatingRoleId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                        <SelectValue placeholder="Select role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ROLES.map((role) => (
+                          <SelectItem key={role} value={role}>
+                            {role}
+                          </SelectItem>
+                        ))}
+                         <SelectItem value="undefined">Not Assigned</SelectItem> 
+                      </SelectContent>
+                    </Select>
                   </TableCell>
                   <TableCell className="text-right">
                     {user.email !== CEO_EMAIL ? (

@@ -58,11 +58,7 @@ export const updateUserRole = async (userId: string, role: User['role'] | undefi
     if (!snapshot.exists()) {
       throw new Error("User not found.");
     }
-    const user = { id: userId, ...snapshot.val()} as User;
-
-    if (user.email === CEO_EMAIL) {
-      throw new Error("CEO role cannot be changed.");
-    }
+    // const user = { id: userId, ...snapshot.val()} as User; // User object for checks if needed
 
     const roleToStore = role === undefined ? null : role;
     await update(userToUpdateRef, { role: roleToStore });
