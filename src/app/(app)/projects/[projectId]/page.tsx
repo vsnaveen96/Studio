@@ -3,7 +3,7 @@
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn, Group } from "@/types"; 
 import { useEffect, useState, use } from "react"; 
-import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask, deleteTask as deleteTaskData, getGroupById } from "@/lib/mock-data"; 
+import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask, deleteTaskData, getGroupById } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { EditTaskDialog } from "@/components/tasks/EditTaskDialog"; 
@@ -109,6 +109,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if(isMounted) setIsLoading(true);
 
       try {
+        // Fetch all users if not already fetched
         if (allSystemUsers.length === 0) {
             const usersData = await getUsers();
             if (!isMounted) return;
@@ -159,13 +160,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             }
             
 
+            // Setup tasks listener only if project data is successfully set up
             if (!tasksListenerUnsubscribe) {
               const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
               tasksListenerUnsubscribe = onValue(tasksQuery, (tasksSnapshot) => {
                 if (!isMounted || !currentUser) { 
                     if(isMounted && !currentUser) { // User logged out
                         setTasks([]);
-                        if (isLoading) setIsLoading(false);
+                        if (isLoading) setIsLoading(false); // Ensure loading stops if it was true
                     } else if (isMounted) {
                         if (isLoading) setIsLoading(false);
                     }
@@ -178,6 +180,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
                 const currentProjectName = projectData.name; 
 
+                // Use the latest allSystemUsers state for enrichment
                 const enriched = tasksFromDb.map(task => {
                   const assignedUser = task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined;
                   return {
@@ -205,12 +208,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 if (isLoading && isMounted) setIsLoading(false);
               });
             } else {
+               // If tasks listener already exists, update tasks with potentially new project name or user details
+               // This part might not be strictly necessary if enrichment relies on static data like project name
                setTasks(prevTasks => prevTasks.map(task => {
                     const assignedUser = task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined;
                     return {
                         ...task,
                         projectName: projectData.name, 
-                        assignedUser: assignedUser, 
+                        assignedUser: assignedUser, // Re-enrich with potentially updated allSystemUsers
                     };
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
                if (isLoading && isMounted) setIsLoading(false);
@@ -247,22 +252,26 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       }
     };
     
+    // Fetch all system users once on mount or when currentUser is available and allSystemUsers is empty
     if (currentUser && allSystemUsers.length === 0 && !authLoading) {
-        setIsLoading(true); 
+        setIsLoading(true); // Set loading true while fetching users if it's the first step
         getUsers()
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
+                    // Now that users are fetched, proceed with project data initialization
+                    // initializeProjectData(); // This will be called in the next effect cycle due to allSystemUsers dependency change
                 }
             })
             .catch(err => {
                 if(isMounted) {
                     console.error("Failed to fetch all system users in main effect:", err);
                     toast({ title: "Error", description: "Could not load system users for enrichment.", variant: "destructive" });
-                    setIsLoading(false); 
+                    setIsLoading(false); // Stop loading if users fetch fails
                 }
             });
-    } else if (currentUser && !authLoading) {
+    } else if (currentUser && !authLoading && allSystemUsers.length > 0) {
+      // If users are already fetched, initialize project data
       initializeProjectData();
     }
 
@@ -270,6 +279,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     return () => {
       isMounted = false;
       if (tasksListenerUnsubscribe) {
+        // Use the exact query object for detaching the listener
         const tasksQueryPath = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
         off(tasksQueryPath, 'value', tasksListenerUnsubscribe);
         tasksListenerUnsubscribe = undefined;
@@ -280,11 +290,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         projectListenerUnsubscribe = undefined;
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); 
+  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); // Added allSystemUsers dependency
 
 
   const handleTaskCreated = (newTask: Task) => {
-    // RTDB listener handles updates
+    // RTDB listener handles updates to the task list, no manual addition needed here.
+    // toast({ title: "Task Created", description: `Task "${newTask.title}" has been added.` });
   };
 
   const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
@@ -292,6 +303,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const taskIndex = originalTasks.findIndex(t => t.id === taskId);
     if (taskIndex === -1) return;
 
+    // Optimistic UI update
     const optimisticallyUpdatedTask = { ...originalTasks[taskIndex], columnId: newColumnId };
     const newOptimisticTasks = [...originalTasks];
     newOptimisticTasks[taskIndex] = optimisticallyUpdatedTask;
@@ -299,7 +311,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
-      // RTDB listener will eventually confirm this and re-enrich if necessary.
+      // RTDB listener will eventually confirm this. No need to set tasks again here if listener is working correctly.
     } catch (error: any) {
       setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))); // Revert on error
       toast({
@@ -324,7 +336,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
-      // RTDB listener handles UI update
+      // RTDB listener handles UI update for project columns
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
     }
@@ -352,7 +364,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Added", description: `Column "${newColumnToAdd.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
-      // RTDB listener handles UI update
+      // RTDB listener handles UI update for project columns
     } catch (error: any) {
       toast({ title: "Add Column Failed", description: error.message || "Could not add new column.", variant: "destructive" });
     } finally {
@@ -371,7 +383,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   const handleTaskUpdated = (updatedTaskData: Task) => {
     toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.`});
-    // RTDB listener handles UI update
+    // RTDB listener handles UI update for tasks
   };
   
   const handleOpenDeleteColumnDialog = (columnId: string) => {
@@ -403,7 +415,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Deleted", description: "The column has been deleted." });
       setColumnToDeleteId(null);
       setIsDeleteColumnConfirmOpen(false);
-      // RTDB listener handles UI update
+      // RTDB listener handles UI update for project columns
     } catch (error: any) {
       toast({ title: "Delete Column Failed", description: error.message || "Could not delete column.", variant: "destructive" });
     } finally {
@@ -437,7 +449,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   };
 
 
-  if (isLoading || authLoading && !project) { 
+  if (isLoading || (authLoading && !project)) { 
     return (
       <div className="container mx-auto py-4">
         <Skeleton className="h-10 w-48 mb-2" />
@@ -550,7 +562,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       </div>
 
       {isLoading && projectColumns.length === 0 ? ( 
-         <div className="flex flex-row overflow-x-auto gap-6 pb-4">
+         <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
             {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))}
         </div>
       ) : projectColumns.length === 0 ? ( 
@@ -633,3 +645,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
+
+
+    
