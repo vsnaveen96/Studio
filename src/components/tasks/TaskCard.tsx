@@ -16,6 +16,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "../ui/button";
+import { cn } from "@/lib/utils"; // Import cn utility
+import { isPast, parseISO } from 'date-fns'; // Import date-fns functions
 
 interface TaskCardProps {
   task: EnrichedTask; 
@@ -35,11 +37,19 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
       ? assignedUser.name.charAt(0).toUpperCase() 
       : <UserIcon className="h-3 w-3 text-muted-foreground" />; 
 
+  const isOverdue = task.dueDate ? isPast(parseISO(task.dueDate)) : false;
+
   return (
-    <Card className="mb-3 hover:shadow-lg transition-shadow duration-200 bg-card">
+    <Card className={cn(
+        "mb-3 hover:shadow-lg transition-shadow duration-200 bg-card",
+        isOverdue && "border-destructive border-2" // Add red border if overdue
+      )}>
       <CardHeader className="p-4 pb-2">
         <div className="flex justify-between items-start">
-          <CardTitle className="text-base font-semibold">{task.title}</CardTitle>
+          <CardTitle className={cn(
+              "text-base font-semibold",
+              isOverdue && "text-destructive" // Change title color if overdue
+            )}>{task.title}</CardTitle>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
@@ -71,7 +81,7 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
       <CardContent className="p-4 pt-2"> 
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {task.dueDate && (
-            <div className="flex items-center gap-1">
+            <div className={cn("flex items-center gap-1", isOverdue && "text-destructive font-semibold")}>
               <CalendarDays className="h-3 w-3" />
               <span>{new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
             </div>
@@ -109,7 +119,6 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
 // Minimal TooltipProvider and Tooltip for TaskCard internal use
 import * as React from "react"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
-import { cn } from "@/lib/utils"
 
 const TooltipProvider = TooltipPrimitive.Provider
 const Tooltip = TooltipPrimitive.Root
