@@ -6,14 +6,14 @@ export interface User {
   avatarUrl?: string;
   role?: 'CEO' | 'CGO' | 'CTO' | 'Developer' | null;
   dataAiHint?: string; 
-  createdBy?: string; // For CTO created users, if applicable
+  createdBy?: string; 
 }
 
 export interface Group {
   id: string;
   name: string;
   description?: string;
-  createdBy?: string; // User ID of the creator
+  createdBy?: string; 
 }
 
 export interface ProjectColumn {
@@ -27,9 +27,9 @@ export interface Project {
   name: string;
   groupId: string;
   description?: string;
-  members: string[]; // Array of user IDs
+  members: string[]; 
   columns?: ProjectColumn[];
-  createdBy?: string; // User ID of the creator
+  createdBy?: string; 
 }
 
 export interface Task {
@@ -37,39 +37,45 @@ export interface Task {
   title: string;
   description?: string;
   projectId: string;
-  assignedTo?: string | null; // User ID, can be null
+  assignedTo?: string | null; 
   columnId: string; 
-  dueDate?: string | null; // ISO date string, can be null
-  createdAt?: number; // Timestamp (e.g., Date.now() or Firebase server timestamp)
+  dueDate?: string | null; 
+  createdAt?: number; 
 }
 
-// EnrichedTask type for UI components that need populated user details
 export interface EnrichedTask extends Task {
   projectName?: string;
-  assignedUser?: User; // Full User object for assignee
+  assignedUser?: User; 
 }
 
 export interface Announcement {
   id: string;
   message: string;
-  senderId: string; // CEO's ID
+  senderId: string; 
   timestamp: number;
   targetType: 'all' | 'selected';
-  targetUserIds?: string[]; // if targetType is 'selected'
+  targetUserIds?: string[]; 
 }
 
 export interface UserNotification {
-  id: string; // Unique ID for this user-specific notification
-  type: 'announcement' | 'new_user_registration';
-  title: string; // e.g., "New Announcement" or "New User Registered"
-  messageSnippet: string; // For announcements, a snippet. For new users, could be "Name: John Doe"
-  fullMessage?: string; // For announcements, the full message content
+  id: string; 
+  type: 'announcement' | 'new_user_registration' | 'project_assignment' | 'task_assignment' | 'task_update';
+  title: string; 
+  messageSnippet: string; 
+  fullMessage?: string; 
   timestamp: number;
   isRead: boolean;
+  
   // For 'announcement' type
-  announcementId?: string; // Links back to the full announcement in /announcements
+  announcementId?: string; 
+
   // For 'new_user_registration' type
-  newUserId?: string; // The ID of the newly registered user
+  newUserId?: string; 
   newUserEmail?: string;
   newUserName?: string;
+
+  // For project/task related notifications
+  entityId?: string; // projectId or taskId
+  entityName?: string; // project name or task title
+  navigateTo?: string; // e.g., /projects/[id]
 }

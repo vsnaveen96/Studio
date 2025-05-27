@@ -43,6 +43,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
       setIsLoadingUsers(true);
       getUsers()
         .then(users => {
+          // Exclude the CEO from the list of users to send announcements to
           setAvailableUsers(users.filter(u => u.id !== ceoUser.id));
         })
         .catch(err => {
@@ -50,6 +51,9 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
           console.error("Failed to load users for announcement:", err);
         })
         .finally(() => setIsLoadingUsers(false));
+    }
+     if (isOpen && targetType === "all") { // Clear selections if switching to "all"
+        setSelectedUserIds([]);
     }
   }, [isOpen, targetType, ceoUser.id, toast, availableUsers.length]);
 
@@ -124,14 +128,14 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
               value={targetType}
               onValueChange={(value: string) => {
                 setTargetType(value as TargetType);
-                setSelectedUserIds([]); // Reset selected users when target type changes
+                // setSelectedUserIds([]); // Reset handled in useEffect
               }}
               className="flex space-x-4"
               disabled={isSending}
             >
               <div className="flex items-center space-x-2">
                 <RadioGroupItem value="all" id="targetAll" />
-                <Label htmlFor="targetAll" className="font-normal">All Users</Label>
+                <Label htmlFor="targetAll" className="font-normal">All Users (excluding self)</Label>
               </div>
               <div className="flex items-center space-x-2">
                 <RadioGroupItem value="selected" id="targetSelected" />

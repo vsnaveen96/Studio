@@ -3,7 +3,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2 } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Edit2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -33,7 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState } from "react";
 import type { UserNotification as AppUserNotification, User as AppUser } from "@/types"; 
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
-import { AnnouncementViewDialog } from "@/components/notifications/AnnouncementViewDialog";
+import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog"; // Renamed
 import { 
   dismissUserNotification, 
   markUserNotificationAsRead,
@@ -53,18 +53,14 @@ const adminNavItems = [
   { href: "/admin/user-management", label: "User Management", icon: Users },
 ];
 
-interface CeoNewUserRegNotificationFromServer { // Type for data from server
+interface CeoNewUserRegNotificationFromServer { 
   name: string;
   email: string;
   timestamp: number;
   userId: string;
 }
 
-// Combined notification type for easier handling in the UI
-interface CombinedNotification extends AppUserNotification {
-  isCeoNewUserReg?: boolean; 
-}
-
+// Combined notification type for easier handling in the UI (already defined in AppUserNotification)
 
 function UserNav() {
   const { currentUser } = useAuth();
@@ -136,14 +132,15 @@ export function AppHeader() {
   const { currentUser } = useAuth();
   const pathname = usePathname();
   const { toast } = useToast();
+  const router = useRouter();
   
-  const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<CombinedNotification[]>([]);
-  const [userAnnouncements, setUserAnnouncements] = useState<CombinedNotification[]>([]);
-  const [combinedNotifications, setCombinedNotifications] = useState<CombinedNotification[]>([]);
+  const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<AppUserNotification[]>([]);
+  const [userSpecificNotifications, setUserSpecificNotifications] = useState<AppUserNotification[]>([]);
+  const [combinedNotifications, setCombinedNotifications] = useState<AppUserNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isCreateAnnouncementDialogOpen, setIsCreateAnnouncementDialogOpen] = useState(false);
-  const [isViewAnnouncementDialogOpen, setIsViewAnnouncementDialogOpen] = useState(false);
-  const [viewingAnnouncement, setViewingAnnouncement] = useState<CombinedNotification | null>(null);
+  const [isViewNotificationDialogOpen, setIsViewNotificationDialogOpen] = useState(false); // Renamed
+  const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null); // Renamed
 
 
   const isCEO = currentUser?.email === CEO_EMAIL;
@@ -153,21 +150,20 @@ export function AppHeader() {
       const notificationsRef = dbRef(db, 'notifications/ceo_new_users');
       const listener = onValue(notificationsRef, (snapshot) => {
         const data = snapshot.val();
-        const notificationsArray: CombinedNotification[] = data 
+        const notificationsArray: AppUserNotification[] = data 
           ? Object.keys(data).map(key => {
               const serverData = data[key] as CeoNewUserRegNotificationFromServer;
               return {
-                id: key, // This is the newUserId
+                id: key, 
                 type: 'new_user_registration',
                 title: "New User Registered",
-                messageSnippet: `${serverData.name} (${serverData.email})`,
+                messageSnippet: `${serverData.name || 'Unknown User'} (${serverData.email || 'No email'})`,
                 timestamp: serverData.timestamp,
-                isRead: false, // New user notifications are always considered "unread" for the badge
+                isRead: false, 
                 newUserId: serverData.userId,
                 newUserEmail: serverData.email,
                 newUserName: serverData.name,
-                isCeoNewUserReg: true,
-              } as CombinedNotification;
+              } as AppUserNotification;
             }).sort((a, b) => b.timestamp - a.timestamp)
           : [];
         setCeoNewUserRegNotifications(notificationsArray);
@@ -183,32 +179,31 @@ export function AppHeader() {
       const userNotificationsRef = dbRef(db, `user_notifications/${currentUser.id}`);
       const listener = onValue(userNotificationsRef, (snapshot) => {
         const data = snapshot.val();
-        const announcementsArray: CombinedNotification[] = data 
+        const notificationsArray: AppUserNotification[] = data 
           ? Object.keys(data).map(key => ({
               id: key,
               ...(data[key] as Omit<AppUserNotification, 'id'>),
-              isCeoNewUserReg: false, 
-            } as CombinedNotification )).sort((a, b) => b.timestamp - a.timestamp)
+            } as AppUserNotification )).sort((a, b) => b.timestamp - a.timestamp)
           : [];
-        setUserAnnouncements(announcementsArray);
+        setUserSpecificNotifications(notificationsArray);
       });
       return () => off(userNotificationsRef, 'value', listener);
     } else {
-      setUserAnnouncements([]);
+      setUserSpecificNotifications([]);
     }
   }, [currentUser]);
 
   useEffect(() => {
-    let allNotifications: CombinedNotification[] = [];
+    let allNotifications: AppUserNotification[] = [];
     let currentUnreadCount = 0;
 
     if (isCEO) {
       allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
-      currentUnreadCount += ceoNewUserRegNotifications.length; // All CEO new user notifications count as unread for badge
+      currentUnreadCount += ceoNewUserRegNotifications.length; 
     }
 
-    allNotifications = [...allNotifications, ...userAnnouncements];
-    userAnnouncements.forEach(a => {
+    allNotifications = [...allNotifications, ...userSpecificNotifications];
+    userSpecificNotifications.forEach(a => {
       if (!a.isRead) {
         currentUnreadCount++;
       }
@@ -218,10 +213,10 @@ export function AppHeader() {
     setCombinedNotifications(allNotifications);
     setUnreadCount(currentUnreadCount);
 
-  }, [ceoNewUserRegNotifications, userAnnouncements, isCEO]);
+  }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO]);
 
 
-  const handleDismissCeoNewUserReg = async (notificationId: string) => { // notificationId is newUserId here
+  const handleDismissCeoNewUserReg = async (notificationId: string) => { 
     try {
       await dismissCeoNewUserRegistrationNotification(notificationId); 
       toast({ title: "Notification Dismissed" });
@@ -239,8 +234,8 @@ export function AppHeader() {
     }
   };
   
-  const handleMarkAnnouncementRead = async (notification: CombinedNotification) => {
-    if (!currentUser || notification.isRead || notification.isCeoNewUserReg) return;
+  const handleMarkUserNotificationRead = async (notification: AppUserNotification) => {
+    if (!currentUser || notification.isRead || notification.type === 'new_user_registration') return;
     try {
       await markUserNotificationAsRead(currentUser.id, notification.id);
       // UI will update via listener
@@ -249,34 +244,51 @@ export function AppHeader() {
     }
   };
 
-  const handleDismissAnnouncement = async (notificationId: string) => {
+  const handleDismissUserNotification = async (notificationId: string) => {
     if (!currentUser) return;
     try {
       await dismissUserNotification(currentUser.id, notificationId);
-      toast({ title: "Announcement Dismissed"});
+      toast({ title: "Notification Dismissed"});
     } catch (error) {
-      toast({ title: "Error", description: "Could not dismiss announcement.", variant: "destructive"});
+      toast({ title: "Error", description: "Could not dismiss notification.", variant: "destructive"});
     }
   };
 
-  const handleDismissAllAnnouncements = async () => {
+  const handleDismissAllUserSpecificNotifications = async () => {
     if (!currentUser) return;
     try {
-      await dismissAllUserNotifications(currentUser.id);
+      await dismissAllUserNotifications(currentUser.id); // This will clear only announcements for now
       toast({ title: "All Announcements Cleared"});
     } catch (error) {
       toast({ title: "Error", description: "Could not clear announcements.", variant: "destructive"});
     }
   };
 
-  const handleViewAnnouncement = (notification: CombinedNotification) => {
-    if (notification.type === 'announcement') {
-      if (!notification.isRead && currentUser) {
-        handleMarkAnnouncementRead(notification);
+  const handleViewNotification = (notification: AppUserNotification) => {
+    if (notification.type === 'announcement' || notification.type === 'project_assignment' || notification.type === 'task_assignment' || notification.type === 'task_update') {
+      if (!notification.isRead && currentUser && notification.type !== 'new_user_registration') {
+        handleMarkUserNotificationRead(notification);
       }
-      setViewingAnnouncement(notification);
-      setIsViewAnnouncementDialogOpen(true);
+      setViewingNotification(notification);
+      setIsViewNotificationDialogOpen(true);
+    } else if (notification.type === 'new_user_registration') {
+      // Could navigate to user management for CEO, or just show details.
+      // For now, new_user_registration types won't open the generic view dialog.
+      setViewingNotification(notification); // Can be used if a specific dialog for this is made
+      // setIsViewNotificationDialogOpen(true); // Example if you want to use the same dialog
+       toast({
+        title: notification.title,
+        description: notification.messageSnippet,
+        duration: 5000,
+      });
     }
+  };
+
+  const handleNotificationItemClick = (notification: AppUserNotification) => {
+    if (notification.navigateTo) {
+      router.push(notification.navigateTo);
+    }
+    handleViewNotification(notification);
   };
 
 
@@ -289,6 +301,23 @@ export function AppHeader() {
   };
   
   const navItems = getNavItems();
+
+  const getNotificationIcon = (type: AppUserNotification['type']) => {
+    switch (type) {
+      case 'announcement':
+        return <Megaphone className="h-4 w-4 mr-1.5 text-primary" />;
+      case 'new_user_registration':
+        return <Users className="h-4 w-4 mr-1.5 text-green-600" />;
+      case 'project_assignment':
+        return <MailWarning className="h-4 w-4 mr-1.5 text-blue-500" />;
+      case 'task_assignment':
+        return <Edit2 className="h-4 w-4 mr-1.5 text-purple-500" />; // Using Edit2 for task assignment
+      case 'task_update':
+        return <ListChecks className="h-4 w-4 mr-1.5 text-orange-500" />;
+      default:
+        return <Bell className="h-4 w-4 mr-1.5 text-muted-foreground" />;
+    }
+  };
 
   return (
     <>
@@ -386,24 +415,21 @@ export function AppHeader() {
                       key={notification.id} 
                       className={cn(
                         "flex justify-between items-start pr-2 cursor-pointer focus:bg-accent/50 data-[highlighted]:bg-accent/50",
-                        !notification.isRead && !notification.isCeoNewUserReg && "bg-primary/5 font-medium" // Highlight unread announcements
+                        !notification.isRead && notification.type !== 'new_user_registration' && "bg-primary/5 font-medium" 
                       )}
                       onSelect={(e) => {
-                        e.preventDefault(); // Prevent closing on item click
-                        if (notification.type === 'announcement') {
-                          handleViewAnnouncement(notification);
-                        }
+                        e.preventDefault(); 
+                        handleNotificationItemClick(notification);
                       }}
                     >
                       <div className="flex-grow mr-2">
                         <p className="text-sm font-medium flex items-center">
-                           {notification.type === 'announcement' && <Megaphone className="h-4 w-4 mr-1.5 text-primary" />}
-                           {notification.type === 'new_user_registration' && <Users className="h-4 w-4 mr-1.5 text-green-600" />}
+                           {getNotificationIcon(notification.type)}
                           {notification.title}
                         </p>
                         <p className={cn(
-                            "text-xs text-muted-foreground whitespace-normal line-clamp-2",  // Allow wrap, limit to 2 lines
-                            !notification.isRead && !notification.isCeoNewUserReg && "text-foreground/80"
+                            "text-xs text-muted-foreground whitespace-normal line-clamp-2",  
+                            !notification.isRead && notification.type !== 'new_user_registration' && "text-foreground/80"
                           )}>
                           {notification.messageSnippet}
                         </p>
@@ -421,10 +447,10 @@ export function AppHeader() {
                                 className="h-6 w-6 text-muted-foreground hover:text-destructive" 
                                 onClick={(e) => {
                                   e.stopPropagation(); 
-                                  if (notification.isCeoNewUserReg && notification.newUserId) {
+                                  if (notification.type === 'new_user_registration' && notification.newUserId) {
                                     handleDismissCeoNewUserReg(notification.newUserId);
                                   } else {
-                                    handleDismissAnnouncement(notification.id);
+                                    handleDismissUserNotification(notification.id);
                                   }
                                 }}
                               >
@@ -434,11 +460,11 @@ export function AppHeader() {
                             <TooltipContent side="left"><p>Dismiss</p></TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
-                        {!notification.isCeoNewUserReg && !notification.isRead && (
+                        {notification.type !== 'new_user_registration' && !notification.isRead && (
                            <TooltipProvider>
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-green-600" onClick={(e) => {e.stopPropagation(); handleMarkAnnouncementRead(notification)}}>
+                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-green-600" onClick={(e) => {e.stopPropagation(); handleMarkUserNotificationRead(notification)}}>
                                   <CheckCircle2 className="h-3.5 w-3.5"/>
                                 </Button>
                               </TooltipTrigger>
@@ -451,14 +477,14 @@ export function AppHeader() {
                   ))}
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
-                  <div className="p-1">
+                  <div className="p-1 flex flex-col gap-1">
                     {isCEO && ceoNewUserRegNotifications.length > 0 && (
                         <DropdownMenuItem onClick={handleDismissAllCeoNewUserReg} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs">
                             Clear All New User Alerts
                         </DropdownMenuItem>
                     )}
-                    {userAnnouncements.length > 0 && (
-                        <DropdownMenuItem onClick={handleDismissAllAnnouncements} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs mt-1">
+                    {userSpecificNotifications.filter(n => n.type === 'announcement').length > 0 && ( // Only show if there are announcements
+                        <DropdownMenuItem onClick={handleDismissAllUserSpecificNotifications} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs">
                             Clear All Announcements
                         </DropdownMenuItem>
                     )}
@@ -482,14 +508,14 @@ export function AppHeader() {
         ceoUser={currentUser}
       />
     )}
-    {viewingAnnouncement && (
-      <AnnouncementViewDialog
-        isOpen={isViewAnnouncementDialogOpen}
+    {viewingNotification && (
+      <NotificationViewDialog
+        isOpen={isViewNotificationDialogOpen}
         onClose={() => {
-          setIsViewAnnouncementDialogOpen(false);
-          setViewingAnnouncement(null);
+          setIsViewNotificationDialogOpen(false);
+          setViewingNotification(null);
         }}
-        announcement={viewingAnnouncement}
+        notification={viewingNotification} // Renamed prop
       />
     )}
     </>
