@@ -29,13 +29,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (fbUser) {
         const userNodeRef = dbRef(db, `users/${fbUser.uid}`);
         try {
-          const snapshot = await get(userNodeRef);
+          let snapshot = await get(userNodeRef);
+
+          // Retry logic for very new users, as RTDB write from signup might be propagating
+          if (!snapshot.exists() && fbUser.metadata.creationTime) {
+            const creationTimestamp = new Date(fbUser.metadata.creationTime).getTime();
+            const now = Date.now();
+            // If user was created in the last 5 seconds (generous window)
+            if ((now - creationTimestamp) < 5000) { 
+              await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second
+              snapshot = await get(userNodeRef); // Retry the read
+            }
+          }
+
           if (snapshot.exists()) {
             setCurrentUser({ id: fbUser.uid, ...snapshot.val() } as AppUser);
           } else {
-            // This case should be less common for new sign-ups if login/page.tsx handles it first.
-            // This acts as a fallback or for users created via other means (e.g. Firebase console)
-            console.warn(`User data not found in RTDB for UID: ${fbUser.uid}. Creating basic record.`);
+            // Fallback logic if user still not found after potential retry
+            console.warn(`User data not found in RTDB for UID: ${fbUser.uid} (Creation: ${fbUser.metadata.creationTime || 'N/A'}). Creating basic record.`);
             const defaultName = fbUser.displayName || fbUser.email?.split('@')[0] || "New User";
             const newAppUser: AppUser = {
               id: fbUser.uid,
