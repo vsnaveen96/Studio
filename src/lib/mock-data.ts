@@ -1,7 +1,7 @@
 
-import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess } from '@/types';
-import { db } from '@/lib/firebase'; 
-import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe, off } from 'firebase/database';
+import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment } from '@/types';
+import { db } from '@/lib/firebase';
+import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe, off, increment } from 'firebase/database'; // Added increment
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
@@ -21,7 +21,7 @@ export const sendUserNotification = async (userId: string, notificationPayload: 
   }
   const userNotificationsRef = dbRef(db, `user_notifications/${userId}`);
   const newNotificationRef = push(userNotificationsRef);
-  
+
   const fullPayload: Omit<UserNotification, 'id'> = {
     ...notificationPayload,
     timestamp: serverTimestamp() as unknown as number,
@@ -53,14 +53,14 @@ export const getUsers = async (): Promise<User[]> => {
   } catch (error: any) {
     console.error("Error fetching users:", error);
     if (error.code === 'PERMISSION_DENIED') {
-      throw error; 
+      throw error;
     }
-    return []; 
+    return [];
   }
 };
 
 export const getUserById = async (userId?: string): Promise<User | undefined> => {
-  if (!userId || userId === "unassigned") return undefined; 
+  if (!userId || userId === "unassigned") return undefined;
   try {
     const userSnapshot = await get(dbRef(db, `users/${userId}`));
     if (userSnapshot.exists()) {
@@ -69,7 +69,7 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
   } catch (error: any) {
     console.error(`Error fetching user ${userId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      throw error; 
+      throw error;
     }
   }
   return undefined;
@@ -84,33 +84,33 @@ export const updateUserRole = async (userId: string, role: User['role'] | undefi
     if (!snapshot.exists()) {
       throw new Error("User not found.");
     }
-    
+
     const roleToStore = role === undefined ? null : role;
     await update(userToUpdateRef, { role: roleToStore });
-    
+
     const updatedUserSnapshot = await get(userToUpdateRef);
     if (updatedUserSnapshot.exists()) {
         return { id: userId, ...updatedUserSnapshot.val() } as User;
     }
   } catch (error: any) {
     console.error(`Error updating role for user ${userId}:`, error);
-    throw error; 
+    throw error;
   }
-  return undefined; 
+  return undefined;
 };
 
 export const adminUpdateUser = async (adminUser: User, targetUserId: string, newName: string): Promise<User | undefined> => {
   if (adminUser.email !== CEO_EMAIL) {
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
- 
+
   const targetUserRef = dbRef(db, `users/${targetUserId}`);
   try {
     const snapshot = await get(targetUserRef);
     if (!snapshot.exists()) {
       throw new Error("Target user not found.");
     }
-    
+
     await update(targetUserRef, { name: newName });
 
     const updatedSnapshot = await get(targetUserRef);
@@ -121,7 +121,7 @@ export const adminUpdateUser = async (adminUser: User, targetUserId: string, new
     console.error(`Error admin updating user ${targetUserId}:`, error);
     throw error;
   }
-  return undefined; 
+  return undefined;
 };
 
 export const deleteUser = async (adminUser: User, targetUserId: string): Promise<boolean> => {
@@ -151,7 +151,7 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
       });
       await update(dbRef(db), updates);
     }
-    
+
     await remove(targetUserRef);
     return true;
   } catch (error: any) {
@@ -211,8 +211,8 @@ export const getGroupById = async (groupId: string): Promise<Group | undefined> 
 };
 
 export const addGroup = async (
-  groupName: string, 
-  description: string | undefined, 
+  groupName: string,
+  description: string | undefined,
   creatorUserId: string,
   memberAccess: GroupMemberAccess,
   selectedMemberIds?: string[]
@@ -232,16 +232,16 @@ export const addGroup = async (
     membersToStore = [creatorUserId];
   }
 
-  const newGroupData: Omit<Group, 'id'> = { 
+  const newGroupData: Omit<Group, 'id'> = {
     name: groupName,
     description: description || "",
     createdBy: creatorUserId,
     memberAccess: memberAccess,
-    members: membersToStore.length > 0 ? membersToStore : undefined, // Store undefined if empty for 'all'
+    members: membersToStore.length > 0 ? membersToStore : null,
   };
   try {
     await set(newGroupRef, newGroupData);
-    return { id: newGroupId, ...newGroupData, members: membersToStore }; 
+    return { id: newGroupId, ...newGroupData, members: membersToStore };
   } catch (error: any) {
     console.error(`Error adding group ${groupName}:`, error);
     throw error;
@@ -249,9 +249,9 @@ export const addGroup = async (
 };
 
 export const editGroup = async (
-  currentUser: User, 
-  groupId: string, 
-  newName: string, 
+  currentUser: User,
+  groupId: string,
+  newName: string,
   newDescription?: string,
   newMemberAccess?: GroupMemberAccess,
   newSelectedMemberIds?: string[]
@@ -262,15 +262,15 @@ export const editGroup = async (
     if (!groupSnapshot.exists()) {
       throw new Error("Group not found.");
     }
-    const groupData = groupSnapshot.val() as Group; 
+    const groupData = groupSnapshot.val() as Group;
 
     if (currentUser.email !== CEO_EMAIL && !(currentUser.role === 'CTO' && groupData.createdBy === currentUser.id)) {
       throw new Error("Unauthorized: You do not have permission to edit this group.");
     }
 
-    const updates: Partial<Omit<Group, 'id' | 'createdBy'>> = { 
-      name: newName, 
-      description: newDescription || "" 
+    const updates: Partial<Omit<Group, 'id' | 'createdBy'>> = {
+      name: newName,
+      description: newDescription || ""
     };
 
     if (newMemberAccess) {
@@ -284,13 +284,12 @@ export const editGroup = async (
       } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
       }
-      // For 'all', membersToStore remains empty, leading to null below
       updates.members = membersToStore.length > 0 ? membersToStore : null;
     }
 
 
     await update(groupRef, updates);
-    
+
     const updatedSnapshot = await get(groupRef);
     if (updatedSnapshot.exists()) {
       return { id: groupId, ...updatedSnapshot.val() } as Group;
@@ -320,7 +319,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
       const projectsData = projectsInGroupSnapshot.val();
       const deleteProjectPromises: Promise<boolean>[] = [];
       Object.keys(projectsData).forEach(projectId => {
-        deleteProjectPromises.push(deleteProject(currentUser, projectId)); 
+        deleteProjectPromises.push(deleteProject(currentUser, projectId));
       });
       await Promise.all(deleteProjectPromises);
     }
@@ -359,8 +358,8 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
     if (projectSnapshot.exists()) {
       let projectData = projectSnapshot.val();
-      return { 
-        id: projectId, 
+      return {
+        id: projectId,
         ...projectData,
         members: projectData.members || [],
       } as Project;
@@ -369,17 +368,17 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
   } catch (error: any) {
     console.error(`Error fetching project ${projectId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      throw error; 
+      throw error;
     }
     return undefined;
   }
 };
 
 export const addProject = async (
-  projectName: string, 
-  groupId: string, 
-  description: string | undefined, 
-  initialMembers: string[], 
+  projectName: string,
+  groupId: string,
+  description: string | undefined,
+  initialMembers: string[],
   creatorUserId: string,
   creatorRole?: User['role']
 ): Promise<Project> => {
@@ -388,22 +387,22 @@ export const addProject = async (
   const newProjectId = newProjectRef.key;
   if (!newProjectId) throw new Error("Failed to generate project ID");
 
-  let finalMembers = new Set<string>(initialMembers); 
-  finalMembers.add(creatorUserId); 
+  let finalMembers = new Set<string>(initialMembers);
+  finalMembers.add(creatorUserId);
 
   if (creatorRole === 'CTO') {
     try {
-      const allUsers = await getUsers(); 
+      const allUsers = await getUsers();
       const ceo = allUsers.find(u => u.email === CEO_EMAIL);
-      const cgo = allUsers.find(u => u.role === 'CGO'); 
+      const cgo = allUsers.find(u => u.role === 'CGO');
       if (ceo) finalMembers.add(ceo.id);
       if (cgo) finalMembers.add(cgo.id);
     } catch (e) {
       console.error("Error fetching users to auto-add CEO/CGO to CTO project:", e);
     }
   }
-  
-  const newProjectData: Omit<Project, 'id'> = { 
+
+  const newProjectData: Omit<Project, 'id'> = {
     name: projectName,
     groupId,
     description: description || "",
@@ -413,9 +412,9 @@ export const addProject = async (
   };
   try {
     await set(newProjectRef, newProjectData);
-    
+
     for (const memberId of finalMembers) {
-      if (memberId !== creatorUserId) { 
+      if (memberId !== creatorUserId) {
         sendUserNotification(memberId, {
           type: 'project_assignment',
           title: "Added to Project",
@@ -426,7 +425,7 @@ export const addProject = async (
         });
       }
     }
-    return { id: newProjectId, ...newProjectData }; 
+    return { id: newProjectId, ...newProjectData };
   } catch (error: any) {
     console.error(`Error adding project ${projectName}:`, error);
     throw error;
@@ -434,12 +433,12 @@ export const addProject = async (
 };
 
 export const editProject = async (
-  currentUser: User, 
-  projectId: string, 
-  newName: string, 
-  newDescription?: string, 
-  newMembersInput?: string[], 
-  newColumns?: ProjectColumn[] 
+  currentUser: User,
+  projectId: string,
+  newName: string,
+  newDescription?: string,
+  newMembersInput?: string[],
+  newColumns?: ProjectColumn[]
 ): Promise<Project | undefined> => {
   const projectRef = dbRef(db, `projects/${projectId}`);
   try {
@@ -455,7 +454,7 @@ export const editProject = async (
       canEdit = true;
     } else if (currentUser.role === 'CTO') {
       if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
-        canEdit = true; 
+        canEdit = true;
       } else if (projectData.createdBy === currentUser.id) {
         canEdit = true;
       }
@@ -464,9 +463,9 @@ export const editProject = async (
     if (!canEdit) {
         throw new Error("Unauthorized: You do not have permission to edit this project.");
     }
-    
-    const updates: Partial<Omit<Project, 'id'>> = { 
-      name: newName, 
+
+    const updates: Partial<Omit<Project, 'id'>> = {
+      name: newName,
       description: newDescription || "" ,
     };
 
@@ -475,8 +474,8 @@ export const editProject = async (
       if (projectData.createdBy === currentUser.id && currentUser.role === 'CTO') { // If CTO is editing their own project
         finalNewMembers.add(currentUser.id); // Ensure CTO remains
         try {
-            const allUsers = await getUsers(); 
-            const ceo = allUsers.find(u => u.email === CEO_EMAIL); 
+            const allUsers = await getUsers();
+            const ceo = allUsers.find(u => u.email === CEO_EMAIL);
             const cgo = allUsers.find(u => u.role === 'CGO');
             if (ceo) finalNewMembers.add(ceo.id);
             if (cgo) finalNewMembers.add(cgo.id);
@@ -512,8 +511,8 @@ export const editProject = async (
     const updatedSnapshot = await get(projectRef);
     if (updatedSnapshot.exists()) {
       const updatedProjectData = updatedSnapshot.val();
-      return { 
-          id: projectId, 
+      return {
+          id: projectId,
           ...updatedProjectData,
           members: updatedProjectData.members || [],
           columns: updatedProjectData.columns || DEFAULT_PROJECT_COLUMNS,
@@ -541,7 +540,7 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
       canDelete = true;
     } else if (currentUser.role === 'CTO') {
       if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
-          canDelete = true; 
+          canDelete = true;
       } else if (projectData.createdBy === currentUser.id) {
         canDelete = true;
       }
@@ -555,7 +554,8 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     if (tasksSnapshot.exists()) {
       const updates: Record<string, any> = {};
       tasksSnapshot.forEach(childSnapshot => {
-        updates[`/tasks/${childSnapshot.key}`] = null; 
+        updates[`/tasks/${childSnapshot.key}`] = null;
+        updates[`/task_comments/${childSnapshot.key}`] = null; // Also delete comments for these tasks
       });
       await update(dbRef(db), updates);
     }
@@ -579,7 +579,7 @@ export const getTasksByProjectId = async (projectId: string): Promise<Task[]> =>
       return Object.keys(tasksData).map(key => ({
         id: key,
         ...tasksData[key]
-      } as Task)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
+      } as Task)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     }
     return [];
   } catch (error: any) {
@@ -600,7 +600,7 @@ export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
        return Object.keys(tasksData).map(key => ({
         id: key,
         ...tasksData[key]
-      } as Task)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); 
+      } as Task)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
     return [];
   } catch (error: any) {
@@ -617,7 +617,7 @@ export const addTask = async (
   projectId: string,
   description?: string,
   assignedTo?: string,
-  columnId?: string, 
+  columnId?: string,
   dueDate?: string
 ): Promise<Task> => {
   const tasksCollRef = dbRef(db, 'tasks');
@@ -634,7 +634,7 @@ export const addTask = async (
         const sortedColumns = projectData.columns ? [...projectData.columns].sort((a,b) => a.order - b.order) : DEFAULT_PROJECT_COLUMNS;
         effectiveColumnId = sortedColumns.length > 0 ? sortedColumns[0].id : DEFAULT_PROJECT_COLUMNS[0].id;
       } else {
-        effectiveColumnId = DEFAULT_PROJECT_COLUMNS[0].id; 
+        effectiveColumnId = DEFAULT_PROJECT_COLUMNS[0].id;
       }
     } catch (projectError) {
         console.error("Error fetching project to determine default column for new task:", projectError);
@@ -647,13 +647,14 @@ export const addTask = async (
     projectId,
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
-    columnId: effectiveColumnId!, 
+    columnId: effectiveColumnId!,
     dueDate: dueDate || null,
-    createdAt: serverTimestamp() 
+    createdAt: serverTimestamp(),
+    commentCount: 0,
   };
   try {
     await set(newTaskRef, newTaskData);
-    const taskSnapshot = await get(newTaskRef); 
+    const taskSnapshot = await get(newTaskRef);
     if(taskSnapshot.exists()){
         const savedTaskData = taskSnapshot.val();
         const finalTask = { id: newTaskId, ...savedTaskData } as Task;
@@ -678,7 +679,7 @@ export const addTask = async (
 };
 
 export const updateTask = async (
-  taskId: string, 
+  taskId: string,
   updates: Partial<Omit<Task, 'id' | 'createdAt' | 'projectId'>>
 ): Promise<Task | undefined> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
@@ -701,7 +702,7 @@ export const updateTask = async (
     const updatedSnapshot = await get(taskRef);
     if (updatedSnapshot.exists()) {
       const updatedTaskData = { id: taskId, ...updatedSnapshot.val() } as Task;
-      
+
       if (finalUpdates.assignedTo && finalUpdates.assignedTo !== originalTaskData.assignedTo) {
         sendUserNotification(finalUpdates.assignedTo, {
           type: 'task_assignment',
@@ -737,12 +738,14 @@ export const updateTask = async (
   return undefined;
 };
 
-export const deleteTaskData = async (taskId: string): Promise<void> => { 
+export const deleteTaskData = async (taskId: string): Promise<void> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
+  const taskCommentsRef = dbRef(db, `task_comments/${taskId}`);
   try {
     await remove(taskRef);
+    await remove(taskCommentsRef); // Also remove comments associated with the task
   } catch (error: any) {
-    console.error(`Error deleting task ${taskId}:`, error);
+    console.error(`Error deleting task ${taskId} and its comments:`, error);
     throw error;
   }
 };
@@ -766,10 +769,12 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
         navigateTo: `/projects/${originalTaskData.projectId}`,
       });
     }
-    return { id: taskId, columnId: newColumnId }; 
+    return { id: taskId, columnId: newColumnId };
   } catch (error: any) {
     console.error(`Error updating task ${taskId} columnId to ${newColumnId}:`, error);
-    throw error; 
+    // Revert UI optimistically, or re-fetch to get actual DB state
+    // For now, just throw, UI might need to handle this if optimistic update was done
+    throw error;
   }
 };
 
@@ -793,16 +798,78 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
 export const ensureProjectHasColumns = async (projectData: Project): Promise<Project> => {
   if (!projectData.columns || projectData.columns.length === 0) {
     const projectWithDefaultColumns = { ...projectData, columns: DEFAULT_PROJECT_COLUMNS };
-    try { 
+    try {
       await update(dbRef(db, `projects/${projectData.id}`), { columns: DEFAULT_PROJECT_COLUMNS });
       return projectWithDefaultColumns;
     } catch (error: any) {
       console.error(`Error ensuring project ${projectData.id} has columns:`, error);
-      return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS }; 
+      return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS };
     }
   }
   return projectData;
 };
+
+// --- Task Comments Functions ---
+export const addTaskComment = async (
+  taskId: string,
+  userId: string,
+  userName: string,
+  userAvatarUrl: string | undefined | null,
+  text: string
+): Promise<TaskComment> => {
+  const commentsRef = dbRef(db, `task_comments/${taskId}`);
+  const newCommentRef = push(commentsRef);
+  const newCommentId = newCommentRef.key;
+  if (!newCommentId) throw new Error("Failed to generate comment ID");
+
+  const newComment: Omit<TaskComment, 'id'> = {
+    taskId,
+    userId,
+    userName,
+    userAvatarUrl: userAvatarUrl || null,
+    text,
+    timestamp: serverTimestamp() as unknown as number,
+  };
+
+  try {
+    await set(newCommentRef, newComment);
+    // Atomically increment commentCount on the task
+    const taskRef = dbRef(db, `tasks/${taskId}/commentCount`);
+    await set(taskRef, increment(1));
+
+    // Fetch the saved comment to get the server timestamp
+    const commentSnapshot = await get(newCommentRef);
+    if (commentSnapshot.exists()) {
+      return { id: newCommentId, ...commentSnapshot.val() } as TaskComment;
+    }
+    throw new Error("Failed to confirm comment creation in DB");
+  } catch (error: any) {
+    console.error(`Error adding comment to task ${taskId}:`, error);
+    throw error;
+  }
+};
+
+export const getTaskComments = async (taskId: string): Promise<TaskComment[]> => {
+  const commentsRef = query(dbRef(db, `task_comments/${taskId}`), orderByChild('timestamp'));
+  try {
+    const snapshot = await get(commentsRef);
+    if (snapshot.exists()) {
+      const commentsData = snapshot.val();
+      return Object.keys(commentsData).map(key => ({
+        id: key,
+        ...commentsData[key]
+      } as TaskComment));
+    }
+    return [];
+  } catch (error: any) {
+    console.error(`Error fetching comments for task ${taskId}:`, error);
+    if (error.code === 'PERMISSION_DENIED') {
+      throw error;
+    }
+    return [];
+  }
+};
+
 
 // --- Announcement and Notification Functions ---
 export const addAnnouncement = async (
@@ -823,7 +890,7 @@ export const addAnnouncement = async (
   const announcementData: Omit<Announcement, 'id'> = {
     message,
     senderId: ceoUser.id,
-    timestamp: serverTimestamp() as unknown as number, 
+    timestamp: serverTimestamp() as unknown as number,
     targetType,
     ...(targetType === 'selected' && { targetUserIds: selectedUserIds || [] }),
   };
@@ -833,7 +900,7 @@ export const addAnnouncement = async (
   let finalTargetUserIds: string[] = [];
   if (targetType === 'all') {
     const allUsers = await getUsers();
-    finalTargetUserIds = allUsers.filter(u => u.id !== ceoUser.id).map(u => u.id); 
+    finalTargetUserIds = allUsers.filter(u => u.id !== ceoUser.id).map(u => u.id);
   } else {
     finalTargetUserIds = selectedUserIds || [];
   }
@@ -877,19 +944,11 @@ export const dismissAllUserNotifications = async (userId: string): Promise<void>
   try {
     const snapshot = await get(dbRef(db, userNotificationsPath));
     if (snapshot.exists()) {
-        const updates: Record<string, any> = {};
-        snapshot.forEach(childSnapshot => {
-            // Only clear 'announcement' type notifications for now, or generalize if needed
-            if (childSnapshot.val().type === 'announcement') { 
-                updates[`${userNotificationsPath}/${childSnapshot.key}`] = null;
-            }
-        });
-        if (Object.keys(updates).length > 0) {
-            await update(dbRef(db), updates);
-        }
+        // For general notifications, just remove the whole node for the user
+        await remove(dbRef(db, userNotificationsPath));
     }
   } catch (error) {
-    console.error(`Error dismissing all announcements for user ${userId}:`, error);
+    console.error(`Error dismissing all general notifications for user ${userId}:`, error);
     throw error;
   }
 };

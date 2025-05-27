@@ -1,9 +1,9 @@
 
 "use client";
 
-import type { Task, ProjectColumn, Project, EnrichedTask } from "@/types";
+import type { Task, ProjectColumn, Project, EnrichedTask, User } from "@/types"; // Added User
 import { TaskCard } from "./TaskCard";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"; 
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CreateTaskDialog } from "./CreateTaskDialog";
 import { Button } from "@/components/ui/button";
@@ -14,35 +14,39 @@ import { useToast } from "@/hooks/use-toast";
 
 interface KanbanColumnProps {
   column: ProjectColumn;
-  tasks: EnrichedTask[]; 
+  tasks: EnrichedTask[];
   project: Project;
+  currentUser: User | null; // Added currentUser
   onTaskColumnChange: (taskId: string, newColumnId: string) => void;
-  onTaskCreated: (newTask: Task) => void; 
+  onTaskCreated: (newTask: Task) => void;
   onEditTask: (task: EnrichedTask) => void;
-  onDeleteTask: (task: EnrichedTask) => void; 
+  onDeleteTask: (task: EnrichedTask) => void;
+  onViewComments: (task: EnrichedTask) => void; // Added
   onSaveColumnName: (columnId: string, newName: string) => void;
   onDeleteColumn: (columnId: string) => void;
-  canManageColumn: boolean; 
+  canManageColumn: boolean;
 }
 
-export function KanbanColumn({ 
-  column, 
-  tasks, 
-  project, 
-  onTaskColumnChange, 
-  onTaskCreated, 
+export function KanbanColumn({
+  column,
+  tasks,
+  project,
+  currentUser, // Added currentUser
+  onTaskColumnChange,
+  onTaskCreated,
   onEditTask,
-  onDeleteTask, 
+  onDeleteTask,
+  onViewComments, // Added
   onSaveColumnName,
-  onDeleteColumn, 
-  canManageColumn 
+  onDeleteColumn,
+  canManageColumn
 }: KanbanColumnProps) {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editingName, setEditingName] = useState(column.name);
   const { toast } = useToast();
 
   useEffect(() => {
-    setEditingName(column.name); 
+    setEditingName(column.name);
   }, [column.name]);
 
   const handleStartEdit = () => {
@@ -53,14 +57,14 @@ export function KanbanColumn({
 
   const handleCancelEdit = () => {
     setIsEditingName(false);
-    setEditingName(column.name); 
+    setEditingName(column.name);
   };
 
   const handleSaveEdit = () => {
     if (!canManageColumn) return;
     if (!editingName.trim()) {
       toast({ title: "Invalid Name", description: "Column name cannot be empty.", variant: "destructive" });
-      setEditingName(column.name); 
+      setEditingName(column.name);
       setIsEditingName(false);
       return;
     }
@@ -69,7 +73,7 @@ export function KanbanColumn({
     }
     setIsEditingName(false);
   };
-  
+
   const columnColor = () => {
     if (column.name.toLowerCase() === 'completed') {
       return "border-t-emerald-500"; // Using emerald for a nice green
@@ -85,9 +89,9 @@ export function KanbanColumn({
         <div className="flex justify-between items-center gap-2">
           {isEditingName && canManageColumn ? (
             <div className="flex items-center gap-1 flex-grow">
-              <Input 
-                value={editingName} 
-                onChange={(e) => setEditingName(e.target.value)} 
+              <Input
+                value={editingName}
+                onChange={(e) => setEditingName(e.target.value)}
                 onBlur={handleSaveEdit}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleSaveEdit(); if (e.key === 'Escape') handleCancelEdit(); }}
                 autoFocus
@@ -128,20 +132,21 @@ export function KanbanColumn({
             </div>
           )}
           {tasks.map((task) => (
-            <TaskCard 
-              key={task.id} 
-              task={task} 
-              projectColumns={project.columns || []} 
+            <TaskCard
+              key={task.id}
+              task={task}
+              projectColumns={project.columns || []}
               onColumnChange={onTaskColumnChange}
               onEditTask={onEditTask}
-              onDeleteTask={onDeleteTask} 
-              canManageTask={canManageColumn || task.assignedTo === project.createdBy /* Basic check, can be more granular */}
+              onDeleteTask={onDeleteTask}
+              onViewComments={onViewComments} // Pass down
+              canManageTask={canManageColumn || (!!currentUser && task.assignedTo === currentUser.id) }
             />
           ))}
         </CardContent>
       </ScrollArea>
       <CardFooter className="p-2 border-t">
-         { (canManageColumn || (project.members && project.createdBy && project.members.includes(project.createdBy))) && /* Allow task creation if user can manage or is a member (basic check) */
+         { (canManageColumn || (project.members && currentUser && project.members.includes(currentUser.id))) &&
            <CreateTaskDialog project={project} onTaskCreated={onTaskCreated} initialColumnId={column.id} />
          }
       </CardFooter>

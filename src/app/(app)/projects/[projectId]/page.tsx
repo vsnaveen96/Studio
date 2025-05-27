@@ -1,12 +1,13 @@
 
 "use client";
 
-import type { Project, User, EnrichedTask, Task, ProjectColumn, Group } from "@/types"; 
-import { useEffect, useState, use } from "react"; 
-import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data"; 
+import type { Project, User, EnrichedTask, Task, ProjectColumn, Group } from "@/types";
+import { useEffect, useState, use } from "react";
+import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
-import { EditTaskDialog } from "@/components/tasks/EditTaskDialog"; 
+import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
+import { TaskCommentsDialog } from "@/components/tasks/TaskCommentsDialog"; // Added
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2 } from "lucide-react";
@@ -35,7 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useRouter } from "next/navigation"; 
+import { useRouter } from "next/navigation";
 import { isPast, isSameDay, addDays, startOfDay, parseISO } from 'date-fns';
 
 
@@ -53,15 +54,15 @@ const getCompletedColumnId = (columns: ProjectColumn[] | undefined): string | un
 
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
-  const params = use(paramsPromise); 
-  const { toast } = useToast(); 
+  const params = use(paramsPromise);
+  const { toast } = useToast();
   const { currentUser, loading: authLoading } = useAuth();
   const router = useRouter();
 
   const [project, setProject] = useState<Project | null>(null);
   const [projectGroup, setProjectGroup] = useState<Group | null>(null);
-  const [tasks, setTasks] = useState<EnrichedTask[]>([]); 
-  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); 
+  const [tasks, setTasks] = useState<EnrichedTask[]>([]);
+  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [canManageCurrentProjectFeatures, setCanManageCurrentProjectFeatures] = useState(false);
 
@@ -81,6 +82,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const [isDeleteTaskConfirmOpen, setIsDeleteTaskConfirmOpen] = useState(false);
   const [isDeletingTask, setIsDeletingTask] = useState(false);
 
+  const [taskForComments, setTaskForComments] = useState<EnrichedTask | null>(null); // Added
+  const [isCommentsDialogOpen, setIsCommentsDialogOpen] = useState(false); // Added
+
 
   useEffect(() => {
     if (currentUser && project && projectGroup) {
@@ -89,8 +93,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       } else {
         setCanManageCurrentProjectFeatures(false);
       }
-    } else if (currentUser && project && !projectGroup) { 
-        setCanManageCurrentProjectFeatures(currentUser.email === CEO_EMAIL); 
+    } else if (currentUser && project && !projectGroup) {
+        setCanManageCurrentProjectFeatures(currentUser.email === CEO_EMAIL);
     } else {
       setCanManageCurrentProjectFeatures(false);
     }
@@ -100,7 +104,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     let isMounted = true;
     let tasksListenerUnsubscribe: Unsubscribe | undefined;
     let projectListenerUnsubscribe: Unsubscribe | undefined;
-    
+
     const initializeProjectData = async () => {
       if (!isMounted || !params.projectId) {
         if(isMounted) setIsLoading(false);
@@ -117,21 +121,22 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         console.log("ProjectPage: currentUser is null. Listeners should be cleaned up or not initiated.");
         return;
       }
-      
+
       if(isMounted) setIsLoading(true);
 
       try {
-        
+
+        // Fetch all users once if not already fetched
         if (allSystemUsers.length === 0) {
             const usersData = await getUsers();
             if (!isMounted) return;
             setAllSystemUsers(usersData);
         }
-        
+
         const projectRef = dbRef(db, `projects/${params.projectId}`);
         projectListenerUnsubscribe = onValue(projectRef, async (snapshot) => {
-          if (!isMounted || !currentUser) { 
-            if (isMounted && !currentUser) { 
+          if (!isMounted || !currentUser) {
+            if (isMounted && !currentUser) {
                setProject(null);
                setProjectGroup(null);
                setTasks([]);
@@ -144,9 +149,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           if (snapshot.exists()) {
             let projectData = { id: snapshot.key!, ...snapshot.val() } as Project;
             try {
-              const ensuredProjectData = await ensureProjectHasColumns(projectData); 
-              setProject(ensuredProjectData); 
-              projectData = ensuredProjectData; 
+              const ensuredProjectData = await ensureProjectHasColumns(projectData);
+              setProject(ensuredProjectData);
+              projectData = ensuredProjectData;
 
               if (projectData.groupId) {
                 const group = await getGroupById(projectData.groupId);
@@ -158,7 +163,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             } catch (ensureError: any) {
                 console.error("Error ensuring project columns or fetching group:", ensureError);
                 toast({ title: "Project Setup Error", description: ensureError.message || "Could not fully load project details.", variant: "destructive"});
-                setProject(projectData); 
+                setProject(projectData);
                 if(isMounted && projectData.groupId) {
                     try {
                         const group = await getGroupById(projectData.groupId);
@@ -170,14 +175,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     setProjectGroup(null);
                 }
             }
-            
+
             if (!tasksListenerUnsubscribe) {
               const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
               tasksListenerUnsubscribe = onValue(tasksQuery, (tasksSnapshot) => {
-                if (!isMounted || !currentUser) { 
-                    if(isMounted && !currentUser) { 
+                if (!isMounted || !currentUser) {
+                    if(isMounted && !currentUser) {
                         setTasks([]);
-                        if (isLoading) setIsLoading(false); 
+                        if (isLoading) setIsLoading(false);
                     } else if (isMounted) {
                         if (isLoading) setIsLoading(false);
                     }
@@ -188,18 +193,19 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                   tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                 });
 
-                const currentProjectName = projectData.name; 
+                const currentProjectName = projectData.name;
                 const currentProjectColumns = projectData.columns;
+                const currentAllSystemUsers = allSystemUsers.length > 0 ? allSystemUsers : []; // Ensure allSystemUsers is available
 
                 const enriched = tasksFromDb.map(task => {
-                  const assignedUser = task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined;
+                  const assignedUser = task.assignedTo ? currentAllSystemUsers.find(u => u.id === task.assignedTo) : undefined;
                   return {
                     ...task,
                     assignedUser: assignedUser,
-                    projectName: currentProjectName, 
+                    projectName: currentProjectName,
                   };
-                }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
-                
+                }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
                 setTasks(enriched);
 
                 // --- Due Date Notification Logic ---
@@ -223,7 +229,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                           navigateTo: `/projects/${projectData.id}`,
                         }).catch(console.error);
                       }
-                      
+
                       // Due in 2 days check for CTO
                       if (currentUser.role === 'CTO' && isSameDay(taskDueDate, twoDaysFromNow)) {
                          sendUserNotification(currentUser.id, {
@@ -241,13 +247,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 // --- End Due Date Notification Logic ---
 
 
-                if (isLoading && isMounted) setIsLoading(false); 
+                if (isLoading && isMounted) setIsLoading(false);
               }, (error) => {
-                if (!isMounted) return; 
-                if (!currentUser) { 
+                if (!isMounted) return;
+                if (!currentUser) {
                   console.log("Task listener permission error after logout, ignoring toast.", error.message);
                   if (isLoading && isMounted) setIsLoading(false);
-                  return; 
+                  return;
                 }
                 console.error("Firebase tasks listener error:", error);
                 if (error.code === 'PERMISSION_DENIED') {
@@ -257,13 +263,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 }
                 if (isLoading && isMounted) setIsLoading(false);
               });
-            } else {
+            } else { // If tasks listener already exists, just re-enrich tasks if allSystemUsers or projectData changed
+               const currentAllSystemUsers = allSystemUsers.length > 0 ? allSystemUsers : [];
                setTasks(prevTasks => prevTasks.map(task => {
-                    const assignedUser = task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined;
+                    const assignedUser = task.assignedTo ? currentAllSystemUsers.find(u => u.id === task.assignedTo) : undefined;
                     return {
                         ...task,
-                        projectName: projectData.name, 
-                        assignedUser: assignedUser, 
+                        projectName: projectData.name,
+                        assignedUser: assignedUser,
                     };
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
                if (isLoading && isMounted) setIsLoading(false);
@@ -278,7 +285,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           }
         }, (error: any) => {
           if (!isMounted) return;
-          if (!currentUser) { 
+          if (!currentUser) {
             console.log("Project listener permission error after logout, ignoring toast.", error.message);
             if (isLoading && isMounted) setIsLoading(false);
             return;
@@ -299,27 +306,32 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         if (isLoading && isMounted) setIsLoading(false);
       }
     };
-    
-    if (currentUser && allSystemUsers.length === 0 && !authLoading) {
-        setIsLoading(true); 
+
+    // Initial fetch of all users for enrichment.
+    // This effect depends on currentUser and authLoading to ensure users are fetched only once authenticated.
+    if (currentUser && !authLoading && allSystemUsers.length === 0) {
+        setIsLoading(true);
         getUsers()
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
+                    // Once users are fetched, initialize project data and listeners
+                    initializeProjectData();
                 }
             })
             .catch(err => {
                 if(isMounted) {
                     console.error("Failed to fetch all system users in main effect:", err);
                     toast({ title: "Error", description: "Could not load system users for enrichment.", variant: "destructive" });
-                    setIsLoading(false); 
+                    setIsLoading(false);
                 }
             });
     } else if (currentUser && !authLoading && allSystemUsers.length > 0) {
-      initializeProjectData();
+        // If users are already fetched, just initialize project data
+        initializeProjectData();
     } else if (!currentUser && !authLoading) {
-        setIsLoading(false); 
-        router.replace('/login'); 
+        setIsLoading(false);
+        router.replace('/login');
     }
 
 
@@ -336,10 +348,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         projectListenerUnsubscribe = undefined;
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); 
+  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); // Added allSystemUsers
 
 
   const handleTaskCreated = (newTask: Task) => {
+    // RTDB listener will handle adding the task to the UI
   };
 
   const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
@@ -354,8 +367,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
+      // RTDB listener will eventually sync, but optimistic update makes UI feel faster.
     } catch (error: any) {
-      setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))); 
+      setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
       toast({
         title: "Update Failed",
         description: `Could not update column for "${optimisticallyUpdatedTask.title}". ${error.message || ""}`,
@@ -371,13 +385,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       return;
     }
 
-    const updatedColumns = project.columns?.map(col => 
+    const updatedColumns = project.columns?.map(col =>
       col.id === columnId ? { ...col, name: newName.trim() } : col
     ) || [];
 
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
+      // RTDB listener for project will update UI
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
     }
@@ -386,14 +401,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const handleAddNewColumn = async () => {
     if (!project || !currentUser || !canManageCurrentProjectFeatures || !newColumnName.trim()) {
       toast({ title: "Invalid Input", description: "New column name cannot be empty or action unauthorized.", variant: "destructive" });
-      if (!newColumnName.trim()) setNewColumnName(""); 
+      if (!newColumnName.trim()) setNewColumnName("");
       return;
     }
     setIsSavingColumn(true);
     const currentColumns = project.columns || [];
     const newOrder = currentColumns.length > 0 ? Math.max(...currentColumns.map(c => c.order)) + 1 : 0;
     const newColumnToAdd: ProjectColumn = {
-      id: `col_${Date.now()}`, 
+      id: `col_${Date.now()}`,
       name: newColumnName.trim(),
       order: newOrder,
     };
@@ -405,6 +420,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Added", description: `Column "${newColumnToAdd.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
+      // RTDB listener for project will update UI
     } catch (error: any) {
       toast({ title: "Add Column Failed", description: error.message || "Could not add new column.", variant: "destructive" });
     } finally {
@@ -423,8 +439,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   const handleTaskUpdated = (updatedTaskData: Task) => {
     toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.`});
+    // RTDB listener will handle UI updates
   };
-  
+
   const handleOpenDeleteColumnDialog = (columnId: string) => {
     if (!canManageCurrentProjectFeatures) {
       toast({title: "Access Denied", description: "You cannot delete columns.", variant: "destructive"});
@@ -445,7 +462,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   const handleConfirmDeleteColumn = async () => {
     if (!project || !currentUser || !canManageCurrentProjectFeatures || !columnToDeleteId) return;
-    
+
     setIsDeletingColumn(true);
     const updatedColumns = project.columns?.filter(col => col.id !== columnToDeleteId) || [];
 
@@ -454,6 +471,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Deleted", description: "The column has been deleted." });
       setColumnToDeleteId(null);
       setIsDeleteColumnConfirmOpen(false);
+      // RTDB listener for project will update UI
     } catch (error: any) {
       toast({ title: "Delete Column Failed", description: error.message || "Could not delete column.", variant: "destructive" });
     } finally {
@@ -476,6 +494,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     try {
       await deleteTaskData(taskToDelete.id);
       toast({ title: "Task Deleted", description: `Task "${taskToDelete.title}" has been deleted.` });
+      // RTDB listener for tasks will handle UI update
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete task.", variant: "destructive" });
     } finally {
@@ -485,8 +504,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     }
   };
 
+  const handleViewComments = (task: EnrichedTask) => { // Added
+    setTaskForComments(task);
+    setIsCommentsDialogOpen(true);
+  };
 
-  if (isLoading || (authLoading && !project)) { 
+
+  if (isLoading || (authLoading && !project)) {
     return (
       <div className="container mx-auto py-4">
         <Skeleton className="h-10 w-48 mb-2" />
@@ -516,7 +540,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       </div>
     );
   }
-  
+
   const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
 
   const projectMembers: User[] = project.members && allSystemUsers.length > 0
@@ -540,13 +564,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 {project.description && <p className="text-muted-foreground mt-1">{project.description}</p>}
                 <div className="flex items-center space-x-2 mt-2">
                     <UsersIconHost className="h-5 w-5 text-muted-foreground" />
-                    {projectMembers.map(member => ( 
+                    {projectMembers.map(member => (
                         <Tooltip key={member.id}>
                             <TooltipTrigger>
                                 <Avatar className="h-8 w-8 border-2 border-background shadow-sm">
-                                    <AvatarImage 
-                                      src={member.avatarUrl || undefined} 
-                                      alt={member.name || "User"} 
+                                    <AvatarImage
+                                      src={member.avatarUrl || undefined}
+                                      alt={member.name || "User"}
                                       data-ai-hint={member.dataAiHint || "person"}
                                     />
                                     <AvatarFallback>{member.name ? member.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
@@ -575,11 +599,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     </AlertDialogHeader>
                     <div className="py-2">
                       <Label htmlFor="new-column-name" className="sr-only">New Column Name</Label>
-                      <Input 
+                      <Input
                         id="new-column-name"
                         value={newColumnName}
                         onChange={(e) => setNewColumnName(e.target.value)}
-                        placeholder="e.g., Review" 
+                        placeholder="e.g., Review"
                         disabled={isSavingColumn}
                       />
                     </div>
@@ -598,11 +622,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         </div>
       </div>
 
-      {isLoading && projectColumns.length === 0 ? ( 
+      {isLoading && projectColumns.length === 0 ? (
          <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
             {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))}
         </div>
-      ) : projectColumns.length === 0 ? ( 
+      ) : projectColumns.length === 0 ? (
         <div className="text-center py-10 text-muted-foreground">
           <p>No columns defined for this project yet.</p>
           {canManageCurrentProjectFeatures && <p>Click "Add Column" to get started.</p>}
@@ -611,14 +635,16 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
           {projectColumns.map(column => (
             <div key={column.id} className="w-80 flex-shrink-0">
-              <KanbanColumn 
-                column={column} 
-                tasks={tasks.filter(task => task.columnId === column.id)} 
-                project={project} 
-                onTaskColumnChange={handleTaskColumnChange} 
+              <KanbanColumn
+                column={column}
+                tasks={tasks.filter(task => task.columnId === column.id)}
+                project={project}
+                currentUser={currentUser}
+                onTaskColumnChange={handleTaskColumnChange}
                 onTaskCreated={handleTaskCreated}
                 onEditTask={handleOpenEditTaskDialog}
                 onDeleteTask={handleOpenDeleteTaskDialog}
+                onViewComments={handleViewComments} // Pass down
                 onSaveColumnName={handleSaveColumnName}
                 onDeleteColumn={handleOpenDeleteColumnDialog}
                 canManageColumn={canManageCurrentProjectFeatures}
@@ -638,6 +664,18 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             allSystemUsers={allSystemUsers}
             onTaskUpdated={handleTaskUpdated}
         />
+    )}
+
+    {taskForComments && currentUser && ( // Added
+      <TaskCommentsDialog
+        isOpen={isCommentsDialogOpen}
+        onClose={() => {
+          setIsCommentsDialogOpen(false);
+          setTaskForComments(null);
+        }}
+        task={taskForComments}
+        currentUser={currentUser}
+      />
     )}
 
     {columnToDeleteId && (
@@ -682,8 +720,3 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
-
-
-    
-
-    

@@ -4,7 +4,7 @@
 import type { ProjectColumn, EnrichedTask } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { CalendarDays, MoreVertical, User as UserIcon, Edit2, Trash2 } from "lucide-react";
+import { CalendarDays, MoreVertical, User as UserIcon, Edit2, Trash2, MessageSquare } from "lucide-react"; // Added MessageSquare
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button, buttonVariants } from "../ui/button"; 
+import { Button, buttonVariants } from "../ui/button";
 import { cn } from "@/lib/utils";
 import { isPast, parseISO } from 'date-fns';
 import * as React from "react";
@@ -26,24 +26,33 @@ interface TaskCardProps {
   projectColumns: ProjectColumn[];
   onColumnChange: (taskId: string, newColumnId: string) => void;
   onEditTask: (task: EnrichedTask) => void;
-  onDeleteTask: (task: EnrichedTask) => void; 
-  canManageTask: boolean; // New prop to control edit/delete visibility
+  onDeleteTask: (task: EnrichedTask) => void;
+  onViewComments: (task: EnrichedTask) => void; // New prop
+  canManageTask: boolean;
 }
 
-export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onDeleteTask, canManageTask }: TaskCardProps) {
+export function TaskCard({
+  task,
+  projectColumns,
+  onColumnChange,
+  onEditTask,
+  onDeleteTask,
+  onViewComments, // New prop
+  canManageTask
+}: TaskCardProps) {
   const assignedUser = task.assignedUser;
-  const isOverdue = task.dueDate && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id ? isPast(parseISO(task.dueDate)) : false;
+  const isOverdue = task.dueDate && task.columnId !== projectColumns.find(col => col.name.toLowerCase() === 'completed')?.id ? isPast(parseISO(task.dueDate)) : false;
 
   const [menuOpen, setMenuOpen] = React.useState(false);
   const isDraggingRef = React.useRef(false);
   const pointerDownPosRef = React.useRef<{ x: number; y: number } | null>(null);
 
   const handleTriggerPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return; 
-    event.preventDefault(); 
+    if (event.button !== 0) return;
+    event.preventDefault();
     (event.target as HTMLElement).setPointerCapture(event.pointerId);
     pointerDownPosRef.current = { x: event.clientX, y: event.clientY };
-    isDraggingRef.current = false; 
+    isDraggingRef.current = false;
   };
 
   const handleTriggerPointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -59,7 +68,7 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
 
   const handleTriggerPointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (!(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
-      return; 
+      return;
     }
     (event.target as HTMLElement).releasePointerCapture(event.pointerId);
     if (!isDraggingRef.current) {
@@ -68,8 +77,6 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
     pointerDownPosRef.current = null;
     isDraggingRef.current = false;
   };
-  
-  // console.log(`[TaskCard] Task: "${task.title}", Assigned User:`, JSON.parse(JSON.stringify(assignedUser || {})));
 
   return (
     <Card className={cn(
@@ -82,15 +89,17 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
               "text-base font-semibold",
               isOverdue && "text-destructive"
             )}>{task.title}</CardTitle>
+          {/* This button triggers the dropdown menu for task actions */}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger
               className={cn(
                 buttonVariants({ variant: "ghost" }),
-                "h-7 w-7 p-0" 
+                "h-7 w-7 p-0"
               )}
               onPointerDown={handleTriggerPointerDown}
               onPointerMove={handleTriggerPointerMove}
               onPointerUp={handleTriggerPointerUp}
+              aria-label="Task options"
             >
               <MoreVertical className="h-4 w-4 text-muted-foreground" />
             </DropdownMenuTrigger>
@@ -130,13 +139,24 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
       </CardHeader>
       <CardContent className="p-4 pt-2">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
-          {task.dueDate && (
-            <div className={cn("flex items-center gap-1", isOverdue && "text-destructive font-semibold")}>
-              <CalendarDays className="h-3 w-3" />
-              <span>{new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-            </div>
-          )}
-          <div className="flex-grow"></div> 
+          <div className="flex items-center gap-2">
+            {task.dueDate && (
+              <div className={cn("flex items-center gap-1", isOverdue && "text-destructive font-semibold")}>
+                <CalendarDays className="h-3 w-3" />
+                <span>{new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+              </div>
+            )}
+            <button
+              onClick={() => onViewComments(task)}
+              className="flex items-center gap-1 text-muted-foreground hover:text-primary transition-colors"
+              aria-label={`View comments for ${task.title}`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>{task.commentCount || 0}</span>
+            </button>
+          </div>
+
+          <div className="flex-grow"></div>
           {assignedUser ? (
             <TooltipProvider delayDuration={100}>
               <Tooltip>
@@ -144,7 +164,7 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onD
                   <Avatar className="h-6 w-6 border-2 border-background shadow-sm">
                     <AvatarImage
                       src={assignedUser.avatarUrl || undefined}
-                      alt={assignedUser.name || "User"} 
+                      alt={assignedUser.name || "User"}
                       data-ai-hint={assignedUser.dataAiHint || "person"}
                     />
                     <AvatarFallback>
