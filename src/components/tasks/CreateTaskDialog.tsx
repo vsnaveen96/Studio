@@ -37,9 +37,9 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
   const [description, setDescription] = useState("");
   const [assignedTo, setAssignedTo] = useState<string | undefined>(undefined);
   
+  // Derive projectColumns directly from the project prop for reactivity
   const projectColumns = project.columns ? [...project.columns].sort((a,b) => a.order - b.order) : [];
-  const defaultColumnId = initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined);
-  const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(defaultColumnId);
+  const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(undefined);
 
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   
@@ -66,10 +66,8 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
           if (projectMemberIds.length > 0) {
             const projectMembers = fetchedUsers.filter(u => projectMemberIds.includes(u.id));
             console.log("[CreateTaskDialog] Filtered project members based on projectMemberIds:", projectMembers);
-            // If project has members defined, show them. If no members from fetchedUsers match, fall back to all fetched users.
             usersForDropdown = projectMembers.length > 0 ? projectMembers : fetchedUsers;
           } else {
-            // If project has no members defined, show all fetched users.
             usersForDropdown = fetchedUsers;
           }
           console.log("[CreateTaskDialog] Final users for dropdown:", usersForDropdown);
@@ -85,13 +83,19 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
       }
     }
     loadUsersAndDetermineAvailable();
-  }, [open, project, toast]); // Changed dependency from project.members to project
+  }, [open, project, toast]);
 
 
   useEffect(() => {
-    const effectiveInitialColumnId = initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined);
-    setSelectedColumnId(effectiveInitialColumnId);
-  }, [initialColumnId, projectColumns, open]);
+    // This effect runs when the dialog opens or when initialColumnId/project/open changes
+    // Re-derive projectColumns from the potentially updated project prop
+    if (open) {
+        const currentProjectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
+        const effectiveInitialColumnId = initialColumnId || (currentProjectColumns.length > 0 ? currentProjectColumns[0].id : undefined);
+        setSelectedColumnId(effectiveInitialColumnId);
+        console.log("[CreateTaskDialog] Setting selectedColumnId:", effectiveInitialColumnId, "Initial:", initialColumnId, "Project Columns:", currentProjectColumns);
+    }
+  }, [initialColumnId, project, open]);
 
 
   const handleSubmit = async () => {
@@ -113,19 +117,13 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
         selectedColumnId,
         dueDate?.toISOString()
       );
-      // onTaskCreated is no longer strictly needed if ProjectPage uses RTDB listeners for tasks
-      // but can be kept if immediate local actions are desired or for non-RTDB scenarios.
-      if (onTaskCreated) { // Check if onTaskCreated is provided
+      if (onTaskCreated) { 
          onTaskCreated(newTask);
       }
       const columnName = projectColumns.find(c => c.id === selectedColumnId)?.name || "the board";
       toast({ title: "Task Created", description: `Task "${newTask.title}" added to ${columnName}.` });
       setOpen(false);
-      setTitle("");
-      setDescription("");
-      setAssignedTo(undefined);
-      setSelectedColumnId(initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined));
-      setDueDate(undefined);
+      // Reset state handled by onOpenChange
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create task.", variant: "destructive" });
     } finally {
@@ -136,14 +134,14 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
   return (
     <Dialog open={open} onOpenChange={(isOpen) => {
       setOpen(isOpen);
-      if (!isOpen) { // Reset states when dialog closes
+      if (!isOpen) { 
         setTitle("");
         setDescription("");
         setAssignedTo(undefined);
-        setSelectedColumnId(initialColumnId || (projectColumns.length > 0 ? projectColumns[0].id : undefined));
+        // setSelectedColumnId is reset by the useEffect when open becomes true
         setDueDate(undefined);
-        setAvailableUsersForDropdown([]); // Clear users list
-        setIsLoadingUsers(false); // Reset loading state
+        setAvailableUsersForDropdown([]); 
+        setIsLoadingUsers(false); 
       }
     }}>
       <DialogTrigger asChild>

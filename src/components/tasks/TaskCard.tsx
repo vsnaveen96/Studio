@@ -18,6 +18,8 @@ import {
 import { Button } from "../ui/button";
 import { cn } from "@/lib/utils"; 
 import { isPast, parseISO } from 'date-fns'; 
+import * as React from "react"
+import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 
 interface TaskCardProps {
   task: EnrichedTask; 
@@ -28,13 +30,6 @@ interface TaskCardProps {
 
 export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: TaskCardProps) {
   const assignedUser = task.assignedUser; 
-
-  const assignedUserName = assignedUser?.name || "User"; // Fallback for alt text
-  const assignedUserFallbackChar = 
-    assignedUser?.name && assignedUser.name.length > 0 
-      ? assignedUser.name.charAt(0).toUpperCase() 
-      : <UserIcon className="h-3 w-3 text-muted-foreground" />; 
-
   const isOverdue = task.dueDate ? isPast(parseISO(task.dueDate)) : false;
 
   return (
@@ -92,14 +87,18 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
                   <Avatar className="h-6 w-6 border-2 border-background">
                     <AvatarImage 
                       src={assignedUser.avatarUrl || undefined} 
-                      alt={assignedUserName} 
-                      data-ai-hint={assignedUser.dataAiHint || "person"} 
+                      alt={assignedUser.name || "User"} 
+                      data-ai-hint={assignedUser.dataAiHint || "person"}
                     />
-                    <AvatarFallback>{assignedUserFallbackChar}</AvatarFallback>
+                    <AvatarFallback>
+                      {assignedUser.name && assignedUser.name.length > 0 
+                        ? assignedUser.name.charAt(0).toUpperCase() 
+                        : <UserIcon className="h-3 w-3" />}
+                    </AvatarFallback>
                   </Avatar>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">
-                  <p>{assignedUserName}</p> 
+                  <p>{assignedUser.name || "Unknown User"}</p> 
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -113,10 +112,6 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
     </Card>
   );
 }
-
-// Minimal TooltipProvider and Tooltip for TaskCard internal use
-import * as React from "react"
-import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 
 const TooltipProvider = TooltipPrimitive.Provider
 const Tooltip = TooltipPrimitive.Root
