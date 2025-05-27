@@ -45,7 +45,7 @@ export default function LoginPage() {
             title: "Photo Too Large",
             description: (
               <>
-                Photo size exceeds the limit. Please use a smaller image (approx. {MAX_PHOTO_SIZE_CHARS / 1000}KB).
+                Please use an image around 7KB. Photo size exceeds the limit (approx. {Math.round(MAX_PHOTO_SIZE_CHARS * 3/4 / 1024)}KB).
                 <br />
                 You can reduce image size at:{" "}
                 <a
@@ -59,7 +59,7 @@ export default function LoginPage() {
               </>
             ),
             variant: "destructive",
-            duration: Infinity, // Make toast sticky until manually closed
+            duration: Infinity, 
           });
           setPhotoBase64(null);
           setPhotoPreview(null);
@@ -208,7 +208,7 @@ export default function LoginPage() {
                     </Avatar>
                     <Input id="photo-signup" type="file" accept="image/*" onChange={handlePhotoChange} className="text-sm" disabled={isLoading}/>
                 </div>
-                <p className="text-xs text-muted-foreground">Max {MAX_PHOTO_SIZE_CHARS / 1000}KB (base64). Small images recommended.</p>
+                <p className="text-xs text-muted-foreground">Max {Math.round(MAX_PHOTO_SIZE_CHARS * 3/4 / 1024)}KB (base64). Small images recommended.</p>
               </div>
             </CardContent>
             <CardFooter>

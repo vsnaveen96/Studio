@@ -1,3 +1,4 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -28,8 +29,8 @@
     --accent: 187 100% 42%; /* Vibrant Cyan (#00BCD4) */
     --accent-foreground: 0 0% 100%; /* White text for accent */
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 84.2% 60.2%; /* Bright Red */
+    --destructive-foreground: 0 0% 10%; /* Dark Gray for text on destructive */
 
     --ring: 231 48% 48%; /* Use primary color for ring */
 
@@ -77,8 +78,8 @@
     --accent: 187 90% 55%; /* Slightly desaturated/lighter Cyan */
     --accent-foreground: 0 0% 10%; /* Dark text for dark mode accent */
 
-    --destructive: 0 70% 50%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 70% 50%; /* Darker Red for dark mode */
+    --destructive-foreground: 0 0% 98%; /* Light text for dark mode destructive */
 
     --ring: 231 55% 60%;
 

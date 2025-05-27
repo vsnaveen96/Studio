@@ -52,7 +52,7 @@ export default function ProfilePage() {
             title: "Photo Too Large",
             description: (
               <>
-                Photo size exceeds the limit. Please use a smaller image (approx. {MAX_PHOTO_SIZE_CHARS / 1000}KB).
+                Please use an image around 7KB. Photo size exceeds the limit (approx. {Math.round(MAX_PHOTO_SIZE_CHARS * 3/4 / 1024)}KB).
                 <br />
                 You can reduce image size at:{" "}
                 <a
@@ -66,9 +66,10 @@ export default function ProfilePage() {
               </>
             ),
             variant: "destructive",
-            duration: Infinity, // Make toast sticky until manually closed
+            duration: Infinity, 
           });
           setPhoto(null);
+          // Revert preview to current user's avatar if upload fails or is too large
           setPhotoPreview(currentUser?.avatarUrl || null); 
           setStagedDataAiHint(currentUser?.dataAiHint);
         } else {
@@ -201,7 +202,7 @@ export default function ProfilePage() {
             <div className="space-y-1">
               <Label htmlFor="photo">Profile Photo</Label>
               <Input id="photo" type="file" accept="image/*" onChange={handlePhotoChange} className="text-sm" disabled={isSubmitting}/>
-              <p className="text-xs text-muted-foreground">Max {MAX_PHOTO_SIZE_CHARS / 1000}KB (base64). Small images recommended.</p>
+              <p className="text-xs text-muted-foreground">Max {Math.round(MAX_PHOTO_SIZE_CHARS * 3/4 / 1024)}KB (base64). Small images recommended.</p>
             </div>
           </div>
           
