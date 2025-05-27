@@ -16,13 +16,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { addTaskComment } from "@/lib/mock-data"; // getTaskComments is no longer needed here
+import { addTaskComment } from "@/lib/mock-data";
 import type { TaskComment, EnrichedTask, User } from "@/types";
 import { Loader2, Send, UserCircle } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { db } from "@/lib/firebase"; // Import db for Firebase
-import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database"; // Import Firebase RTDB functions
+import { db } from "@/lib/firebase";
+import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
 
 interface TaskCommentsDialogProps {
   isOpen: boolean;
@@ -80,7 +80,10 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
     if (scrollAreaRef.current) {
         const scrollViewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]');
         if (scrollViewport) {
+          // Defer scroll to ensure DOM has updated and scrollHeight is correct
+          setTimeout(() => {
             scrollViewport.scrollTop = scrollViewport.scrollHeight;
+          }, 0);
         }
     }
   }, [comments]);
@@ -101,8 +104,8 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
         newCommentText.trim()
       );
       setNewCommentText("");
-      toast({ title: "Comment Added" });
-      // No need to manually refetch, onValue listener will update comments
+      // Toast for success is optional, as the comment will appear in real-time
+      // toast({ title: "Comment Added" }); 
     } catch (error: any) {
       toast({ title: "Error", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -124,7 +127,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-grow border rounded-md p-1" ref={scrollAreaRef}>
+        <ScrollArea className="flex-grow border rounded-md" ref={scrollAreaRef}>
           <div className="p-3 space-y-4">
             {isLoadingComments ? (
               <div className="flex justify-center items-center h-32">
