@@ -19,7 +19,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { getUsers, addAnnouncement } from "@/lib/mock-data";
 import type { User } from "@/types";
-import { Loader2, Users as UsersIcon, Send } from "lucide-react";
+import { Loader2, Users as UsersIcon, Send, Megaphone } from "lucide-react";
 
 interface CreateAnnouncementDialogProps {
   isOpen: boolean;
