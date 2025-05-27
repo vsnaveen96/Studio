@@ -62,6 +62,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     let isMounted = true;
     let tasksListenerUnsubscribe: Unsubscribe | undefined;
     let projectListenerUnsubscribe: Unsubscribe | undefined;
+    let usersFetched = false; // To prevent fetching users multiple times if project updates trigger listener
 
     const initializePage = async () => {
       if (!isMounted || !params.projectId) {
@@ -71,10 +72,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       setIsLoading(true);
 
       try {
-        // Fetch all users once
-        const usersData = await getUsers();
-        if (!isMounted) return;
-        setAllSystemUsers(usersData);
+        // Fetch all users once if not already fetched
+        if (!usersFetched) {
+          const usersData = await getUsers();
+          if (!isMounted) return;
+          setAllSystemUsers(usersData);
+          usersFetched = true;
+        }
         
         // Set up real-time listener for project details (including columns)
         const projectRef = dbRef(db, `projects/${params.projectId}`);
@@ -99,9 +103,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
                 const enriched = tasksFromDb.map(task => ({
                   ...task,
-                  assignedUser: task.assignedTo ? usersData.find(u => u.id === task.assignedTo) : undefined,
+                  assignedUser: task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined,
                   projectName: projectData.name, // Use current projectData from outer scope
-                })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); // Sort oldest first for kanban
                 
                 setTasks(enriched);
                 if (isLoading) setIsLoading(false); 
@@ -111,11 +115,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 if (isMounted && isLoading) setIsLoading(false);
               });
             } else {
-              // Tasks listener exists, re-enrich tasks with potentially updated project name
+              // Tasks listener exists, re-enrich tasks with potentially updated project name and re-sort
                setTasks(prevTasks => prevTasks.map(task => ({
                   ...task,
                   projectName: projectData.name,
-               })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+                  assignedUser: task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined,
+               })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
                if (isLoading) setIsLoading(false);
             }
 
@@ -143,13 +148,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     return () => {
       isMounted = false;
       if (tasksListenerUnsubscribe) {
-        off(query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId)), 'value', tasksListenerUnsubscribe);
+        const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
+        off(tasksQuery, 'value', tasksListenerUnsubscribe);
       }
       if (projectListenerUnsubscribe) {
         off(dbRef(db, `projects/${params.projectId}`), 'value', projectListenerUnsubscribe);
       }
     };
-  }, [params.projectId, toast, currentUser]); // currentUser added to re-check CEO status for editProject calls
+  }, [params.projectId, toast, currentUser, allSystemUsers]); // allSystemUsers added to dep array for re-enrichment
 
   const handleTaskCreated = (newTask: Task) => {
     // The onValue listener for tasks will automatically pick up new tasks.
@@ -162,18 +168,18 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     // Optimistic UI update
     const originalTasks = [...tasks];
-    setTasks(prevTasks => 
-      prevTasks.map(task => 
+    const updatedTasksOptimistic = tasks.map(task => 
         task.id === taskId ? { ...task, columnId: newColumnId } : task
-      ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-    );
+      ).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    setTasks(updatedTasksOptimistic);
 
     try {
       const updateResult = await updateTaskColumnId(taskId, newColumnId);
       if (!updateResult) { 
         throw new Error("Failed to update columnId in database.");
       }
-      // Real-time listener will eventually confirm the change.
+      // Real-time listener will eventually confirm the change from DB,
+      // potentially re-enriching if other data changed, but optimistic update handles UI speed.
     } catch (error: any) {
       setTasks(originalTasks); // Revert optimistic update
       toast({
@@ -196,9 +202,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     ) || [];
 
     try {
+      // editProject updates the entire project, including its columns array
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
-      // Project listener will update the UI.
+      // Project listener will update the UI from DB.
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
     }
@@ -226,7 +233,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Added", description: `Column "${newColumn.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
-      // Project listener will update the UI.
+      // Project listener will update the UI from DB.
     } catch (error: any) {
       toast({ title: "Add Column Failed", description: error.message || "Could not add new column.", variant: "destructive" });
     } finally {
@@ -244,9 +251,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             <Skeleton className="h-8 w-8 rounded-full" />
             <Skeleton className="h-8 w-8 rounded-full" />
         </div>
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="flex flex-row overflow-x-auto gap-6 pb-4">
             {[1,2,3].map(i => (
-                 <Skeleton key={i} className="h-[400px] w-full" />
+                 <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" />
             ))}
         </div>
       </div>
@@ -342,8 +349,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       </div>
 
       {isLoading && projectColumns.length === 0 ? (
-         <div className="grid md:grid-cols-3 gap-6">
-            {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-full" /> ))}
+         <div className="flex flex-row overflow-x-auto gap-6 pb-4">
+            {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))}
         </div>
       ) : projectColumns.length === 0 ? (
         <div className="text-center py-10 text-muted-foreground">
@@ -351,18 +358,19 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           {isCEO && <p>Click "Add Column" to get started.</p>}
         </div>
       ) : (
-        <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-${projectColumns.length > 3 ? 3 : projectColumns.length} xl:grid-cols-${projectColumns.length > 4 ? 4 : projectColumns.length} gap-6 items-start`}>
+        <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
           {projectColumns.map(column => (
-            <KanbanColumn 
-              key={column.id}
-              column={column} 
-              tasks={tasks.filter(task => task.columnId === column.id)} 
-              project={project} 
-              onTaskColumnChange={handleTaskColumnChange} 
-              onTaskCreated={handleTaskCreated}
-              onSaveColumnName={handleSaveColumnName}
-              isCEO={isCEO}
-            />
+            <div key={column.id} className="w-80 flex-shrink-0"> {/* Column wrapper with fixed width */}
+              <KanbanColumn 
+                column={column} 
+                tasks={tasks.filter(task => task.columnId === column.id)} 
+                project={project} 
+                onTaskColumnChange={handleTaskColumnChange} 
+                onTaskCreated={handleTaskCreated}
+                onSaveColumnName={handleSaveColumnName}
+                isCEO={isCEO}
+              />
+            </div>
           ))}
         </div>
       )}
@@ -370,6 +378,3 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
-
-
-    
