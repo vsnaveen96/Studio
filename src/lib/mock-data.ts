@@ -489,6 +489,16 @@ export const updateTask = async (
   return undefined;
 };
 
+export const deleteTask = async (taskId: string): Promise<void> => {
+  const taskRef = dbRef(db, `tasks/${taskId}`);
+  try {
+    await remove(taskRef);
+  } catch (error: any) {
+    console.error(`Error deleting task ${taskId}:`, error);
+    throw error;
+  }
+};
+
 export const updateTaskColumnId = async (taskId: string, newColumnId: string): Promise<{ id: string; columnId: string }> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
   try {

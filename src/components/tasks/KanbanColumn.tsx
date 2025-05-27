@@ -17,8 +17,9 @@ interface KanbanColumnProps {
   tasks: EnrichedTask[]; 
   project: Project;
   onTaskColumnChange: (taskId: string, newColumnId: string) => void;
-  onTaskCreated: (newTask: Task) => void; // Still useful for RTDB listener trigger
+  onTaskCreated: (newTask: Task) => void; 
   onEditTask: (task: EnrichedTask) => void;
+  onDeleteTask: (task: EnrichedTask) => void; // New prop
   onSaveColumnName: (columnId: string, newName: string) => void;
   onDeleteColumn: (columnId: string) => void;
   isCEO: boolean;
@@ -31,6 +32,7 @@ export function KanbanColumn({
   onTaskColumnChange, 
   onTaskCreated, 
   onEditTask,
+  onDeleteTask, // Destructure new prop
   onSaveColumnName,
   onDeleteColumn, 
   isCEO 
@@ -128,6 +130,7 @@ export function KanbanColumn({
               projectColumns={project.columns || []} 
               onColumnChange={onTaskColumnChange}
               onEditTask={onEditTask}
+              onDeleteTask={onDeleteTask} // Pass onDeleteTask prop
             />
           ))}
         </CardContent>

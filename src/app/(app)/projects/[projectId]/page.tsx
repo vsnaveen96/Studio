@@ -3,13 +3,13 @@
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn } from "@/types"; 
 import { useEffect, useState, use } from "react"; 
-import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask } from "@/lib/mock-data"; 
+import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask, deleteTask as deleteTaskData } from "@/lib/mock-data"; 
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { EditTaskDialog } from "@/components/tasks/EditTaskDialog"; 
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle } from "lucide-react";
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Tooltip,
@@ -61,6 +61,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const [columnToDeleteId, setColumnToDeleteId] = useState<string | null>(null);
   const [isDeleteColumnConfirmOpen, setIsDeleteColumnConfirmOpen] = useState(false);
   const [isDeletingColumn, setIsDeletingColumn] = useState(false);
+
+  const [taskToDelete, setTaskToDelete] = useState<EnrichedTask | null>(null);
+  const [isDeleteTaskConfirmOpen, setIsDeleteTaskConfirmOpen] = useState(false);
+  const [isDeletingTask, setIsDeletingTask] = useState(false);
 
 
   useEffect(() => {
@@ -152,10 +156,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 if (isLoading && isMounted) setIsLoading(false);
               });
             } else {
+               // If project data changes (e.g., name), update projectName for existing tasks
                setTasks(prevTasks => prevTasks.map(task => ({
                   ...task,
-                  projectName: projectData.name,
-                  assignedUser: task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined,
+                  projectName: projectData.name, // Update project name
+                  assignedUser: task.assignedTo ? allSystemUsers.find(u => u.id === task.assignedTo) : undefined, // Re-check assigned user if allSystemUsers changed
                })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
                if (isLoading && isMounted) setIsLoading(false);
             }
@@ -205,7 +210,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         projectListenerUnsubscribe = undefined;
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router]);
+  }, [params.projectId, currentUser, authLoading, toast, router]); // Removed allSystemUsers as direct dependency
 
 
   const handleTaskCreated = (newTask: Task) => {
@@ -217,10 +222,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const taskIndex = originalTasks.findIndex(t => t.id === taskId);
     if (taskIndex === -1) return;
 
-    const updatedTask = { ...originalTasks[taskIndex], columnId: newColumnId };
-    const newTasks = [...originalTasks];
-    newTasks[taskIndex] = updatedTask;
-    setTasks(newTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
+    const updatedTaskLocal = { ...originalTasks[taskIndex], columnId: newColumnId };
+    const newTasksLocal = [...originalTasks];
+    newTasksLocal[taskIndex] = updatedTaskLocal;
+    setTasks(newTasksLocal.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
 
 
     try {
@@ -230,7 +235,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       setTasks(originalTasks); 
       toast({
         title: "Update Failed",
-        description: `Could not update column for "${updatedTask.title}". ${error.message || ""}`,
+        description: `Could not update column for "${updatedTaskLocal.title}". ${error.message || ""}`,
         variant: "destructive",
       });
     }
@@ -291,9 +296,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   const handleTaskUpdated = (updatedTaskData: Task) => {
     // RTDB listener will handle updating the main tasks list.
-    // No manual update needed here if listener is working correctly.
-    setIsEditTaskDialogOpen(false);
-    setTaskToEdit(null);
     toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.`});
   };
   
@@ -326,6 +328,27 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Delete Column Failed", description: error.message || "Could not delete column.", variant: "destructive" });
     } finally {
       setIsDeletingColumn(false);
+    }
+  };
+
+  const handleOpenDeleteTaskDialog = (task: EnrichedTask) => {
+    setTaskToDelete(task);
+    setIsDeleteTaskConfirmOpen(true);
+  };
+
+  const handleConfirmDeleteTask = async () => {
+    if (!taskToDelete) return;
+    setIsDeletingTask(true);
+    try {
+      await deleteTaskData(taskToDelete.id);
+      toast({ title: "Task Deleted", description: `Task "${taskToDelete.title}" has been deleted.` });
+      // RTDB listener should handle the UI update
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to delete task.", variant: "destructive" });
+    } finally {
+      setIsDeletingTask(false);
+      setIsDeleteTaskConfirmOpen(false);
+      setTaskToDelete(null);
     }
   };
 
@@ -462,6 +485,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 onTaskColumnChange={handleTaskColumnChange} 
                 onTaskCreated={handleTaskCreated}
                 onEditTask={handleOpenEditTaskDialog}
+                onDeleteTask={handleOpenDeleteTaskDialog}
                 onSaveColumnName={handleSaveColumnName}
                 onDeleteColumn={handleOpenDeleteColumnDialog}
                 isCEO={isCEO}
@@ -497,6 +521,26 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     <AlertDialogAction onClick={handleConfirmDeleteColumn} disabled={isDeletingColumn} className="bg-destructive hover:bg-destructive/90">
                         {isDeletingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         Delete Column
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    )}
+
+    {taskToDelete && (
+        <AlertDialog open={isDeleteTaskConfirmOpen} onOpenChange={setIsDeleteTaskConfirmOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Are you sure you want to delete this task?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        This action will permanently delete the task: <span className="font-semibold">{taskToDelete.title}</span>.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel onClick={() => setTaskToDelete(null)} disabled={isDeletingTask}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleConfirmDeleteTask} disabled={isDeletingTask} className="bg-destructive hover:bg-destructive/90">
+                        {isDeletingTask && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Delete Task
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>

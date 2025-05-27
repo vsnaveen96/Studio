@@ -4,7 +4,7 @@
 import type { User, ProjectColumn, EnrichedTask, Task } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { CalendarDays, MoreVertical, User as UserIcon, Edit2 } from "lucide-react";
+import { CalendarDays, MoreVertical, User as UserIcon, Edit2, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,19 +26,14 @@ interface TaskCardProps {
   projectColumns: ProjectColumn[];
   onColumnChange: (taskId: string, newColumnId: string) => void;
   onEditTask: (task: EnrichedTask) => void;
+  onDeleteTask: (task: EnrichedTask) => void; // New prop
 }
 
-export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: TaskCardProps) {
+export function TaskCard({ task, projectColumns, onColumnChange, onEditTask, onDeleteTask }: TaskCardProps) {
   const assignedUser = task.assignedUser;
   const isOverdue = task.dueDate && task.columnId !== projectColumns.find(col => col.name === 'Completed')?.id ? isPast(parseISO(task.dueDate)) : false;
 
-  // Log the assignedUser object when the TaskCard renders
-  if (assignedUser) {
-    console.log(`[TaskCard] Task: "${task.title}", Assigned User:`, JSON.parse(JSON.stringify(assignedUser)));
-  } else if (task.assignedTo) {
-    console.log(`[TaskCard] Task: "${task.title}", assignedTo ID: ${task.assignedTo}, but assignedUser object is undefined.`);
-  }
-
+  // console.log(`[TaskCard] Task: "${task.title}", Assigned User:`, JSON.parse(JSON.stringify(assignedUser)));
 
   return (
     <Card className={cn(
@@ -61,6 +56,10 @@ export function TaskCard({ task, projectColumns, onColumnChange, onEditTask }: T
               <DropdownMenuItem onClick={() => onEditTask(task)}>
                 <Edit2 className="mr-2 h-4 w-4" />
                 Edit Task
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onDeleteTask(task)} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete Task
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel>Move to Column</DropdownMenuLabel>
