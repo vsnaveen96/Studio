@@ -180,7 +180,10 @@ export const getGroups = async (currentUser: User | null): Promise<Group[]> => {
       return allGroups.filter(group => {
         if (group.memberAccess === 'all' || !group.memberAccess) return true; // Default to all if not set
         if (group.memberAccess === 'only_me') return group.createdBy === currentUser.id;
-        if (group.memberAccess === 'selected') return group.members?.includes(currentUser.id);
+        if (group.memberAccess === 'selected') {
+            // Ensure group.members is an array before calling includes
+            return Array.isArray(group.members) && group.members.includes(currentUser.id);
+        }
         return false;
       });
     }
@@ -222,6 +225,9 @@ export const addGroup = async (
   let membersToStore: string[] = [];
   if (memberAccess === 'selected' && selectedMemberIds) {
     membersToStore = selectedMemberIds;
+    if (!membersToStore.includes(creatorUserId)) { // Ensure creator is part of selected members
+      membersToStore.push(creatorUserId);
+    }
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
   }
@@ -235,7 +241,7 @@ export const addGroup = async (
   };
   try {
     await set(newGroupRef, newGroupData);
-    return { id: newGroupId, ...newGroupData }; 
+    return { id: newGroupId, ...newGroupData, members: membersToStore }; 
   } catch (error: any) {
     console.error(`Error adding group ${groupName}:`, error);
     throw error;
@@ -270,12 +276,16 @@ export const editGroup = async (
     if (newMemberAccess) {
       updates.memberAccess = newMemberAccess;
       let membersToStore: string[] = [];
-      if (newMemberAccess === 'selected' && newSelectedMemberIds) {
-        membersToStore = newSelectedMemberIds;
-      } else if (newMemberAccess === 'only_me' && groupData.createdBy) { // Assuming createdBy exists
+      if (newMemberAccess === 'selected') {
+        membersToStore = newSelectedMemberIds || [];
+        if (groupData.createdBy && !membersToStore.includes(groupData.createdBy)) { // Ensure creator is part of selected members
+            membersToStore.push(groupData.createdBy);
+        }
+      } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
       }
-      updates.members = membersToStore.length > 0 ? membersToStore : undefined;
+      // For 'all', membersToStore remains empty, leading to null below
+      updates.members = membersToStore.length > 0 ? membersToStore : null;
     }
 
 
@@ -310,7 +320,6 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
       const projectsData = projectsInGroupSnapshot.val();
       const deleteProjectPromises: Promise<boolean>[] = [];
       Object.keys(projectsData).forEach(projectId => {
-        // Assuming deleteProject also checks permissions or is called by an authorized user contextually
         deleteProjectPromises.push(deleteProject(currentUser, projectId)); 
       });
       await Promise.all(deleteProjectPromises);
@@ -384,7 +393,7 @@ export const addProject = async (
 
   if (creatorRole === 'CTO') {
     try {
-      const allUsers = await getUsers(); // getUsers now doesn't need currentUser
+      const allUsers = await getUsers(); 
       const ceo = allUsers.find(u => u.email === CEO_EMAIL);
       const cgo = allUsers.find(u => u.role === 'CGO'); 
       if (ceo) finalMembers.add(ceo.id);
@@ -405,7 +414,6 @@ export const addProject = async (
   try {
     await set(newProjectRef, newProjectData);
     
-    // Send notifications to project members
     for (const memberId of finalMembers) {
       if (memberId !== creatorUserId) { 
         sendUserNotification(memberId, {
@@ -449,7 +457,6 @@ export const editProject = async (
       if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
         canEdit = true; 
       } else if (projectData.createdBy === currentUser.id) {
-        // Allow CTO to edit projects they created, even if not in Saraswate Projects group
         canEdit = true;
       }
     }
@@ -465,8 +472,8 @@ export const editProject = async (
 
     if (newMembersInput !== undefined) {
       let finalNewMembers = new Set<string>(newMembersInput);
-      if (currentUser.role === 'CTO') {
-        finalNewMembers.add(currentUser.id); 
+      if (projectData.createdBy === currentUser.id && currentUser.role === 'CTO') { // If CTO is editing their own project
+        finalNewMembers.add(currentUser.id); // Ensure CTO remains
         try {
             const allUsers = await getUsers(); 
             const ceo = allUsers.find(u => u.email === CEO_EMAIL); 
@@ -476,11 +483,13 @@ export const editProject = async (
         } catch (e) {
             console.error("Error fetching users to ensure CEO/CGO in CTO edited project:", e);
         }
+      } else if (currentUser.email === CEO_EMAIL) {
+        // CEO can freely set members
       }
       updates.members = Array.from(finalNewMembers);
 
       const oldMembers = new Set(projectData.members || []);
-      const newlyAddedMembers = Array.from(finalNewMembers).filter(id => !oldMembers.has(id) && id !== currentUser.id);
+      const newlyAddedMembers = Array.from(finalNewMembers).filter(id => !oldMembers.has(id) && id !== currentUser.id); // Don't notify self
       for (const memberId of newlyAddedMembers) {
         sendUserNotification(memberId, {
           type: 'project_assignment',
@@ -649,7 +658,7 @@ export const addTask = async (
         const savedTaskData = taskSnapshot.val();
         const finalTask = { id: newTaskId, ...savedTaskData } as Task;
 
-        if (finalTask.assignedTo) {
+        if (finalTask.assignedTo && finalTask.assignedTo !== "unassigned") {
           sendUserNotification(finalTask.assignedTo, {
             type: 'task_assignment',
             title: "New Task Assigned",
@@ -870,7 +879,8 @@ export const dismissAllUserNotifications = async (userId: string): Promise<void>
     if (snapshot.exists()) {
         const updates: Record<string, any> = {};
         snapshot.forEach(childSnapshot => {
-            if (childSnapshot.val().type === 'announcement') {
+            // Only clear 'announcement' type notifications for now, or generalize if needed
+            if (childSnapshot.val().type === 'announcement') { 
                 updates[`${userNotificationsPath}/${childSnapshot.key}`] = null;
             }
         });
