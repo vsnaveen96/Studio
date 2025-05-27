@@ -35,7 +35,7 @@ export interface Task {
   description?: string;
   projectId: string;
   assignedTo?: string | null; // User ID, can be null
-  columnId: string; // Changed from status: TaskStatus
+  columnId: string; 
   dueDate?: string | null; // ISO date string, can be null
   createdAt?: number; // Timestamp (e.g., Date.now() or Firebase server timestamp)
 }
@@ -44,4 +44,29 @@ export interface Task {
 export interface EnrichedTask extends Task {
   projectName?: string;
   assignedUser?: User; // Full User object for assignee
+}
+
+export interface Announcement {
+  id: string;
+  message: string;
+  senderId: string; // CEO's ID
+  timestamp: number;
+  targetType: 'all' | 'selected';
+  targetUserIds?: string[]; // if targetType is 'selected'
+  // readBy?: { [userId: string]: boolean }; // Optional future enhancement
+}
+
+export interface UserNotification {
+  id: string; // Unique ID for this user-specific notification
+  type: 'announcement' | 'new_user_registration';
+  title: string; // e.g., "New Announcement" or "New User Registered"
+  messageSnippet: string; // For announcements, a snippet. For new users, could be "Name: John Doe"
+  timestamp: number;
+  isRead: boolean;
+  // For 'announcement' type
+  announcementId?: string; // Links back to the full announcement in /announcements
+  // For 'new_user_registration' type
+  newUserId?: string; // The ID of the newly registered user
+  newUserEmail?: string;
+  newUserName?: string;
 }

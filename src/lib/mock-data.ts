@@ -1,5 +1,5 @@
 
-import type { User, Group, Project, Task, ProjectColumn, EnrichedTask } from '@/types';
+import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification } from '@/types';
 import { db } from '@/lib/firebase'; 
 import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe } from 'firebase/database';
 
@@ -339,13 +339,12 @@ export const deleteProject = async (adminUser: User, projectId: string): Promise
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
   try {
-    // Delete tasks associated with the project from RTDB
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
     const tasksSnapshot = await get(tasksQuery);
     if (tasksSnapshot.exists()) {
       const updates: Record<string, any> = {};
       tasksSnapshot.forEach(childSnapshot => {
-        updates[`/tasks/${childSnapshot.key}`] = null; // Mark for deletion
+        updates[`/tasks/${childSnapshot.key}`] = null; 
       });
       await update(dbRef(db), updates);
     }
@@ -433,7 +432,6 @@ export const addTask = async (
     }
   }
 
-
   const newTaskData: Omit<Task, 'id' | 'createdAt'> & { createdAt: object } = {
     title,
     projectId,
@@ -451,7 +449,7 @@ export const addTask = async (
         return { 
           id: newTaskId, 
           ...savedTaskData
-        } as Task; // Ensure type assertion
+        } as Task;
     }
     throw new Error("Failed to confirm task creation in DB.");
   } catch (error: any) {
@@ -470,7 +468,16 @@ export const updateTask = async (
     if (!snapshot.exists()) {
       throw new Error("Task not found.");
     }
-    await update(taskRef, updates);
+    // Ensure `assignedTo` can be set to `null` if that's the intent
+    const finalUpdates = {...updates};
+    if (updates.hasOwnProperty('assignedTo') && (updates.assignedTo === undefined || updates.assignedTo === 'unassigned')) {
+        finalUpdates.assignedTo = null;
+    }
+    if (updates.hasOwnProperty('dueDate') && updates.dueDate === undefined) {
+        finalUpdates.dueDate = null;
+    }
+
+    await update(taskRef, finalUpdates);
     const updatedSnapshot = await get(taskRef);
     if (updatedSnapshot.exists()) {
       return { id: taskId, ...updatedSnapshot.val() } as Task;
@@ -482,7 +489,6 @@ export const updateTask = async (
   return undefined;
 };
 
-
 export const updateTaskColumnId = async (taskId: string, newColumnId: string): Promise<{ id: string; columnId: string }> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
   try {
@@ -490,23 +496,6 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
     return { id: taskId, columnId: newColumnId }; 
   } catch (error: any) {
     console.error(`Error updating task ${taskId} columnId to ${newColumnId}:`, error);
-    throw error;
-  }
-};
-
-
-export const updateTaskAssignment = async (taskId: string, assignedTo?: string): Promise<Task | undefined> => {
-  const taskRef = dbRef(db, `tasks/${taskId}`);
-  try {
-    const snapshot = await get(taskRef);
-    if (!snapshot.exists()) return undefined;
-
-    await update(taskRef, { assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null });
-    
-    const updatedSnapshot = await get(taskRef);
-    return updatedSnapshot.exists() ? { id: taskId, ...updatedSnapshot.val() } as Task : undefined;
-  } catch (error: any) {
-    console.error(`Error updating task ${taskId} assignment:`, error);
     throw error;
   }
 };
@@ -540,4 +529,110 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
     }
   }
   return projectData;
+};
+
+// --- Announcement and Notification Functions ---
+export const addAnnouncement = async (
+  ceoUser: User,
+  message: string,
+  targetType: 'all' | 'selected',
+  selectedUserIds?: string[]
+): Promise<void> => {
+  if (ceoUser.email !== CEO_EMAIL) {
+    throw new Error("Unauthorized: Only CEO can send announcements.");
+  }
+
+  const announcementsRef = dbRef(db, 'announcements');
+  const newAnnouncementRef = push(announcementsRef);
+  const newAnnouncementId = newAnnouncementRef.key;
+  if (!newAnnouncementId) throw new Error("Failed to generate announcement ID");
+
+  const announcementData: Omit<Announcement, 'id'> = {
+    message,
+    senderId: ceoUser.id,
+    timestamp: serverTimestamp() as unknown as number, // Will be replaced by server
+    targetType,
+    ...(targetType === 'selected' && { targetUserIds: selectedUserIds || [] }),
+  };
+
+  await set(newAnnouncementRef, announcementData);
+
+  let finalTargetUserIds: string[] = [];
+  if (targetType === 'all') {
+    const allUsers = await getUsers();
+    finalTargetUserIds = allUsers.map(u => u.id);
+  } else {
+    finalTargetUserIds = selectedUserIds || [];
+  }
+
+  const notificationPromises = finalTargetUserIds.map(userId => {
+    const userNotificationsRef = dbRef(db, `user_notifications/${userId}`);
+    const newNotificationRef = push(userNotificationsRef);
+    const newNotificationId = newNotificationRef.key;
+    if (!newNotificationId) return Promise.resolve(); // Should not happen
+
+    const userNotificationData: Omit<UserNotification, 'id'> = {
+      type: 'announcement',
+      title: "New Announcement",
+      messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
+      timestamp: serverTimestamp() as unknown as number, // Will be replaced by server
+      isRead: false,
+      announcementId: newAnnouncementId,
+    };
+    return set(newNotificationRef, userNotificationData);
+  });
+
+  await Promise.all(notificationPromises);
+};
+
+
+export const markUserNotificationAsRead = async (userId: string, notificationId: string): Promise<void> => {
+  const notificationRef = dbRef(db, `user_notifications/${userId}/${notificationId}`);
+  try {
+    await update(notificationRef, { isRead: true });
+  } catch (error) {
+    console.error(`Error marking notification ${notificationId} as read for user ${userId}:`, error);
+    throw error;
+  }
+};
+
+export const dismissUserNotification = async (userId: string, notificationId: string): Promise<void> => {
+  const notificationRef = dbRef(db, `user_notifications/${userId}/${notificationId}`);
+  try {
+    await remove(notificationRef);
+  } catch (error) {
+    console.error(`Error dismissing notification ${notificationId} for user ${userId}:`, error);
+    throw error;
+  }
+};
+
+export const dismissAllUserNotifications = async (userId: string): Promise<void> => {
+  const userNotificationsPath = `user_notifications/${userId}`;
+  try {
+    await remove(dbRef(db, userNotificationsPath));
+  } catch (error) {
+    console.error(`Error dismissing all notifications for user ${userId}:`, error);
+    throw error;
+  }
+};
+
+// This is for the CEO's new user registration notifications specifically
+export const dismissCeoNewUserRegistrationNotification = async (newUserId: string): Promise<void> => {
+    const notificationRef = dbRef(db, `notifications/ceo_new_users/${newUserId}`);
+    try {
+        await remove(notificationRef);
+    } catch (error) {
+        console.error(`Error dismissing new user registration notification for ${newUserId}:`, error);
+        throw error;
+    }
+};
+
+export const dismissAllCeoNewUserRegistrationNotifications = async (): Promise<void> => {
+    const notificationsPath = `notifications/ceo_new_users`;
+    try {
+        await remove(dbRef(db, notificationsPath));
+    } catch (error) {
+        console.error(`Error dismissing all new user registration notifications:`, error);
+        throw error;
+    }
 };
