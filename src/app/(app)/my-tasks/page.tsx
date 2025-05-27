@@ -50,10 +50,18 @@ function TaskItem({ task }: { task: EnrichedTask }) {
          {task.assignedUser && (
           <div className="flex items-center gap-2">
             <Avatar className="h-6 w-6">
-              <AvatarImage src={task.assignedUser.avatarUrl} alt={task.assignedUser.name} data-ai-hint={task.assignedUser.dataAiHint as string}/>
-              <AvatarFallback>{task.assignedUser.name.charAt(0)}</AvatarFallback>
+              <AvatarImage 
+                src={task.assignedUser.avatarUrl || undefined} 
+                alt={task.assignedUser.name || "User"} 
+                data-ai-hint={task.assignedUser.dataAiHint || "person"}
+              />
+              <AvatarFallback>
+                {task.assignedUser.name && task.assignedUser.name.length > 0
+                  ? task.assignedUser.name.charAt(0).toUpperCase()
+                  : "U"}
+              </AvatarFallback>
             </Avatar>
-            Assigned to: {task.assignedUser.name}
+            Assigned to: {task.assignedUser.name || "N/A"}
           </div>
         )}
       </CardContent>
@@ -73,7 +81,7 @@ export default function MyTasksPage() {
         const userTasks = await getTasksByUserId(currentUser.id);
         const enrichedTasks = await Promise.all(userTasks.map(async task => {
           const project = await getProjectById(task.projectId);
-          const assignedUser = getUserById(task.assignedTo);
+          const assignedUser = await getUserById(task.assignedTo);
           return { ...task, projectName: project?.name, assignedUser };
         }));
         setTasks(enrichedTasks);
@@ -124,3 +132,4 @@ export default function MyTasksPage() {
     </div>
   );
 }
+
