@@ -5,7 +5,7 @@ import type { Task, User, TaskStatus } from "@/types"; // User is implicitly use
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { CalendarDays, Edit2 } from "lucide-react";
+import { CalendarDays, Edit2, User as UserIcon } from "lucide-react"; // Added UserIcon for fallback
 // getUserById is no longer needed here as enriched task will be passed
 import {
   DropdownMenu,
@@ -33,6 +33,15 @@ interface TaskCardProps {
 
 export function TaskCard({ task, onStatusChange, onAssignUser }: TaskCardProps) {
   const assignedUser = task.assignedUser; // Directly use from enriched task
+
+  // Safe access to assignedUser properties
+  const assignedUserName = assignedUser?.name || "N/A";
+  const assignedUserAvatarUrl = assignedUser?.avatarUrl || undefined; // Keep undefined if null for AvatarImage
+  const assignedUserDataAiHint = assignedUser?.dataAiHint || "person";
+  const assignedUserFallbackChar = 
+    assignedUser?.name && assignedUser.name.length > 0 
+      ? assignedUser.name.charAt(0).toUpperCase() 
+      : <UserIcon className="h-3 w-3 text-muted-foreground" />; // Use UserIcon if no name
 
   return (
     <Card className="mb-3 hover:shadow-lg transition-shadow duration-200 bg-card">
@@ -73,17 +82,23 @@ export function TaskCard({ task, onStatusChange, onAssignUser }: TaskCardProps) 
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Avatar className="h-6 w-6 border-2 border-background">
-                    <AvatarImage src={assignedUser.avatarUrl} alt={assignedUser.name} data-ai-hint={assignedUser.dataAiHint as string} />
-                    <AvatarFallback>{assignedUser.name?.charAt(0).toUpperCase()}</AvatarFallback>
+                    <AvatarImage 
+                      src={assignedUserAvatarUrl} 
+                      alt={assignedUserName} // Use safe name
+                      data-ai-hint={assignedUserDataAiHint} // Use safe hint
+                    />
+                    <AvatarFallback>{assignedUserFallbackChar}</AvatarFallback>
                   </Avatar>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">
-                  <p>{assignedUser.name}</p>
+                  <p>{assignedUserName}</p> {/* Use safe name */}
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
           ) : (
-             <div className="w-6 h-6 rounded-full bg-muted border-2 border-background flex items-center justify-center text-muted-foreground text-xs">?</div>
+             <div className="w-6 h-6 rounded-full bg-muted border-2 border-background flex items-center justify-center text-muted-foreground text-xs" title="Unassigned">
+               <UserIcon className="h-3 w-3" />
+             </div>
           )}
         </div>
       </CardContent>
@@ -114,3 +129,5 @@ const TooltipContent = React.forwardRef<
   />
 ))
 TooltipContent.displayName = TooltipPrimitive.Content.displayName
+
+    
