@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetClose, SheetTrigger } from "@/components/ui/sheet"; // Added SheetTrigger
+import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet"; // Added SheetHeader, SheetTitle
 import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState } from "react";
-import type { UserNotification as AppUserNotification } from "@/types"; // Renamed to avoid conflict
+import type { UserNotification as AppUserNotification, User as AppUser } from "@/types"; // Renamed to avoid conflict
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
 import { 
   dismissUserNotification, 
@@ -312,9 +312,13 @@ export function AppHeader() {
             <span className="sr-only">Toggle navigation menu</span>
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="md:hidden">
-          <nav className="grid gap-6 text-lg font-medium">
-            <AppLogo className="mb-4"/>
+        <SheetContent side="left" className="md:hidden p-0"> {/* Removed default padding */}
+          <SheetHeader className="p-4 border-b">
+             <SheetTitle>
+                <AppLogo />
+             </SheetTitle>
+          </SheetHeader>
+          <nav className="grid gap-6 text-lg font-medium p-4"> {/* Added padding here */}
             {currentUser && navItems.map(item => ( 
                <SheetClose asChild key={item.href}>
                  <Link
@@ -333,7 +337,7 @@ export function AppHeader() {
         </SheetContent>
       </Sheet>
       <div className="ml-auto flex items-center gap-2">
-        {isCEO && (
+        {isCEO && currentUser && (
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -379,7 +383,7 @@ export function AppHeader() {
                       )}
                       onSelect={(e) => e.preventDefault()} // Prevent closing on item click
                     >
-                      <div className="flex-grow mr-2" onClick={!notification.isRead && !notification.isCeoNewUserReg ? () => handleMarkAnnouncementRead(notification.id) : undefined}>
+                      <div className="flex-grow mr-2" onClick={!notification.isRead && !notification.isCeoNewUserReg && !notification.announcementId ? () => handleMarkAnnouncementRead(notification.id) : undefined}>
                         <p className="text-sm font-medium flex items-center">
                            {notification.type === 'announcement' && <Megaphone className="h-4 w-4 mr-1.5 text-primary" />}
                            {notification.type === 'new_user_registration' && <Users className="h-4 w-4 mr-1.5 text-green-600" />}
@@ -439,7 +443,7 @@ export function AppHeader() {
                       <DropdownMenuSeparator />
                         {isCEO && ceoNewUserRegNotifications.length > 0 && (
                             <DropdownMenuItem onClick={handleDismissAllCeoNewUserReg} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                <Trash2 className="mr-2 h-4 w-4" /> All Clear (New Users)
+                                <Trash2 className="mr-2 h-4 w-4" /> All Clear
                             </DropdownMenuItem>
                         )}
                         {userAnnouncements.length > 0 && (
@@ -470,5 +474,3 @@ export function AppHeader() {
     </header>
   );
 }
-
-    
