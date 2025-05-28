@@ -52,10 +52,10 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'leadIndex', label: 'Lead ID', defaultVisible: true },
   { key: 'clientName', label: 'Client Name', defaultVisible: true },
   { key: 'companyName', label: 'Company', defaultVisible: true },
-  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: true }, // Made defaultVisible true
+  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: true },
   { key: 'email', label: 'Email', defaultVisible: true },
   { key: 'phone', label: 'Phone', defaultVisible: false },
-  { key: 'country', label: 'Country', defaultVisible: true }, // Made defaultVisible true
+  { key: 'country', label: 'Country', defaultVisible: true },
   { key: 'status', label: 'Status', defaultVisible: true },
   { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true },
   { key: 'createdAt', label: 'Created At', defaultVisible: true },
@@ -69,22 +69,16 @@ export default function CrmPage() {
   const { currentUser } = useAuth();
   const { toast } = useToast();
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
-  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); // State for all users
-
+  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [isLoadingLeads, setIsLoadingLeads] = useState(true);
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
-
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
-  
   const [leadToEdit, setLeadToEdit] = useState<Lead | null>(null);
   const [isEditLeadDialogOpen, setIsEditLeadDialogOpen] = useState(false);
-
   const [leadToDelete, setLeadToDelete] = useState<Lead | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-
   const [updatingStatusLeadId, setUpdatingStatusLeadId] = useState<string | null>(null);
-
   const [orderedColumns, setOrderedColumns] = useState<ColumnConfig[]>(DEFAULT_COLUMN_CONFIGS);
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(() => {
     const initialVisibility: Record<string, boolean> = {};
@@ -93,16 +87,14 @@ export default function CrmPage() {
     });
     return initialVisibility;
   });
-
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
-  
   const [activeTab, setActiveTab] = useState<TabValue>("activeLeads");
 
   const fetchData = useCallback(async () => {
     setIsLoadingLeads(true);
-    setIsLoadingUsers(true);
+    setIsLoadingUsers(true); // Assume users also need fetching or re-fetching
     try {
       const fetchedLeads = await getLeads();
       setAllLeads(fetchedLeads);
@@ -148,10 +140,10 @@ export default function CrmPage() {
     try {
       await deleteLeadFromDB(leadToDelete.id);
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed.` });
-      setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id)); // Optimistic local update
+      setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id)); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
-      fetchData(); // Refetch on error
+      fetchData(); 
     } finally {
       setIsDeleting(false);
       setIsDeleteConfirmOpen(false);
@@ -165,7 +157,6 @@ export default function CrmPage() {
     try {
       await updateLead(leadId, { status: newStatus }, currentUser.id);
       
-      // Optimistic local update for faster tab switching
       setAllLeads(prevLeads =>
         prevLeads.map(l =>
           l.id === leadId
@@ -176,7 +167,7 @@ export default function CrmPage() {
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData(); // Re-fetch on error to ensure consistency
+      fetchData(); 
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -238,11 +229,11 @@ export default function CrmPage() {
     try {
       await deleteMultipleLeadsFromDB(selectedLeadIds);
       toast({ title: "Leads Deleted", description: `${selectedLeadIds.length} lead(s) have been removed.`});
-      setAllLeads(prevLeads => prevLeads.filter(l => !selectedLeadIds.includes(l.id))); // Optimistic local update
+      setAllLeads(prevLeads => prevLeads.filter(l => !selectedLeadIds.includes(l.id)));
       setSelectedLeadIds([]);
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete selected leads.", variant: "destructive"});
-      fetchData(); // Re-fetch on error
+      fetchData();
     } finally {
       setIsBulkDeleting(false);
       setIsBulkDeleteConfirmOpen(false);
@@ -259,7 +250,7 @@ export default function CrmPage() {
     dropped: allLeads.filter(lead => droppedStatuses.includes(lead.status)),
   };
   
-  const renderCellContent = (lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number) => {
+  const renderCellContent = (lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number, currentTabKey: TabValue) => {
     switch (columnKey) {
       case 'select':
         return (
@@ -270,7 +261,10 @@ export default function CrmPage() {
           />
         );
       case 'leadIndex':
-        return <span className="font-mono text-xs truncate" title={lead.id}>L-{leadIndex + 1}</span>;
+        let prefix = 'L-';
+        if (currentTabKey === 'customers') prefix = 'C-';
+        else if (currentTabKey === 'dropped') prefix = 'D-';
+        return <span className="font-mono text-xs truncate" title={lead.id}>{prefix}{leadIndex + 1}</span>;
       case 'clientName':
         return <span className="font-medium">{lead.clientName}</span>;
       case 'companyName':
@@ -374,7 +368,7 @@ export default function CrmPage() {
                     <TableRow key={lead.id} data-state={selectedLeadIds.includes(lead.id) ? "selected" : ""}>
                       {displayedColumns.map(colConfig => (
                         <TableCell key={`${lead.id}-${colConfig.key}`}>
-                          {renderCellContent(lead, colConfig.key, leadIndex)}
+                          {renderCellContent(lead, colConfig.key, leadIndex, tabKey)}
                         </TableCell>
                       ))}
                       <TableCell className="text-right">
@@ -553,3 +547,4 @@ export default function CrmPage() {
     </>
   );
 }
+
