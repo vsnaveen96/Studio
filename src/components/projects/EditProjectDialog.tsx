@@ -17,11 +17,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { editProject as editProjectData, getUsers } from "@/lib/mock-data";
 import type { Project, User } from "@/types";
-import { Loader2 } from "lucide-react";
+import { Loader2, User as UserIconLucide, Settings } from "lucide-react"; // User renamed to avoid conflict
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { docCategoriesForProjectPage as DOC_CATEGORIES_CONFIG } from "@/app/(app)/projects/[projectId]/page"; // Import categories
 
 const CEO_EMAIL = "ceo@saraswate.com";
+const ASSIGNABLE_ROLES_FOR_DOCS: ('CGO' | 'CTO' | 'Developer' | 'CRM Manager')[] = ['CGO', 'CTO', 'Developer', 'CRM Manager'];
 
 
 interface EditProjectDialogProps {
@@ -37,6 +39,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
   const [description, setDescription] = useState("");
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
+  const [docCategoryAccess, setDocCategoryAccess] = useState<Record<string, string[]>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const { toast } = useToast();
@@ -46,6 +49,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
       setProjectName(project.name);
       setDescription(project.description || "");
       setTeamMembers(project.members || []);
+      setDocCategoryAccess(project.docCategoryAccess || {});
     }
   }, [project]);
 
@@ -56,9 +60,6 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         try {
           let users = await getUsers();
            if (currentUser.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
-             // CTO editing their own project can only add/remove Developers.
-             // CEO/CGO (if auto-added) should not be unselectable by CTO from here.
-             // The backend logic in editProject will ensure CEO/CGO are preserved if they were originally there.
              users = users.filter(user => user.roles?.includes('Developer') || user.id === currentUser.id || project?.members.includes(user.id));
            }
           setAvailableUsers(users);
@@ -81,6 +82,16 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     );
   };
 
+  const handleDocAccessToggle = (categoryId: string, role: string) => {
+    setDocCategoryAccess(prev => {
+      const currentRolesForCategory = prev[categoryId] || [];
+      const newRolesForCategory = currentRolesForCategory.includes(role)
+        ? currentRolesForCategory.filter(r => r !== role)
+        : [...currentRolesForCategory, role];
+      return { ...prev, [categoryId]: newRolesForCategory };
+    });
+  };
+
   const handleSubmit = async () => {
     if (!project || !currentUser) {
       toast({ title: "Error", description: "User or project data missing.", variant: "destructive" });
@@ -92,7 +103,16 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     }
     setIsLoading(true);
     try {
-      const updatedProject = await editProjectData(currentUser, project.id, projectName, description, teamMembers);
+      // Pass docCategoryAccess to editProjectData
+      const updatedProject = await editProjectData(
+        currentUser,
+        project.id,
+        projectName,
+        description,
+        teamMembers,
+        project.columns, // Pass existing columns
+        docCategoryAccess
+      );
       if (updatedProject) {
         onProjectUpdated(updatedProject);
         toast({ title: "Project Updated", description: `Project "${updatedProject.name}" has been successfully updated.` });
@@ -111,17 +131,19 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
 
   const canCurrentUserEditMembers = currentUser?.email === CEO_EMAIL ||
                                    (currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id);
+  const isCEO = currentUser?.email === CEO_EMAIL;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>Edit Project: {project.name}</DialogTitle>
           <DialogDescription>
             Modify the project's details below.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-4">
+        <ScrollArea className="max-h-[calc(80vh-150px)] p-1 pr-3 -mr-1">
+        <div className="grid gap-6 py-4 pr-2"> {/* Increased gap */}
           <div className="space-y-2">
             <Label htmlFor="editProjectNameDialog">Project Name</Label>
             <Input
@@ -149,15 +171,14 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
             ) : availableUsers.length === 0 ? (
                 <p className="text-sm text-muted-foreground italic p-2 border rounded-md">No users available for assignment.</p>
             ) : (
-            <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
+            <ScrollArea className="h-32 rounded-md border p-2">
               <div className="space-y-2">
                 {availableUsers.map(user => {
-                  const isCEO = user.email === CEO_EMAIL;
-                  const isCGO = user.roles?.includes('CGO');
-                  // CTO cannot deselect CEO or CGO if they were part of original auto-added members
+                  const isUserCEO = user.email === CEO_EMAIL;
+                  const isUserCGO = user.roles?.includes('CGO');
                   const isUnselectableByCTO = currentUser?.roles?.includes('CTO') &&
                                              project?.createdBy === currentUser.id &&
-                                             (isCEO || isCGO) &&
+                                             (isUserCEO || isUserCGO) &&
                                              project.members?.includes(user.id);
 
 
@@ -185,8 +206,44 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
                 </p>
             )}
           </div>
+
+          {isCEO && (
+            <div className="space-y-4 border-t pt-4 mt-4">
+              <h3 className="text-md font-semibold flex items-center">
+                <Settings className="mr-2 h-5 w-5 text-primary" />
+                Document Category Access
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Configure which roles can view specific document categories for this project. "Invoices" are always CEO-only.
+              </p>
+              {DOC_CATEGORIES_CONFIG.filter(cat => cat.id !== 'invoices').map(category => (
+                <div key={category.id} className="space-y-1.5 p-2 border rounded-md">
+                  <Label className="font-medium text-sm">{category.title}</Label>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                    {ASSIGNABLE_ROLES_FOR_DOCS.map(role => (
+                      <div key={role} className="flex items-center space-x-2">
+                        <Checkbox
+                          id={`doc-access-${project.id}-${category.id}-${role}`}
+                          checked={docCategoryAccess[category.id]?.includes(role)}
+                          onCheckedChange={() => handleDocAccessToggle(category.id, role)}
+                          disabled={isLoading}
+                        />
+                        <Label
+                          htmlFor={`doc-access-${project.id}-${category.id}-${role}`}
+                          className="text-xs font-normal cursor-pointer"
+                        >
+                          {role}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-        <DialogFooter>
+        </ScrollArea>
+        <DialogFooter className="pt-4 border-t mt-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>

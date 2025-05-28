@@ -34,6 +34,7 @@ export interface Project {
   members: string[];
   columns?: ProjectColumn[];
   createdBy?: string;
+  docCategoryAccess?: Record<string, ('CGO' | 'CTO' | 'Developer' | 'CRM Manager')[]>;
 }
 
 export interface Task {
@@ -110,7 +111,7 @@ export interface Lead {
   email?: string;
   phone?: string;
   address?: string;
-  projectIds?: string[]; // Changed from projects: string[]
+  projectIds?: string[];
   country?: string;
   notes?: string;
   status: LeadStatus;
