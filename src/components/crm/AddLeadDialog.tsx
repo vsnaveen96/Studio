@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -21,13 +21,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { addLead } from "@/lib/mock-data";
-import type { Lead, User, LeadStatus } from "@/types";
+import { addLead, getGroups, getAllProjects } from "@/lib/mock-data";
+import type { Lead, User, LeadStatus, Project, Group } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { CalendarIcon, Loader2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
+
+const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
 
 interface AddLeadDialogProps {
   isOpen: boolean;
@@ -43,7 +46,7 @@ const leadSchema = z.object({
   email: z.string().email("Invalid email address").optional().or(z.literal('')),
   phone: z.string().optional(),
   address: z.string().optional(),
-  projects: z.string().optional(), // Storing as comma-separated string for simplicity
+  projectIds: z.array(z.string()).optional(), // Changed from projects: z.string()
   country: z.string().optional(),
   notes: z.string().optional(),
   status: z.custom<LeadStatus>((val) => LEAD_STATUSES.includes(val as LeadStatus), {
@@ -57,12 +60,16 @@ type LeadFormData = z.infer<typeof leadSchema>;
 export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: AddLeadDialogProps) {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [saraswateProjects, setSaraswateProjects] = useState<Project[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
 
   const {
     control,
     handleSubmit,
     reset,
     formState: { errors },
+    setValue,
+    watch
   } = useForm<LeadFormData>({
     resolver: zodResolver(leadSchema),
     defaultValues: {
@@ -72,7 +79,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
       email: "",
       phone: "",
       address: "",
-      projects: "",
+      projectIds: [],
       country: "",
       notes: "",
       status: "Lead",
@@ -80,19 +87,49 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
     },
   });
 
+  const selectedProjectIds = watch("projectIds") || [];
+
+  useEffect(() => {
+    const fetchSaraswateProjects = async () => {
+      if (!isOpen) return;
+      setIsLoadingProjects(true);
+      try {
+        const groups = await getGroups(null); // Fetch all groups
+        const saraswateGroup = groups.find(g => g.name === SARASWATE_PROJECTS_GROUP_NAME);
+        if (saraswateGroup) {
+          const allProjects = await getAllProjects();
+          const filteredProjects = allProjects.filter(p => p.groupId === saraswateGroup.id);
+          setSaraswateProjects(filteredProjects);
+        } else {
+          setSaraswateProjects([]);
+          toast({ title: "Warning", description: `Group "${SARASWATE_PROJECTS_GROUP_NAME}" not found. Cannot list projects.`, variant: "default" });
+        }
+      } catch (error) {
+        console.error("Failed to fetch Saraswate projects:", error);
+        toast({ title: "Error", description: "Could not load projects for assignment.", variant: "destructive" });
+        setSaraswateProjects([]);
+      } finally {
+        setIsLoadingProjects(false);
+      }
+    };
+
+    fetchSaraswateProjects();
+  }, [isOpen, toast]);
+
   const onSubmit = async (data: LeadFormData) => {
     setIsSubmitting(true);
     try {
       const leadPayload: Omit<Lead, "id" | "createdAt"> = {
         ...data,
-        projects: data.projects ? data.projects.split(',').map(p => p.trim()).filter(p => p) : [],
+        projectIds: data.projectIds || [],
         lastContactDate: data.lastContactDate ? data.lastContactDate.toISOString() : null,
-        lastContactBy: data.lastContactDate ? currentUser.id : null, // Changed undefined to null
+        lastContactBy: data.lastContactDate ? currentUser.id : null,
       };
       await addLead(leadPayload, currentUser.id);
       toast({ title: "Lead Added", description: `${data.clientName} has been added to your leads.` });
       onLeadAdded();
       reset();
+      setSaraswateProjects([]); // Clear fetched projects too
       onClose();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to add lead.", variant: "destructive" });
@@ -104,7 +141,16 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
   const handleClose = () => {
     if (isSubmitting) return;
     reset();
+    setSaraswateProjects([]);
     onClose();
+  };
+
+  const handleProjectSelection = (projectId: string) => {
+    const currentSelected = selectedProjectIds;
+    const newSelected = currentSelected.includes(projectId)
+      ? currentSelected.filter(id => id !== projectId)
+      : [...currentSelected, projectId];
+    setValue("projectIds", newSelected, { shouldValidate: true, shouldDirty: true });
   };
 
   return (
@@ -117,7 +163,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)}>
-          <ScrollArea className="max-h-[calc(80vh-150px)] p-1 pr-3 -mr-1"> {/* Adjusted for padding */}
+          <ScrollArea className="max-h-[calc(80vh-150px)] p-1 pr-3 -mr-1">
             <div className="grid gap-4 py-4 pr-2">
               {/* Basic Info */}
               <div className="grid md:grid-cols-2 gap-4">
@@ -189,14 +235,37 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
                 />
               </div>
 
-              {/* Projects */}
+              {/* Link Projects */}
               <div className="space-y-1.5">
-                <Label htmlFor="projects">Projects (comma-separated)</Label>
-                <Controller
-                  name="projects"
-                  control={control}
-                  render={({ field }) => <Input id="projects" placeholder="Website Redesign, Mobile App Dev" {...field} />}
-                />
+                <Label>Link Projects from "{SARASWATE_PROJECTS_GROUP_NAME}"</Label>
+                {isLoadingProjects ? (
+                  <div className="flex items-center justify-center h-24 border rounded-md">
+                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                  </div>
+                ) : saraswateProjects.length === 0 ? (
+                  <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
+                    No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
+                  </p>
+                ) : (
+                  <ScrollArea className="h-32 rounded-md border p-2">
+                    <div className="space-y-1">
+                      {saraswateProjects.map(project => (
+                        <div key={project.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`project-link-${project.id}`}
+                            checked={selectedProjectIds.includes(project.id)}
+                            onCheckedChange={() => handleProjectSelection(project.id)}
+                            disabled={isSubmitting}
+                          />
+                          <Label htmlFor={`project-link-${project.id}`} className="font-normal cursor-pointer">
+                            {project.name}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+                {errors.projectIds && <p className="text-xs text-destructive">{errors.projectIds.message}</p>}
               </div>
               
               {/* Status & Contact Date */}

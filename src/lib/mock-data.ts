@@ -45,7 +45,7 @@ export const getUsers = async (): Promise<User[]> => {
       return Object.keys(usersData).map(key => ({
         id: key,
         ...usersData[key],
-        roles: usersData[key].roles || [], // Ensure roles is an array
+        roles: usersData[key].roles || [],
       } as User));
     }
     return [];
@@ -84,7 +84,7 @@ export const updateUserRoles = async (userId: string, newRoles: User['roles'] | 
       throw new Error("User not found.");
     }
     
-    const rolesToStore = newRoles === null || newRoles.length === 0 ? null : newRoles; // Store null if empty array
+    const rolesToStore = newRoles === null || newRoles.length === 0 ? null : newRoles;
     await update(userToUpdateRef, { roles: rolesToStore });
 
     const updatedUserSnapshot = await get(userToUpdateRef);
@@ -176,10 +176,10 @@ export const getGroups = async (currentUser: User | null): Promise<Group[]> => {
       }
 
       return allGroups.filter(group => {
-        if (group.memberAccess === 'all' || !group.memberAccess) return true;
+        if (!group.memberAccess || group.memberAccess === 'all') return true;
         if (group.memberAccess === 'only_me') return group.createdBy === currentUser.id;
         if (group.memberAccess === 'selected') {
-            return Array.isArray(group.members) && group.members.includes(currentUser.id);
+            return Array.isArray(group.members) && (group.members.includes(currentUser.id) || group.createdBy === currentUser.id);
         }
         return false;
       });
@@ -201,7 +201,8 @@ export const getGroupById = async (groupId: string): Promise<Group | undefined> 
   } catch (error: any) {
     console.error(`Error fetching group ${groupId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      throw error;
+      // throw error; // Re-throwing might be too aggressive for a simple getter
+      return undefined;
     }
     return undefined;
   }
@@ -306,12 +307,10 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
     if (!groupSnapshot.exists()) {
       throw new Error("Group not found.");
     }
-    const groupData = groupSnapshot.val() as Group;
 
      if (currentUser.email !== CEO_EMAIL) {
       throw new Error("Unauthorized: Only CEO can delete groups.");
     }
-
 
     const projectsInGroupSnapshot = await get(query(dbRef(db, 'projects'), orderByChild('groupId'), equalTo(groupId)));
     const updates: Record<string, any> = {};
@@ -374,7 +373,6 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
     if (projectSnapshot.exists()) {
       let projectData = projectSnapshot.val();
-
       return {
         id: projectId,
         ...projectData,
@@ -385,7 +383,8 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
   } catch (error: any) {
     console.error(`Error fetching project ${projectId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      throw error;
+      // throw error;
+      return undefined;
     }
     return undefined;
   }
@@ -397,7 +396,7 @@ export const addProject = async (
   description: string | undefined,
   initialMembers: string[],
   creatorUserId: string,
-  creatorRoles?: User['roles'] // Changed from creatorRole
+  creatorRoles?: User['roles']
 ): Promise<Project> => {
   const projectsRef = dbRef(db, 'projects');
   const newProjectRef = push(projectsRef);
@@ -410,10 +409,10 @@ export const addProject = async (
   if (creatorRoles?.includes('CTO')) {
     try {
       const allUsers = await getUsers();
-      const ceo = allUsers.find(u => u.email === CEO_EMAIL); // CEO identified by email
-      const cgo = allUsers.find(u => u.roles?.includes('CGO'));
+      const ceo = allUsers.find(u => u.email === CEO_EMAIL);
+      const cgoUsers = allUsers.filter(u => u.roles?.includes('CGO'));
       if (ceo) finalMembers.add(ceo.id);
-      if (cgo) finalMembers.add(cgo.id);
+      cgoUsers.forEach(cgo => finalMembers.add(cgo.id));
     } catch (e) {
       console.error("Error fetching users to auto-add CEO/CGO to CTO project:", e);
     }
@@ -472,6 +471,8 @@ export const editProject = async (
     } else if (currentUser.roles?.includes('CTO')) {
        if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
          canEdit = true;
+       } else if (projectData.createdBy === currentUser.id) { // CTO can edit their own created projects
+         canEdit = true;
        }
     }
 
@@ -486,15 +487,14 @@ export const editProject = async (
 
     if (newMembersInput !== undefined) {
       let finalNewMembers = new Set<string>(newMembersInput);
-      // If editor is CTO and it's the Saraswate Projects group, ensure CTO, CEO, CGO are preserved/added
-      if (currentUser.roles?.includes('CTO') && parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
-        finalNewMembers.add(currentUser.id); // Add self (CTO)
+      if (currentUser.roles?.includes('CTO') && ( (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) || projectData.createdBy === currentUser.id) ) {
+        finalNewMembers.add(currentUser.id); 
         try {
             const allUsers = await getUsers();
             const ceo = allUsers.find(u => u.email === CEO_EMAIL);
-            const cgo = allUsers.find(u => u.roles?.includes('CGO'));
+            const cgoUsers = allUsers.filter(u => u.roles?.includes('CGO'));
             if (ceo) finalNewMembers.add(ceo.id);
-            if (cgo) finalNewMembers.add(cgo.id);
+            cgoUsers.forEach(cgo => finalNewMembers.add(cgo.id));
         } catch (e) {
             console.error("Error fetching users to ensure CEO/CGO in CTO edited project:", e);
         }
@@ -551,7 +551,7 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     if (currentUser.email === CEO_EMAIL) {
       canDelete = true;
     } else if (currentUser.roles?.includes('CTO')) {
-      if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
+      if ((parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) || projectData.createdBy === currentUser.id) {
           canDelete = true;
       }
     }
@@ -799,7 +799,8 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
   } catch (error: any) {
     console.error(`Error fetching task ${taskId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-        throw error;
+        // throw error;
+        return undefined;
     }
     return undefined;
   }
@@ -873,7 +874,8 @@ export const getTaskComments = async (taskId: string): Promise<TaskComment[]> =>
   } catch (error: any) {
     console.error(`Error fetching comments for task ${taskId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      throw error;
+      // throw error;
+      return [];
     }
     return [];
   }
@@ -920,7 +922,7 @@ export const addAnnouncement = async (
         messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
         fullMessage: message,
         announcementId: newAnnouncementId,
-        navigateTo: '#',
+        navigateTo: '#', // Or a specific page to view all announcements
     });
   });
 
@@ -989,6 +991,7 @@ export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt'>, creatorI
 
   const fullLeadData: Omit<Lead, 'id'> & { createdAt: object, commentCount?: number } = {
     ...leadData,
+    projectIds: leadData.projectIds || [], // Ensure projectIds is an array
     createdAt: serverTimestamp(),
     commentCount: 0,
   };
@@ -1049,6 +1052,13 @@ export const updateLead = async (
         finalUpdates.lastContactBy = null;
       }
     }
+    if (updates.projectIds && !Array.isArray(updates.projectIds)) {
+      // This case should ideally not happen if forms send arrays
+      finalUpdates.projectIds = [];
+    } else if (updates.hasOwnProperty('projectIds') && !updates.projectIds) {
+      finalUpdates.projectIds = []; // Set to empty array if explicitly set to null/undefined
+    }
+
 
     await update(leadRef, finalUpdates);
     const updatedSnapshot = await get(leadRef);
@@ -1098,6 +1108,8 @@ export const updateMultipleLeadsStatus = async (
   const updates: Record<string, any> = {};
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}/status`] = newStatus;
+    // Note: We are not updating lastContactDate/By for bulk status changes to keep it simple.
+    // If needed, this could be added, perhaps setting lastContactDate to now.
   });
   try {
     await update(dbRef(db), updates);
@@ -1134,6 +1146,14 @@ export const addLeadComment = async (
     const leadCommentCountRef = dbRef(db, `crm/leads/${leadId}/commentCount`);
     await set(leadCommentCountRef, increment(1));
 
+    // Update last contact date for the lead
+    const leadRef = dbRef(db, `crm/leads/${leadId}`);
+    await update(leadRef, {
+      lastContactDate: serverTimestamp(),
+      lastContactBy: userId,
+    });
+
+
     const commentSnapshot = await get(newCommentRef);
     if (commentSnapshot.exists()) {
       return { id: newCommentId, ...commentSnapshot.val() } as LeadComment;
@@ -1160,7 +1180,8 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
   } catch (error: any) {
     console.error(`Error fetching comments for lead ${leadId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      throw error;
+      // throw error;
+      return [];
     }
     return [];
   }

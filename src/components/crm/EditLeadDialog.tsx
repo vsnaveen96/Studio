@@ -21,13 +21,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { updateLead } from "@/lib/mock-data";
-import type { Lead, User, LeadStatus } from "@/types";
+import { updateLead, getGroups, getAllProjects } from "@/lib/mock-data";
+import type { Lead, User, LeadStatus, Project, Group } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { CalendarIcon, Loader2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
+
+const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
 
 interface EditLeadDialogProps {
   isOpen: boolean;
@@ -44,7 +47,7 @@ const leadSchema = z.object({
   email: z.string().email("Invalid email address").optional().or(z.literal('')),
   phone: z.string().optional(),
   address: z.string().optional(),
-  projects: z.string().optional(),
+  projectIds: z.array(z.string()).optional(), // Changed from projects: z.string()
   country: z.string().optional(),
   notes: z.string().optional(),
   status: z.custom<LeadStatus>((val) => LEAD_STATUSES.includes(val as LeadStatus), {
@@ -58,12 +61,16 @@ type LeadFormData = z.infer<typeof leadSchema>;
 export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUser }: EditLeadDialogProps) {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [saraswateProjects, setSaraswateProjects] = useState<Project[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
 
   const {
     control,
     handleSubmit,
     reset,
-    formState: { errors, isDirty }, // Added isDirty to track form changes
+    formState: { errors, isDirty },
+    setValue,
+    watch
   } = useForm<LeadFormData>({
     resolver: zodResolver(leadSchema),
     defaultValues: {
@@ -73,13 +80,15 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
       email: "",
       phone: "",
       address: "",
-      projects: "",
+      projectIds: [],
       country: "",
       notes: "",
       status: "Lead",
       lastContactDate: null,
     },
   });
+  
+  const selectedProjectIds = watch("projectIds") || [];
 
   useEffect(() => {
     if (lead) {
@@ -90,7 +99,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         email: lead.email || "",
         phone: lead.phone || "",
         address: lead.address || "",
-        projects: lead.projects?.join(", ") || "",
+        projectIds: lead.projectIds || [],
         country: lead.country || "",
         notes: lead.notes || "",
         status: lead.status,
@@ -98,6 +107,33 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
       });
     }
   }, [lead, reset]);
+
+  useEffect(() => {
+    const fetchSaraswateProjects = async () => {
+      if (!isOpen) return;
+      setIsLoadingProjects(true);
+      try {
+        const groups = await getGroups(null); 
+        const saraswateGroup = groups.find(g => g.name === SARASWATE_PROJECTS_GROUP_NAME);
+        if (saraswateGroup) {
+          const allProjects = await getAllProjects();
+          const filteredProjects = allProjects.filter(p => p.groupId === saraswateGroup.id);
+          setSaraswateProjects(filteredProjects);
+        } else {
+          setSaraswateProjects([]);
+          console.warn(`Group "${SARASWATE_PROJECTS_GROUP_NAME}" not found.`);
+        }
+      } catch (error) {
+        console.error("Failed to fetch Saraswate projects:", error);
+        toast({ title: "Error", description: "Could not load projects for assignment.", variant: "destructive" });
+        setSaraswateProjects([]);
+      } finally {
+        setIsLoadingProjects(false);
+      }
+    };
+
+    fetchSaraswateProjects();
+  }, [isOpen, toast]);
 
   const onSubmit = async (data: LeadFormData) => {
     if (!lead) return;
@@ -110,15 +146,15 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
     try {
       const leadUpdates: Partial<Omit<Lead, "id" | "createdAt">> = {
         ...data,
-        projects: data.projects ? data.projects.split(',').map(p => p.trim()).filter(p => p) : [],
+        projectIds: data.projectIds || [],
         lastContactDate: data.lastContactDate ? data.lastContactDate.toISOString() : null,
-        // lastContactBy will be set by updateLead function if lastContactDate is changed
       };
       
       await updateLead(lead.id, leadUpdates, currentUser.id);
       toast({ title: "Lead Updated", description: `${data.clientName}'s details have been updated.` });
       onLeadUpdated();
-      onClose(); // Reset is handled by useEffect when lead changes or dialog closes
+      setSaraswateProjects([]);
+      onClose(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update lead.", variant: "destructive" });
     } finally {
@@ -128,8 +164,6 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
 
   const handleClose = () => {
     if (isSubmitting) return;
-    // Reset is handled by useEffect if lead changes, or on successful submit.
-    // If closing manually without submit, reset to original lead values.
     if (lead) {
          reset({
             clientName: lead.clientName,
@@ -138,17 +172,27 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
             email: lead.email || "",
             phone: lead.phone || "",
             address: lead.address || "",
-            projects: lead.projects?.join(", ") || "",
+            projectIds: lead.projectIds || [],
             country: lead.country || "",
             notes: lead.notes || "",
             status: lead.status,
             lastContactDate: lead.lastContactDate ? parseISO(lead.lastContactDate) : null,
         });
     } else {
-        reset(); // Reset to default if no lead (should not happen if dialog opens with a lead)
+        reset(); 
     }
+    setSaraswateProjects([]);
     onClose();
   };
+  
+  const handleProjectSelection = (projectId: string) => {
+    const currentSelected = selectedProjectIds;
+    const newSelected = currentSelected.includes(projectId)
+      ? currentSelected.filter(id => id !== projectId)
+      : [...currentSelected, projectId];
+    setValue("projectIds", newSelected, { shouldValidate: true, shouldDirty: true });
+  };
+
 
   if (!lead) return null;
 
@@ -233,13 +277,37 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                 />
               </div>
 
+              {/* Link Projects */}
               <div className="space-y-1.5">
-                <Label htmlFor="editProjects">Projects (comma-separated)</Label>
-                <Controller
-                  name="projects"
-                  control={control}
-                  render={({ field }) => <Input id="editProjects" {...field} />}
-                />
+                <Label>Link Projects from "{SARASWATE_PROJECTS_GROUP_NAME}"</Label>
+                {isLoadingProjects ? (
+                  <div className="flex items-center justify-center h-24 border rounded-md">
+                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                  </div>
+                ) : saraswateProjects.length === 0 ? (
+                  <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
+                    No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
+                  </p>
+                ) : (
+                  <ScrollArea className="h-32 rounded-md border p-2">
+                    <div className="space-y-1">
+                      {saraswateProjects.map(project => (
+                        <div key={project.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`edit-project-link-${project.id}`}
+                            checked={selectedProjectIds.includes(project.id)}
+                            onCheckedChange={() => handleProjectSelection(project.id)}
+                            disabled={isSubmitting}
+                          />
+                          <Label htmlFor={`edit-project-link-${project.id}`} className="font-normal cursor-pointer">
+                            {project.name}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+                 {errors.projectIds && <p className="text-xs text-destructive">{errors.projectIds.message}</p>}
               </div>
               
               <div className="grid md:grid-cols-2 gap-4">

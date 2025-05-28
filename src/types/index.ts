@@ -4,7 +4,7 @@ export interface User {
   name: string;
   email: string;
   avatarUrl?: string;
-  roles?: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[]; // Changed from single role to array
+  roles?: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[];
   dataAiHint?: string;
   createdBy?: string;
 }
@@ -50,6 +50,7 @@ export interface Task {
 
 export interface EnrichedTask extends Task {
   projectName?: string;
+  projectColumns?: ProjectColumn[];
   assignedUser?: User;
 }
 
@@ -109,7 +110,7 @@ export interface Lead {
   email?: string;
   phone?: string;
   address?: string;
-  projects?: string[];
+  projectIds?: string[]; // Changed from projects: string[]
   country?: string;
   notes?: string;
   status: LeadStatus;

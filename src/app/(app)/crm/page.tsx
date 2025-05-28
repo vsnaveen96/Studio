@@ -6,11 +6,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare } from "lucide-react";
-import { useEffect, useState, useCallback } from "react";
+import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2 } from "lucide-react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus } from "@/lib/mock-data";
-import type { Lead, LeadStatus, User } from "@/types";
+import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus, getAllProjects } from "@/lib/mock-data";
+import type { Lead, LeadStatus, User, Project } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -44,32 +44,36 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import Link from "next/link";
+
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
 interface ColumnConfig {
-  key: keyof Lead | 'leadIndex' | 'select' | 'comments';
+  key: keyof Lead | 'leadIndex' | 'select' | 'comments' | 'linkedProjects';
   label: string;
   defaultVisible: boolean;
   alwaysVisible?: boolean;
   isAction?: boolean;
+  className?: string;
 }
 
 const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
-  { key: 'select', label: '', defaultVisible: true, alwaysVisible: true },
-  { key: 'leadIndex', label: 'Lead ID', defaultVisible: true },
-  { key: 'clientName', label: 'Client Name', defaultVisible: true },
-  { key: 'companyName', label: 'Company', defaultVisible: true },
-  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: true },
-  { key: 'email', label: 'Email', defaultVisible: true },
-  { key: 'phone', label: 'Phone', defaultVisible: false },
-  { key: 'country', label: 'Country', defaultVisible: true },
-  { key: 'comments', label: 'Follow-ups', defaultVisible: true },
-  { key: 'status', label: 'Status', defaultVisible: true },
-  { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true },
-  { key: 'createdAt', label: 'Created At', defaultVisible: true },
-  { key: 'address', label: 'Address', defaultVisible: false },
-  { key: 'notes', label: 'Notes', defaultVisible: false },
+  { key: 'select', label: '', defaultVisible: true, alwaysVisible: true, className: "w-[50px]" },
+  { key: 'leadIndex', label: 'Lead ID', defaultVisible: true, className: "w-[100px]" },
+  { key: 'clientName', label: 'Client Name', defaultVisible: true, className: "min-w-[150px]" },
+  { key: 'companyName', label: 'Company', defaultVisible: true, className: "min-w-[150px]" },
+  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: true, className: "min-w-[150px]" },
+  { key: 'email', label: 'Email', defaultVisible: true, className: "min-w-[200px]" },
+  { key: 'phone', label: 'Phone', defaultVisible: false, className: "min-w-[120px]" },
+  { key: 'country', label: 'Country', defaultVisible: true, className: "min-w-[100px]" },
+  { key: 'comments', label: 'Follow-ups', defaultVisible: true, className: "w-[120px] text-center" },
+  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: false, className: "min-w-[200px]" },
+  { key: 'status', label: 'Status', defaultVisible: true, className: "w-[180px]" },
+  { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true, className: "min-w-[200px]" },
+  { key: 'createdAt', label: 'Created At', defaultVisible: true, className: "min-w-[180px]" },
+  { key: 'address', label: 'Address', defaultVisible: false, className: "min-w-[200px]" },
+  { key: 'notes', label: 'Notes', defaultVisible: false, className: "min-w-[200px]" },
 ];
 
 type TabValue = "activeLeads" | "customers" | "dropped";
@@ -80,8 +84,10 @@ export default function CrmPage() {
   const { toast } = useToast();
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
+  const [allSystemProjects, setAllSystemProjects] = useState<Project[]>([]);
   const [isLoadingLeads, setIsLoadingLeads] = useState(true);
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
   const [leadToEdit, setLeadToEdit] = useState<Lead | null>(null);
   const [isEditLeadDialogOpen, setIsEditLeadDialogOpen] = useState(false);
@@ -106,6 +112,13 @@ export default function CrmPage() {
   const [leadForComments, setLeadForComments] = useState<Lead | null>(null);
   const [isLeadCommentsDialogOpen, setIsLeadCommentsDialogOpen] = useState(false);
 
+  const projectMap = useMemo(() => {
+    const map = new Map<string, string>();
+    allSystemProjects.forEach(p => map.set(p.id, p.name));
+    return map;
+  }, [allSystemProjects]);
+
+
   useEffect(() => {
     if (!authLoading && currentUser) {
       const canAccess = currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
@@ -126,24 +139,23 @@ export default function CrmPage() {
   const fetchData = useCallback(async () => {
     setIsLoadingLeads(true);
     setIsLoadingUsers(true);
+    setIsLoadingProjects(true);
     try {
-      const fetchedLeads = await getLeads();
+      const [fetchedLeads, users, projects] = await Promise.all([
+        getLeads(),
+        getUsers(),
+        getAllProjects()
+      ]);
       setAllLeads(fetchedLeads);
+      setAllSystemUsers(users);
+      setAllSystemProjects(projects);
     } catch (error: any) {
-      console.error("Failed to fetch leads:", error);
-      toast({ title: "Error", description: "Could not load leads.", variant: "destructive" });
+      console.error("Failed to fetch CRM data:", error);
+      toast({ title: "Error", description: "Could not load CRM data.", variant: "destructive" });
     } finally {
       setIsLoadingLeads(false);
-    }
-
-    try {
-      const users = await getUsers();
-      setAllSystemUsers(users);
-    } catch (error: any) {
-      console.error("Failed to fetch users:", error);
-      toast({ title: "Error", description: "Could not load users for display.", variant: "destructive" });
-    } finally {
       setIsLoadingUsers(false);
+      setIsLoadingProjects(false);
     }
   }, [toast]);
 
@@ -205,41 +217,34 @@ export default function CrmPage() {
       setUpdatingStatusLeadId(null);
     }
   };
-
-  const getStatusBadgeColorClass = (status: Lead['status']) => {
-    if (status === 'Deal Closed' || status === 'Customer') {
-        return 'bg-green-600 hover:bg-green-600/90 text-white border-transparent';
-    }
-    if (status === 'Negotiation' || status === 'Contacted') {
-        return 'bg-primary hover:bg-primary/90 text-primary-foreground border-transparent';
-    }
-    return '';
-  }
-
-  const handleMoveColumn = (index: number, direction: 'up' | 'down') => {
+  
+  const handleMoveColumn = (colKeyToMove: string, direction: 'up' | 'down') => {
     setOrderedColumns(currentColumns => {
       const newOrderedColumns = [...currentColumns];
-      const isFixed = (colKey: string) => colKey === 'select' || colKey === 'actions';
+      const actualIndex = newOrderedColumns.findIndex(c => c.key === colKeyToMove);
+  
+      if (actualIndex === -1 || (direction === 'up' && actualIndex === 0) || (direction === 'down' && actualIndex === newOrderedColumns.length - 1)) {
+        return newOrderedColumns; // Cannot move further or column not found
+      }
+      // Skip over 'select' or other alwaysVisible/fixed columns if needed.
+      // For simplicity, this example moves one position. More complex logic could skip fixed columns.
+      const targetIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
       
-      const actualIndex = orderedColumns.findIndex(c => c.key === currentColumns[index].key);
-      if (isFixed(orderedColumns[actualIndex].key)) return newOrderedColumns;
-
-      let targetIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
-      
-      while(targetIndex >= 0 && targetIndex < newOrderedColumns.length && isFixed(newOrderedColumns[targetIndex].key)) {
-        targetIndex = direction === 'up' ? targetIndex - 1 : targetIndex + 1;
+      // Ensure target is not 'select' column, as 'select' should always be first
+      if (newOrderedColumns[targetIndex].key === 'select') {
+        if (direction === 'up' && targetIndex === 0) return newOrderedColumns; // Cannot move before 'select'
+        // Adjust targetIndex if trying to move past 'select'
+         // This part may need more robust logic depending on how many fixed columns you have
       }
 
-      if (targetIndex < 0 || targetIndex >= newOrderedColumns.length || isFixed(newOrderedColumns[targetIndex].key)) {
-        return newOrderedColumns;
-      }
-      
+
       const temp = newOrderedColumns[actualIndex];
       newOrderedColumns[actualIndex] = newOrderedColumns[targetIndex];
       newOrderedColumns[targetIndex] = temp;
       return newOrderedColumns;
     });
   };
+
 
   const handleSelectLead = (leadId: string, checked: boolean) => {
     setSelectedLeadIds(prev =>
@@ -329,7 +334,6 @@ export default function CrmPage() {
             checked={selectedLeadIds.includes(lead.id)}
             onCheckedChange={(checked) => handleSelectLead(lead.id, !!checked)}
             aria-label={`Select lead ${lead.clientName}`}
-            indeterminate={selectedLeadIds.includes(lead.id) && selectedLeadIds.length > 0 && selectedLeadIds.length < filteredLeadsForTabs[currentTabKey].length ? true : undefined}
           />
         );
       case 'leadIndex':
@@ -355,12 +359,28 @@ export default function CrmPage() {
             variant="ghost"
             size="sm"
             onClick={() => handleViewLeadComments(lead)}
-            className="text-xs px-2 py-1 h-auto"
+            className="text-xs px-2 py-1 h-auto w-full justify-center"
             title={`View comments for ${lead.clientName}`}
           >
             <MessageSquare className="h-3.5 w-3.5 mr-1" />
             {lead.commentCount || 0}
           </Button>
+        );
+       case 'linkedProjects':
+        if (!lead.projectIds || lead.projectIds.length === 0) return '-';
+        return (
+          <div className="flex flex-col space-y-1">
+            {lead.projectIds.map(pid => {
+              const projectName = projectMap.get(pid);
+              return projectName ? (
+                <Link key={pid} href={`/projects/${pid}`} className="text-xs text-primary hover:underline truncate" title={projectName}>
+                  <Link2 className="inline h-3 w-3 mr-1" /> {projectName}
+                </Link>
+              ) : (
+                <span key={pid} className="text-xs text-muted-foreground truncate" title="Project name not found">Unknown Project ({pid.substring(0,6)}...)</span>
+              );
+            })}
+          </div>
         );
       case 'status':
         return (
@@ -369,7 +389,7 @@ export default function CrmPage() {
             onValueChange={(newStatus) => handleStatusChange(lead.id, newStatus as LeadStatus)}
             disabled={updatingStatusLeadId === lead.id}
           >
-            <SelectTrigger className="w-[160px] h-8 text-xs">
+            <SelectTrigger className="w-full h-8 text-xs">
               {updatingStatusLeadId === lead.id && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
               <SelectValue placeholder="Set status" />
             </SelectTrigger>
@@ -424,7 +444,7 @@ export default function CrmPage() {
     return (
       <Card>
         <CardContent className="pt-6">
-          {leadsForTab.length === 0 && !isLoadingLeads && !isLoadingUsers ? (
+          {leadsForTab.length === 0 && !isLoadingLeads && !isLoadingUsers && !isLoadingProjects ? (
             <div className="text-center py-10 text-muted-foreground">
               <p>No leads found in this category.</p>
             </div>
@@ -434,7 +454,7 @@ export default function CrmPage() {
                 <TableHeader>
                   <TableRow>
                     {displayedColumns.map(colConfig => (
-                      <TableHead key={colConfig.key} className="whitespace-nowrap">
+                      <TableHead key={colConfig.key} className={cn("whitespace-nowrap", colConfig.className)}>
                         {colConfig.key === 'select' ? (
                           <Checkbox
                             checked={isAllSelectedForTab}
@@ -445,14 +465,14 @@ export default function CrmPage() {
                         ) : colConfig.label}
                       </TableHead>
                     ))}
-                    <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
+                    <TableHead className="text-right whitespace-nowrap w-[100px]">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {leadsForTab.map((lead, leadIndex) => (
                     <TableRow key={lead.id} data-state={selectedLeadIds.includes(lead.id) ? "selected" : ""}>
                       {displayedColumns.map(colConfig => (
-                        <TableCell key={`${lead.id}-${colConfig.key}`}>
+                        <TableCell key={`${lead.id}-${colConfig.key}`} className={cn(colConfig.className)}>
                           {renderCellContent(lead, colConfig.key, leadIndex, tabKey)}
                         </TableCell>
                       ))}
@@ -475,7 +495,7 @@ export default function CrmPage() {
     );
   };
 
-  const isLoading = authLoading || isLoadingLeads || isLoadingUsers;
+  const isLoading = authLoading || isLoadingLeads || isLoadingUsers || isLoadingProjects;
 
   if (isLoading || !currentUser || !(currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager'))) {
     return (
@@ -537,7 +557,9 @@ export default function CrmPage() {
               <DropdownMenuContent align="end" className="w-64">
                 <DropdownMenuLabel>Toggle & Order Columns</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {orderedColumns.filter(col => !col.alwaysVisible && !col.isAction).map((column, index) => (
+                {orderedColumns
+                  .filter(col => col.key !== 'select') // Exclude the 'select' checkbox column from reordering/toggling
+                  .map((column, index, arr) => (
                   <DropdownMenuItem key={column.key} onSelect={(e) => e.preventDefault()} className="focus:bg-transparent p-1">
                     <div className="flex items-center justify-between w-full gap-1">
                       <div className="flex items-center flex-grow">
@@ -548,16 +570,17 @@ export default function CrmPage() {
                             setVisibleColumns((prev) => ({ ...prev, [column.key]: !!checked }))
                           }
                           className="mr-2 ml-1"
+                          disabled={column.alwaysVisible}
                         />
                         <Label htmlFor={`col-toggle-${column.key}`} className="text-sm font-normal cursor-pointer flex-grow truncate" title={column.label}>
                           {column.label}
                         </Label>
                       </div>
                       <div className="flex items-center space-x-0.5 shrink-0">
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(orderedColumns.findIndex(c => c.key === column.key), 'up')} disabled={index === 0 || orderedColumns.filter(c => !c.alwaysVisible && !c.isAction)[0].key === column.key} title="Move up">
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'up')} disabled={index === 0} title="Move up">
                           <ArrowUp className="h-3.5 w-3.5" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(orderedColumns.findIndex(c => c.key === column.key), 'down')} disabled={index === orderedColumns.filter(c => !c.alwaysVisible && !c.isAction).length - 1 || orderedColumns.filter(c => !c.alwaysVisible && !c.isAction)[orderedColumns.filter(c => !c.alwaysVisible && !c.isAction).length - 1].key === column.key} title="Move down">
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'down')} disabled={index === arr.length -1} title="Move down">
                           <ArrowDown className="h-3.5 w-3.5" />
                         </Button>
                       </div>
@@ -654,7 +677,7 @@ export default function CrmPage() {
           onClose={() => {
             setIsLeadCommentsDialogOpen(false);
             setLeadForComments(null);
-            fetchData();
+            fetchData(); // Refetch to update comment count on lead table
           }}
           lead={leadForComments}
           currentUser={currentUser}
