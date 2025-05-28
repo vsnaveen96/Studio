@@ -81,6 +81,7 @@ export default function UserManagementPage() {
       };
 
       allUsers.sort((a, b) => {
+        // Prioritize the CEO_EMAIL user to the top
         if (a.email === CEO_EMAIL && b.email !== CEO_EMAIL) return -1;
         if (a.email !== CEO_EMAIL && b.email === CEO_EMAIL) return 1;
 
@@ -206,7 +207,7 @@ export default function UserManagementPage() {
                         <AvatarFallback>{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
                       </Avatar>
                       <span className="font-medium">{user.name}</span>
-                      {user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" title="CEO Account"/>}
+                      {user.roles?.includes('CEO') && user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" title="Primary CEO Account"/>}
                     </div>
                   </TableCell>
                   <TableCell>{user.email}</TableCell>
@@ -214,7 +215,7 @@ export default function UserManagementPage() {
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="w-[180px]" disabled={updatingRolesForUserId === user.id || (user.email === CEO_EMAIL && currentUser?.id !== user.id) }>
+                        <Button variant="outline" className="w-[180px]" disabled={updatingRolesForUserId === user.id}>
                           {updatingRolesForUserId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                           Select Roles
                         </Button>
@@ -236,14 +237,10 @@ export default function UserManagementPage() {
                                   } else {
                                     newRoles = currentRoles.filter(r => r !== role);
                                   }
-                                  // Ensure CEO always has CEO role if they are the CEO_EMAIL user
-                                  if (user.email === CEO_EMAIL && !newRoles.includes('CEO')) {
-                                    newRoles.push('CEO');
-                                  }
                                   handleRolesChange(user.id, newRoles);
                                 }}
-                                // CEO cannot uncheck their own CEO role if they are the CEO_EMAIL user
-                                disabled={user.email === CEO_EMAIL && role === 'CEO'}
+                                // Disable only if another user is being updated
+                                disabled={updatingRolesForUserId === user.id}
                               />
                               <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
                                 {role}
@@ -314,3 +311,5 @@ export default function UserManagementPage() {
     </>
   );
 }
+
+    
