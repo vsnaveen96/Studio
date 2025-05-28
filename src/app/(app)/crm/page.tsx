@@ -401,7 +401,7 @@ export default function CrmPage() {
                               checked={isAllSelected}
                               onCheckedChange={(checked) => handleSelectAllLeads(!!checked)}
                               aria-label="Select all leads"
-                              indeterminate={isSomeSelected && !isAllSelected}
+                              indeterminate={isSomeSelected && !isAllSelected ? true : undefined}
                             />
                           ) : colConfig.label}
                         </TableHead>
@@ -494,5 +494,3 @@ export default function CrmPage() {
     </>
   );
 }
-
-    
