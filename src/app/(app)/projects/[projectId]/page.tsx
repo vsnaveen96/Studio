@@ -3,7 +3,7 @@
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn, Group } from "@/types";
 import { useEffect, useState, use, useCallback } from "react";
-import { getProjectById, updateTaskColumnId, getUsers, editProject, ensureProjectHasColumns, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
+import { getProjectById, getUsers, editProject, ensureProjectHasColumns, updateTaskColumnId, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
@@ -85,7 +85,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
 
   useEffect(() => {
-    if (currentUser && project) { // projectGroup can be null if project not in a group
+    if (currentUser && project) {
       if (currentUser.email === CEO_EMAIL) {
         setCanManageCurrentProjectFeatures(true);
       } else if (currentUser.roles?.includes('CTO') && projectGroup && projectGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
@@ -100,8 +100,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   useEffect(() => {
     let isMounted = true;
-    let tasksListenerUnsubscribe: Unsubscribe | undefined;
-    let projectListenerUnsubscribe: Unsubscribe | undefined;
+    let tasksListenerUnsubscribe: Unsubscribe | (() => void) | undefined;
+    let projectListenerUnsubscribe: Unsubscribe | (() => void) | undefined;
+    let projectQueryRef: any = null; // Store the ref for specific project listener cleanup
+    let tasksQueryRef: any = null;   // Store the ref for specific task listener cleanup
 
     const initializeProjectData = async () => {
       if (!isMounted || !params.projectId) {
@@ -120,7 +122,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           setProject(null);
           setProjectGroup(null);
           setTasks([]);
-          if(!authLoading && !router.pathname?.startsWith('/login')) router.replace('/login');
+          if(!authLoading && router.pathname?.startsWith('/login')) { /* no-op, already navigating */ } else if (!authLoading) {router.replace('/login');}
         }
         return;
       }
@@ -134,8 +136,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             setAllSystemUsers(usersData);
         }
 
-        const projectRef = dbRef(db, `projects/${params.projectId}`);
-        projectListenerUnsubscribe = onValue(projectRef, async (snapshot) => {
+        projectQueryRef = dbRef(db, `projects/${params.projectId}`);
+        projectListenerUnsubscribe = onValue(projectQueryRef, async (snapshot) => {
           if (!isMounted || !currentUser) {
             if (isMounted && !currentUser) {
                setProject(null);
@@ -178,12 +180,16 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             }
 
             if (tasksListenerUnsubscribe) {
-              off(tasksListenerUnsubscribe); // Detach previous listener if project data changes
+              if (typeof tasksListenerUnsubscribe === 'function') {
+                tasksListenerUnsubscribe(); // Call the unsubscribe function
+              } else {
+                off(tasksQueryRef, 'value', tasksListenerUnsubscribe as Unsubscribe); // Fallback for older pattern if necessary
+              }
             }
 
-            const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
-            tasksListenerUnsubscribe = onValue(tasksQuery, (tasksSnapshot) => {
-              if (!isMounted || !currentUser || !projectDataFromDB) { // Check projectDataFromDB too
+            tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
+            tasksListenerUnsubscribe = onValue(tasksQueryRef, (tasksSnapshot) => {
+              if (!isMounted || !currentUser || !projectDataFromDB) {
                   if(isMounted && !currentUser) {
                       setTasks([]);
                       if (isLoading) setIsLoading(false);
@@ -219,28 +225,32 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
                 enriched.forEach(task => {
                   if (task.dueDate && task.columnId !== completedColumnId) {
-                    const taskDueDate = startOfDay(parseISO(task.dueDate));
+                    try {
+                      const taskDueDate = startOfDay(parseISO(task.dueDate));
 
-                    if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
-                      sendUserNotification(currentUser.id, {
-                        type: 'task_overdue',
-                        title: "Task Overdue",
-                        messageSnippet: `Task '${task.title}' in project '${projectDataFromDB.name}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
-                        entityId: task.id,
-                        entityName: task.title,
-                        navigateTo: `/projects/${projectDataFromDB.id}`,
-                      }).catch(console.error);
-                    }
+                      if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
+                        sendUserNotification(currentUser.id, {
+                          type: 'task_overdue',
+                          title: "Task Overdue",
+                          messageSnippet: `Task '${task.title}' in project '${projectDataFromDB.name}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
+                          entityId: task.id,
+                          entityName: task.title,
+                          navigateTo: `/projects/${projectDataFromDB.id}`,
+                        }).catch(console.error);
+                      }
 
-                    if (currentUser.roles?.includes('CTO') && isSameDay(taskDueDate, twoDaysFromNow)) {
-                       sendUserNotification(currentUser.id, {
-                        type: 'task_due_soon',
-                        title: "Task Due Soon",
-                        messageSnippet: `Task '${task.title}' in project '${projectDataFromDB.name}' is due in 2 days.`,
-                        entityId: task.id,
-                        entityName: task.title,
-                        navigateTo: `/projects/${projectDataFromDB.id}`,
-                      }).catch(console.error);
+                      if (currentUser.roles?.includes('CTO') && isSameDay(taskDueDate, twoDaysFromNow)) {
+                        sendUserNotification(currentUser.id, {
+                          type: 'task_due_soon',
+                          title: "Task Due Soon",
+                          messageSnippet: `Task '${task.title}' in project '${projectDataFromDB.name}' is due in 2 days.`,
+                          entityId: task.id,
+                          entityName: task.title,
+                          navigateTo: `/projects/${projectDataFromDB.id}`,
+                        }).catch(console.error);
+                      }
+                    } catch (dateError) {
+                      console.warn(`Could not parse due date for task ${task.id}: ${task.dueDate}`, dateError);
                     }
                   }
                 });
@@ -323,10 +333,18 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     return () => {
       isMounted = false;
       if (tasksListenerUnsubscribe) {
-        off(tasksListenerUnsubscribe);
+        if (typeof tasksListenerUnsubscribe === 'function') {
+          tasksListenerUnsubscribe();
+        } else if (tasksQueryRef) {
+          off(tasksQueryRef, 'value', tasksListenerUnsubscribe as Unsubscribe);
+        }
       }
       if (projectListenerUnsubscribe) {
-        off(projectListenerUnsubscribe);
+         if (typeof projectListenerUnsubscribe === 'function') {
+          projectListenerUnsubscribe();
+        } else if (projectQueryRef) {
+          off(projectQueryRef, 'value', projectListenerUnsubscribe as Unsubscribe);
+        }
       }
     };
   }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]);
@@ -695,3 +713,4 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
+
