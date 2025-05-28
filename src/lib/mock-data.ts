@@ -226,7 +226,10 @@ export const addGroup = async (
     membersToStore = [...new Set([...selectedMemberIds, creatorUserId])];
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
+  } else if (memberAccess === 'all') {
+    membersToStore = null; // Explicitly set to null for 'all' access
   }
+
 
   const newGroupData: Omit<Group, 'id'> = {
     name: groupName,
@@ -271,15 +274,18 @@ export const editGroup = async (
 
     if (newMemberAccess) {
       updates.memberAccess = newMemberAccess;
-      let membersToStore: string[] | null = null;
+      let membersToStore: string[] | null = null; // Initialize to null
       if (newMemberAccess === 'selected') {
         membersToStore = newSelectedMemberIds || [];
+        // Ensure creator is always part of 'selected' if not already
         if (groupData.createdBy && !membersToStore.includes(groupData.createdBy)) {
             membersToStore.push(groupData.createdBy);
         }
-        membersToStore = membersToStore.length > 0 ? [...new Set(membersToStore)] : null;
+         membersToStore = membersToStore.length > 0 ? [...new Set(membersToStore)] : null; // Set to null if empty after deduping
       } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
+      } else if (newMemberAccess === 'all') {
+        membersToStore = null; // Explicitly set to null for 'all'
       }
       updates.members = membersToStore; 
     }
@@ -315,21 +321,25 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
     const updates: Record<string, any> = {};
     if (projectsInGroupSnapshot.exists()) {
       const projectsData = projectsInGroupSnapshot.val();
+      const projectDeletionPromises: Promise<void>[] = [];
+
       Object.keys(projectsData).forEach(projectId => {
         updates[`/projects/${projectId}`] = null; // Mark project for deletion
-        // Also mark tasks and task comments for this project for deletion
+
+        // Asynchronously fetch tasks for this project and mark them for deletion
         const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
-        // This part needs to be awaited if we want to be absolutely sure before deleting the group.
-        // For simplicity in a single transaction-like update, we mark them. A more robust system might use Cloud Functions.
-        get(tasksQuery).then(tasksSnapshot => {
+        projectDeletionPromises.push(
+          get(tasksQuery).then(tasksSnapshot => {
             if (tasksSnapshot.exists()) {
                 tasksSnapshot.forEach(taskSnapshot => {
                     updates[`/tasks/${taskSnapshot.key}`] = null;
                     updates[`/task_comments/${taskSnapshot.key}`] = null;
                 });
             }
-        });
+          })
+        );
       });
+      await Promise.all(projectDeletionPromises); // Wait for all task fetching to complete
     }
     updates[`/groups/${groupId}`] = null; // Mark group for deletion
     await update(dbRef(db), updates); // Batched delete
@@ -367,10 +377,12 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
     if (projectSnapshot.exists()) {
       let projectData = projectSnapshot.val();
+      // Ensure columns exist, if not, add default and update DB (handled by ensureProjectHasColumns)
       return {
         id: projectId,
         ...projectData,
         members: projectData.members || [],
+        // columns are handled by ensureProjectHasColumns on page load
       } as Project;
     }
     return undefined;
@@ -465,9 +477,9 @@ export const editProject = async (
        if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
          canEdit = true;
        }
-      else if (projectData.createdBy === currentUser.id) {
-        canEdit = true;
-      }
+      // else if (projectData.createdBy === currentUser.id) { // CTO can edit own projects if this rule is desired
+      //   canEdit = true;
+      // }
     }
 
     if (!canEdit) {
@@ -481,7 +493,7 @@ export const editProject = async (
 
     if (newMembersInput !== undefined) {
       let finalNewMembers = new Set<string>(newMembersInput);
-      if (currentUser.role === 'CTO' && ( (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) || projectData.createdBy === currentUser.id) ) {
+      if (currentUser.role === 'CTO' && ( (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) /*|| projectData.createdBy === currentUser.id*/ ) ) {
         finalNewMembers.add(currentUser.id); 
         try {
             const allUsers = await getUsers();
@@ -548,9 +560,10 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     } else if (currentUser.role === 'CTO') {
       if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
           canDelete = true;
-      } else if (projectData.createdBy === currentUser.id) {
-        canDelete = true;
-      }
+      } 
+      // else if (projectData.createdBy === currentUser.id) { // CTO can delete own projects if this rule is desired
+      //   canDelete = true;
+      // }
     }
     if (!canDelete) {
         throw new Error("Unauthorized: You do not have permission to delete this project.");
@@ -813,7 +826,7 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
       return projectWithDefaultColumns;
     } catch (error: any) {
       console.error(`Error ensuring project ${projectData.id} has columns:`, error);
-      return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS };
+      return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS }; // Return with in-memory defaults if update fails
     }
   }
   return projectData;
@@ -1039,15 +1052,17 @@ export const updateLead = async (
     if (!leadSnapshot.exists()) {
       throw new Error("Lead not found.");
     }
-    const originalLead = leadSnapshot.val() as Lead;
-
+    
     const finalUpdates = { ...updates };
 
-    if (updates.lastContactDate !== undefined && updates.lastContactDate !== originalLead.lastContactDate) {
-      finalUpdates.lastContactBy = updates.lastContactDate ? currentUserId : null;
-    } else if (updates.lastContactDate === undefined && originalLead.lastContactDate && finalUpdates.lastContactDate !== null){
+    // Only update lastContactBy if lastContactDate is explicitly part of the updates
+    if (updates.hasOwnProperty('lastContactDate')) {
+      if (updates.lastContactDate) { // If a new date is provided
+        finalUpdates.lastContactBy = currentUserId;
+      } else { // If lastContactDate is being cleared (set to null or empty string)
+        finalUpdates.lastContactBy = null;
+      }
     }
-
 
     await update(leadRef, finalUpdates);
     const updatedSnapshot = await get(leadRef);
@@ -1086,5 +1101,3 @@ export const deleteLeads = async (leadIds: string[]): Promise<void> => {
     throw error;
   }
 };
-
-    

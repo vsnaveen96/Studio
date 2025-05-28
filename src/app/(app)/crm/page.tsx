@@ -5,17 +5,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; // Added Tabs
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
-import { getLeads, deleteLead as deleteLeadFromDB, updateLead, deleteLeads as deleteMultipleLeadsFromDB } from "@/lib/mock-data";
-import type { Lead, LeadStatus } from "@/types";
+import { getLeads, deleteLead as deleteLeadFromDB, updateLead, deleteLeads as deleteMultipleLeadsFromDB, getUsers } from "@/lib/mock-data"; // Added getUsers
+import type { Lead, LeadStatus, User } from "@/types"; // Added User
 import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
 import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"; // Added Avatar components
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,10 +52,10 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'leadIndex', label: 'Lead ID', defaultVisible: true },
   { key: 'clientName', label: 'Client Name', defaultVisible: true },
   { key: 'companyName', label: 'Company', defaultVisible: true },
-  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: false },
+  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: true }, // Made defaultVisible true
   { key: 'email', label: 'Email', defaultVisible: true },
   { key: 'phone', label: 'Phone', defaultVisible: false },
-  { key: 'country', label: 'Country', defaultVisible: false },
+  { key: 'country', label: 'Country', defaultVisible: true }, // Made defaultVisible true
   { key: 'status', label: 'Status', defaultVisible: true },
   { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true },
   { key: 'createdAt', label: 'Created At', defaultVisible: true },
@@ -68,7 +69,11 @@ export default function CrmPage() {
   const { currentUser } = useAuth();
   const { toast } = useToast();
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); // State for all users
+
+  const [isLoadingLeads, setIsLoadingLeads] = useState(true);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
+
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
   
   const [leadToEdit, setLeadToEdit] = useState<Lead | null>(null);
@@ -95,9 +100,9 @@ export default function CrmPage() {
   
   const [activeTab, setActiveTab] = useState<TabValue>("activeLeads");
 
-
-  const fetchLeads = useCallback(async () => {
-    setIsLoading(true);
+  const fetchData = useCallback(async () => {
+    setIsLoadingLeads(true);
+    setIsLoadingUsers(true);
     try {
       const fetchedLeads = await getLeads();
       setAllLeads(fetchedLeads);
@@ -105,16 +110,26 @@ export default function CrmPage() {
       console.error("Failed to fetch leads:", error);
       toast({ title: "Error", description: "Could not load leads.", variant: "destructive" });
     } finally {
-      setIsLoading(false);
+      setIsLoadingLeads(false);
+    }
+
+    try {
+      const users = await getUsers();
+      setAllSystemUsers(users);
+    } catch (error: any) {
+      console.error("Failed to fetch users:", error);
+      toast({ title: "Error", description: "Could not load users for display.", variant: "destructive" });
+    } finally {
+      setIsLoadingUsers(false);
     }
   }, [toast]);
 
   useEffect(() => {
-    fetchLeads();
-  }, [fetchLeads]);
+    fetchData();
+  }, [fetchData]);
 
   const handleLeadAddedOrUpdated = () => {
-    fetchLeads(); 
+    fetchData(); 
   };
 
   const handleOpenEditDialog = (lead: Lead) => {
@@ -133,9 +148,10 @@ export default function CrmPage() {
     try {
       await deleteLeadFromDB(leadToDelete.id);
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed.` });
-      fetchLeads(); 
+      setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id)); // Optimistic local update
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
+      fetchData(); // Refetch on error
     } finally {
       setIsDeleting(false);
       setIsDeleteConfirmOpen(false);
@@ -148,12 +164,19 @@ export default function CrmPage() {
     setUpdatingStatusLeadId(leadId);
     try {
       await updateLead(leadId, { status: newStatus }, currentUser.id);
+      
+      // Optimistic local update for faster tab switching
+      setAllLeads(prevLeads =>
+        prevLeads.map(l =>
+          l.id === leadId
+            ? { ...l, status: newStatus }
+            : l
+        )
+      );
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
-      // Refetch leads to update all tabs correctly
-      fetchLeads();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchLeads(); // Re-fetch even on error to ensure consistency
+      fetchData(); // Re-fetch on error to ensure consistency
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -215,10 +238,11 @@ export default function CrmPage() {
     try {
       await deleteMultipleLeadsFromDB(selectedLeadIds);
       toast({ title: "Leads Deleted", description: `${selectedLeadIds.length} lead(s) have been removed.`});
+      setAllLeads(prevLeads => prevLeads.filter(l => !selectedLeadIds.includes(l.id))); // Optimistic local update
       setSelectedLeadIds([]);
-      fetchLeads();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete selected leads.", variant: "destructive"});
+      fetchData(); // Re-fetch on error
     } finally {
       setIsBulkDeleting(false);
       setIsBulkDeleteConfirmOpen(false);
@@ -280,11 +304,26 @@ export default function CrmPage() {
           </Select>
         );
       case 'lastContactDate':
+        const contactUser = lead.lastContactBy ? allSystemUsers.find(u => u.id === lead.lastContactBy) : null;
         return (
-          <>
-            {lead.lastContactDate ? format(new Date(lead.lastContactDate), "PP") : '-'}
-            {lead.lastContactBy && currentUser?.id === lead.lastContactBy ? ' (You)' : ''}
-          </>
+          <div className="flex items-center space-x-2">
+            {contactUser && (
+              <Avatar className="h-6 w-6">
+                <AvatarImage src={contactUser.avatarUrl || undefined} alt={contactUser.name || 'User'} data-ai-hint={contactUser.dataAiHint || 'person'} />
+                <AvatarFallback>{contactUser.name ? contactUser.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
+              </Avatar>
+            )}
+            <div className="flex flex-col">
+                <span>
+                    {lead.lastContactDate ? format(new Date(lead.lastContactDate), "PP") : '-'}
+                </span>
+                {contactUser && (
+                    <span className="text-xs text-muted-foreground">
+                        by {currentUser?.id === contactUser.id ? 'You' : contactUser.name}
+                    </span>
+                )}
+            </div>
+          </div>
         );
       case 'createdAt':
         return format(new Date(lead.createdAt), "PP pp");
@@ -305,8 +344,8 @@ export default function CrmPage() {
 
     return (
       <Card>
-        <CardContent className="pt-6"> {/* Added pt-6 for padding after removing CardHeader */}
-          {leadsForTab.length === 0 ? (
+        <CardContent className="pt-6">
+          {leadsForTab.length === 0 && !isLoadingLeads && !isLoadingUsers ? (
             <div className="text-center py-10 text-muted-foreground">
               <p>No leads found in this category.</p>
             </div>
@@ -357,6 +396,7 @@ export default function CrmPage() {
     );
   };
 
+  const isLoading = isLoadingLeads || isLoadingUsers;
 
   if (isLoading) {
     return (
@@ -513,6 +553,3 @@ export default function CrmPage() {
     </>
   );
 }
-
-
-    
