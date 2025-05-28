@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation"; // Added useRouter
 import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus } from "@/lib/mock-data";
 import type { Lead, LeadStatus, User } from "@/types";
 import { LEAD_STATUSES } from "@/types";
@@ -16,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
 import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
-import { LeadCommentsDialog } from "@/components/crm/LeadCommentsDialog"; // Import new dialog
+import { LeadCommentsDialog } from "@/components/crm/LeadCommentsDialog";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
   AlertDialog,
@@ -44,8 +45,10 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 
+const CEO_EMAIL = "ceo@saraswate.com";
+
 interface ColumnConfig {
-  key: keyof Lead | 'leadIndex' | 'select' | 'comments'; // Added 'comments'
+  key: keyof Lead | 'leadIndex' | 'select' | 'comments';
   label: string;
   defaultVisible: boolean;
   alwaysVisible?: boolean;
@@ -61,7 +64,7 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'email', label: 'Email', defaultVisible: true },
   { key: 'phone', label: 'Phone', defaultVisible: false },
   { key: 'country', label: 'Country', defaultVisible: true },
-  { key: 'comments', label: 'Follow-ups', defaultVisible: true }, // New column for comments
+  { key: 'comments', label: 'Follow-ups', defaultVisible: true },
   { key: 'status', label: 'Status', defaultVisible: true },
   { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true },
   { key: 'createdAt', label: 'Created At', defaultVisible: true },
@@ -72,7 +75,8 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
 type TabValue = "activeLeads" | "customers" | "dropped";
 
 export default function CrmPage() {
-  const { currentUser } = useAuth();
+  const { currentUser, loading: authLoading } = useAuth(); // Added authLoading
+  const router = useRouter();
   const { toast } = useToast();
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
@@ -99,8 +103,26 @@ export default function CrmPage() {
   const [isBulkUpdatingStatus, setIsBulkUpdatingStatus] = useState(false);
   const [activeTab, setActiveTab] = useState<TabValue>("activeLeads");
 
-  const [leadForComments, setLeadForComments] = useState<Lead | null>(null); // State for comments dialog
-  const [isLeadCommentsDialogOpen, setIsLeadCommentsDialogOpen] = useState(false); // State for comments dialog
+  const [leadForComments, setLeadForComments] = useState<Lead | null>(null);
+  const [isLeadCommentsDialogOpen, setIsLeadCommentsDialogOpen] = useState(false);
+
+  // Access Control Effect
+  useEffect(() => {
+    if (!authLoading && currentUser) {
+      const canAccess = currentUser.email === CEO_EMAIL || currentUser.role === 'CRM Manager';
+      if (!canAccess) {
+        toast({
+          title: "Access Denied",
+          description: "You do not have permission to view the CRM page.",
+          variant: "destructive",
+        });
+        router.replace("/my-tasks");
+      }
+    } else if (!authLoading && !currentUser) {
+      router.replace("/login"); // Should be handled by withAuth, but good to be safe
+    }
+  }, [currentUser, authLoading, router, toast]);
+
 
   const fetchData = useCallback(async () => {
     setIsLoadingLeads(true);
@@ -127,8 +149,11 @@ export default function CrmPage() {
   }, [toast]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    // Only fetch data if user has access
+    if (currentUser && (currentUser.email === CEO_EMAIL || currentUser.role === 'CRM Manager')) {
+      fetchData();
+    }
+  }, [fetchData, currentUser]);
 
   const handleLeadAddedOrUpdated = () => {
     fetchData();
@@ -151,6 +176,7 @@ export default function CrmPage() {
       await deleteLead(leadToDelete.id);
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed.` });
       setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id));
+      setSelectedLeadIds(prevIds => prevIds.filter(id => id !== leadToDelete.id));
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
       fetchData();
@@ -176,7 +202,7 @@ export default function CrmPage() {
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData();
+      fetchData(); // Re-fetch on error to ensure consistency
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -324,7 +350,7 @@ export default function CrmPage() {
         return lead.phone || '-';
       case 'country':
         return lead.country || '-';
-      case 'comments': // New case for comments
+      case 'comments':
         return (
           <Button
             variant="ghost"
@@ -450,9 +476,10 @@ export default function CrmPage() {
     );
   };
 
-  const isLoading = isLoadingLeads || isLoadingUsers;
+  const isLoading = authLoading || isLoadingLeads || isLoadingUsers;
 
-  if (isLoading) {
+  // Conditional rendering for access denied or loading
+  if (isLoading || !currentUser || !(currentUser.email === CEO_EMAIL || currentUser.role === 'CRM Manager')) {
     return (
       <div className="container mx-auto py-8">
         <div className="flex items-center justify-center min-h-[calc(100vh-12rem)]">
@@ -461,6 +488,7 @@ export default function CrmPage() {
       </div>
     );
   }
+
 
   return (
     <>
@@ -628,7 +656,7 @@ export default function CrmPage() {
           onClose={() => {
             setIsLeadCommentsDialogOpen(false);
             setLeadForComments(null);
-            fetchData(); // Refetch leads to update comment counts
+            fetchData(); 
           }}
           lead={leadForComments}
           currentUser={currentUser}

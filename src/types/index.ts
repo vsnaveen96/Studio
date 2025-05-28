@@ -4,7 +4,7 @@ export interface User {
   name: string;
   email: string;
   avatarUrl?: string;
-  role?: 'CEO' | 'CGO' | 'CTO' | 'Developer' | null;
+  role?: 'CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager' | null; // Added 'CRM Manager'
   dataAiHint?: string;
   createdBy?: string;
 }
@@ -116,10 +116,10 @@ export interface Lead {
   lastContactDate?: string | null;
   lastContactBy?: string | null;
   createdAt: number;
-  commentCount?: number; // Added for lead comments
+  commentCount?: number;
 }
 
-export interface LeadComment { // New interface for Lead Comments
+export interface LeadComment {
   id: string;
   leadId: string;
   userId: string;

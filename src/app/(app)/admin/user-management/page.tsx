@@ -27,8 +27,8 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const CEO_EMAIL = "ceo@saraswate.com";
-// Updated ROLES to include 'CEO' as an assignable option.
-const ROLES_TO_ASSIGN: ('CEO' | 'CGO' | 'CTO' | 'Developer')[] = ['CEO', 'CGO', 'CTO', 'Developer'];
+// Updated ROLES_TO_ASSIGN to include 'CRM Manager'.
+const ROLES_TO_ASSIGN: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[] = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager'];
 
 export default function UserManagementPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -67,9 +67,10 @@ export default function UserManagementPage() {
         if (role === 'CEO') return 0; 
         if (role === 'CGO') return 1;
         if (role === 'CTO') return 2;
-        if (role === 'Developer') return 3;
-        if (role) return 4; 
-        return 5; 
+        if (role === 'CRM Manager') return 3; // Added CRM Manager
+        if (role === 'Developer') return 4; // Adjusted Developer priority
+        if (role) return 5; 
+        return 6; 
       };
 
       allUsers.sort((a, b) => {
@@ -147,7 +148,7 @@ export default function UserManagementPage() {
         title: "User Data Removed", 
         description: `${userToDelete.name}'s data has been removed from the application database. Their authentication account may still exist. If re-registration with the same email is needed, the Firebase Auth record might require manual deletion from the Firebase Console.`,
         variant: "default",
-        duration: 9000, 
+        duration: Infinity, 
       });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete user.", variant: "destructive" });
@@ -167,6 +168,7 @@ export default function UserManagementPage() {
   }
   
   if (currentUser?.email !== CEO_EMAIL) {
+    // This check ensures CEO only access, but it's also handled in useEffect with a toast
     return null; 
   }
 
@@ -286,4 +288,3 @@ export default function UserManagementPage() {
     </>
   );
 }
-

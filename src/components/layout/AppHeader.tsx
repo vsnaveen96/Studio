@@ -3,7 +3,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Edit2, Clock, Briefcase as CrmIcon } from "lucide-react"; // Added Clock, CrmIcon
+import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Edit2, Clock, Briefcase as CrmIcon } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -49,10 +49,12 @@ const baseNavItems = [
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban },
 ];
 
-const adminNavItems = [
+const ceoOnlyNavItems = [ // Renamed for clarity
   { href: "/admin/user-management", label: "User Management", icon: Users },
-  { href: "/crm", label: "CRM", icon: CrmIcon }, // Added CRM link for CEO
 ];
+
+const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon };
+
 
 interface CeoNewUserRegNotificationFromServer {
   name: string;
@@ -78,6 +80,8 @@ function UserNav() {
   };
 
   if (!currentUser) return null;
+
+  const canAccessCrm = currentUser.email === CEO_EMAIL || currentUser.role === 'CRM Manager';
 
   return (
     <DropdownMenu>
@@ -110,20 +114,20 @@ function UserNav() {
           </Link>
         </DropdownMenuItem>
          {currentUser.email === CEO_EMAIL && (
-          <>
            <DropdownMenuItem asChild>
             <Link href="/admin/user-management">
                 <Users className="mr-2 h-4 w-4" />
                 <span>User Management</span>
             </Link>
            </DropdownMenuItem>
-           <DropdownMenuItem asChild>
+         )}
+         {canAccessCrm && (
+            <DropdownMenuItem asChild>
               <Link href="/crm">
                 <CrmIcon className="mr-2 h-4 w-4" />
                 <span>CRM</span>
               </Link>
             </DropdownMenuItem>
-          </>
          )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleLogout}>
@@ -152,6 +156,7 @@ export function AppHeader() {
 
 
   const isCEO = currentUser?.email === CEO_EMAIL;
+  const canAccessCrm = currentUser?.email === CEO_EMAIL || currentUser?.role === 'CRM Manager';
 
   useEffect(() => {
     if (isCEO && currentUser) {
@@ -167,7 +172,7 @@ export function AppHeader() {
                 title: "New User Registered",
                 messageSnippet: `${serverData.name || 'Unknown User'} (${serverData.email || 'No email'})`,
                 timestamp: serverData.timestamp,
-                isRead: false,
+                isRead: false, 
                 newUserId: serverData.userId,
                 newUserEmail: serverData.email,
                 newUserName: serverData.name,
@@ -206,10 +211,12 @@ export function AppHeader() {
     let currentUnreadCount = 0;
 
     if (isCEO) {
+      // For CEO, new_user_registration notifications are not marked as read from the DB
       allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
-      currentUnreadCount += ceoNewUserRegNotifications.length;
+      currentUnreadCount += ceoNewUserRegNotifications.length; // All new_user_reg are considered unread for CEO badge
     }
 
+    // Add user-specific notifications (like announcements)
     allNotifications = [...allNotifications, ...userSpecificNotifications];
     userSpecificNotifications.forEach(a => {
       if (!a.isRead) {
@@ -219,14 +226,15 @@ export function AppHeader() {
 
     allNotifications.sort((a, b) => b.timestamp - a.timestamp);
     setCombinedNotifications(allNotifications);
-    setUnreadCount(currentUnreadCount > 9 ? 9 : currentUnreadCount); // Cap unread count display at 9
-
+    setUnreadCount(currentUnreadCount > 99 ? 99 : currentUnreadCount); // Cap unread count display
   }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO]);
 
 
   const handleDismissCeoNewUserReg = async (notificationId: string) => {
+    if (!currentUser || !isCEO) return;
     try {
-      await dismissCeoNewUserRegistrationNotification(notificationId);
+      // The ID for ceo_new_user notifications is the new user's ID
+      await dismissCeoNewUserRegistrationNotification(notificationId); 
       toast({ title: "Notification Dismissed" });
     } catch (error) {
       toast({ title: "Error", description: "Could not dismiss notification.", variant: "destructive"});
@@ -234,6 +242,7 @@ export function AppHeader() {
   };
 
   const handleDismissAllCeoNewUserReg = async () => {
+     if (!currentUser || !isCEO) return;
      try {
       await dismissAllCeoNewUserRegistrationNotifications();
       toast({ title: "All Clear"});
@@ -246,6 +255,8 @@ export function AppHeader() {
     if (!currentUser || notification.isRead || notification.type === 'new_user_registration') return;
     try {
       await markUserNotificationAsRead(currentUser.id, notification.id);
+      // Optimistic update for UI responsiveness
+      setCombinedNotifications(prev => prev.map(n => n.id === notification.id ? {...n, isRead: true} : n));
     } catch (error) {
       toast({ title: "Error", description: "Could not mark as read.", variant: "destructive"});
     }
@@ -256,6 +267,7 @@ export function AppHeader() {
     try {
       await dismissUserNotification(currentUser.id, notificationId);
       toast({ title: "Notification Dismissed"});
+       // Optimistic update for UI responsiveness (handled by RTDB listener)
     } catch (error) {
       toast({ title: "Error", description: "Could not dismiss notification.", variant: "destructive"});
     }
@@ -266,46 +278,35 @@ export function AppHeader() {
     try {
       await dismissAllUserNotifications(currentUser.id);
       toast({ title: "All General Notifications Cleared"});
+      // Optimistic update for UI responsiveness (handled by RTDB listener)
     } catch (error) {
       toast({ title: "Error", description: "Could not clear notifications.", variant: "destructive"});
     }
   };
 
   const handleViewNotification = (notification: AppUserNotification) => {
-    if (notification.type !== 'new_user_registration') {
+    if (notification.type !== 'new_user_registration') { // new_user_registration handled by direct toast/navigation
       if (!notification.isRead && currentUser ) {
         handleMarkUserNotificationRead(notification);
       }
       setViewingNotification(notification);
       setIsViewNotificationDialogOpen(true);
-    } else {
+    } else { // For 'new_user_registration' just show a toast or navigate
        toast({
         title: notification.title,
         description: notification.messageSnippet,
         duration: 5000,
       });
+      // Optionally navigate if navigateTo is set for new_user_registration
+      // if (notification.navigateTo) router.push(notification.navigateTo);
     }
   };
 
   const handleNotificationItemClick = (notification: AppUserNotification) => {
-    // First, handle local viewing or specific actions based on type
-    if (notification.type === 'announcement' || notification.type === 'task_overdue' || notification.type === 'task_due_soon' || notification.type === 'task_update' || notification.type === 'project_assignment' || notification.type === 'task_assignment') {
-      handleViewNotification(notification);
-    } else if (notification.type === 'new_user_registration') {
-      // For new_user_registration, clicking might just show a toast or navigate to user management if desired
-      toast({
-        title: notification.title,
-        description: notification.messageSnippet,
-        duration: 5000,
-      });
-      if (notification.navigateTo) { // Optional: navigate if specified
-        router.push(notification.navigateTo);
-      }
-      return; // Prevent opening the generic dialog for new user registration
-    }
+    handleViewNotification(notification); // This now opens the dialog for relevant types
 
-    // Then, attempt navigation if a path is provided
-    if (notification.navigateTo && notification.type !== 'announcement') { // Don't auto-navigate for announcements shown in dialog
+    // Navigate if path is provided and it's not an announcement (dialog handles announcement view)
+    if (notification.navigateTo && notification.type !== 'announcement' && notification.type !== 'new_user_registration') { 
       router.push(notification.navigateTo);
     }
   };
@@ -314,8 +315,20 @@ export function AppHeader() {
   const getNavItems = () => {
     let items = [...baseNavItems];
     if (isCEO) {
-      items = [...items, ...adminNavItems];
+      items = [...items, ...ceoOnlyNavItems];
     }
+    if (canAccessCrm) {
+        // Ensure CRM isn't added twice if CEO already has it via ceoOnlyNavItems
+        if (!items.some(item => item.href === crmNavItem.href)) {
+            items.push(crmNavItem);
+        } else if (isCEO && !ceoOnlyNavItems.some(item => item.href === crmNavItem.href)) {
+            // if CRM was not part of ceoOnlyNavItems but should be for CEO
+             const crmExists = items.find(item => item.href === crmNavItem.href);
+             if(!crmExists) items.push(crmNavItem);
+        }
+    }
+    // Sort nav items if needed, e.g., alphabetically or by a predefined order
+    // For now, keep the order they are added.
     return items;
   };
 
@@ -441,7 +454,7 @@ export function AppHeader() {
                         !notification.isRead && notification.type !== 'new_user_registration' && "bg-primary/5 font-medium"
                       )}
                       onSelect={(e) => {
-                        e.preventDefault();
+                        e.preventDefault(); // Prevent menu from closing immediately
                         handleNotificationItemClick(notification);
                       }}
                     >
@@ -469,9 +482,10 @@ export function AppHeader() {
                                 size="icon"
                                 className="h-6 w-6 text-muted-foreground hover:text-destructive"
                                 onClick={(e) => {
-                                  e.stopPropagation();
+                                  e.stopPropagation(); // Prevent parent DropdownMenuItem onSelect
                                   if (notification.type === 'new_user_registration' && notification.newUserId) {
-                                    handleDismissCeoNewUserReg(notification.newUserId);
+                                    // new_user_registration notifications are identified by newUserId for dismissal
+                                    handleDismissCeoNewUserReg(notification.newUserId); 
                                   } else {
                                     handleDismissUserNotification(notification.id);
                                   }
@@ -502,12 +516,18 @@ export function AppHeader() {
                   <DropdownMenuSeparator />
                   <div className="p-1 flex flex-col gap-1">
                     {isCEO && ceoNewUserRegNotifications.length > 0 && (
-                        <DropdownMenuItem onClick={handleDismissAllCeoNewUserReg} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs">
+                        <DropdownMenuItem 
+                          onClick={handleDismissAllCeoNewUserReg} 
+                          className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs"
+                        >
                             All Clear
                         </DropdownMenuItem>
                     )}
                     {userSpecificNotifications.length > 0 && (
-                        <DropdownMenuItem onClick={handleDismissAllUserSpecificNotifications} className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs">
+                        <DropdownMenuItem 
+                          onClick={handleDismissAllUserSpecificNotifications} 
+                          className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs"
+                        >
                             Clear All General Notifications
                         </DropdownMenuItem>
                     )}
