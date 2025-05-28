@@ -35,6 +35,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { db } from "@/lib/firebase";
+import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
 
 interface DocCategory {
   id: string;
@@ -74,31 +76,38 @@ export function ProjectDocumentsDialog({
   const [isDeleting, setIsDeleting] = useState(false);
 
 
-  const fetchDocuments = async () => {
-    if (!project || !category) return;
-    setIsLoadingDocs(true);
-    try {
-      const fetchedDocs = await getProjectDocuments(project.id, category.id);
-      setDocuments(fetchedDocs);
-    } catch (error) {
-      console.error("Error fetching documents:", error);
-      toast({ title: "Error", description: "Could not load documents.", variant: "destructive" });
-    } finally {
-      setIsLoadingDocs(false);
-    }
-  };
-
   useEffect(() => {
-    if (isOpen) {
-      fetchDocuments();
-    } else {
-      // Reset state when dialog closes
+    if (!isOpen || !project || !category) {
       setDocuments([]);
-      setSelectedFile(null);
-      setDescription("");
-      if(fileInputRef.current) fileInputRef.current.value = "";
+      return;
     }
-  }, [isOpen, project?.id, category?.id]);
+
+    setIsLoadingDocs(true);
+    const documentsPath = `project_documents/${project.id}/${category.id}`;
+    const documentsQuery = query(dbRef(db, documentsPath), orderByChild('uploadedAt'));
+
+    const unsubscribe = onValue(documentsQuery, (snapshot) => {
+      const fetchedDocs: ProjectDocument[] = [];
+      if (snapshot.exists()) {
+        snapshot.forEach(childSnapshot => {
+          fetchedDocs.push({ id: childSnapshot.key!, ...childSnapshot.val() });
+        });
+      }
+      // Sort client-side as Firebase RTDB sorts ascending for timestamps by default with orderByChild
+      setDocuments(fetchedDocs.sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0)));
+      setIsLoadingDocs(false);
+    }, (error) => {
+      console.error(`Error fetching documents for ${project.id}/${category.id}:`, error);
+      toast({ title: "Error Loading Documents", description: "Could not load documents for this category.", variant: "destructive" });
+      setDocuments([]);
+      setIsLoadingDocs(false);
+    });
+
+    return () => {
+      off(dbRef(db, documentsPath), 'value', unsubscribe);
+    };
+  }, [isOpen, project?.id, category?.id, toast]);
+
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -116,35 +125,33 @@ export function ProjectDocumentsDialog({
     setIsUploading(true);
 
     // **Actual Firebase Storage Upload Would Happen Here**
-    // 1. Get a reference to Firebase Storage: `const storageRef = ref(storage, `project_documents/${project.id}/${category.id}/${selectedFile.name}`);`
-    // 2. Upload the file: `const uploadTask = uploadBytesResumable(storageRef, selectedFile);`
-    // 3. Get downloadURL: `const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);`
-
-    // For now, we simulate and save metadata.
     const simulatedStoragePath = `project_documents/${project.id}/${category.id}/${selectedFile.name}`;
-    const simulatedDownloadURL = `https://storage.googleapis.com/your-bucket/${simulatedStoragePath}`; // Placeholder
+    const simulatedDownloadURL = `https://storage.googleapis.com/your-bucket/${simulatedStoragePath}`;
 
     try {
-      const newDocMetadata: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'> = {
+      const docPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'> = {
         fileName: selectedFile.name,
-        storagePath: simulatedStoragePath, // Replace with actual path from Firebase Storage
-        downloadURL: simulatedDownloadURL, // Replace with actual URL from Firebase Storage
-        description: description.trim() || undefined,
+        storagePath: simulatedStoragePath,
+        downloadURL: simulatedDownloadURL,
         uploadedBy: currentUser.id,
         uploadedByName: currentUser.name,
-        uploadedAt: Date.now(), // Use client time for now, serverTimestamp for RTDB
+        uploadedAt: Date.now(),
         fileType: selectedFile.type,
         fileSize: selectedFile.size,
       };
 
-      await addProjectDocumentMetadata(project.id, category.id, newDocMetadata);
+      const trimmedDescription = description.trim();
+      if (trimmedDescription) {
+        (docPayload as any).description = trimmedDescription;
+      }
+
+      await addProjectDocumentMetadata(project.id, category.id, docPayload);
       toast({ title: "Document Info Saved", description: `${selectedFile.name} metadata saved. (File upload not implemented yet)` });
       
-      // Clear form and refetch (or rely on listener if implemented for docs)
       setSelectedFile(null);
       setDescription("");
       if(fileInputRef.current) fileInputRef.current.value = "";
-      // fetchDocuments(); // RTDB listener would handle this ideally
+      // Real-time listener will update the list
     } catch (error) {
       console.error("Error saving document metadata:", error);
       toast({ title: "Error", description: "Could not save document information.", variant: "destructive" });
@@ -163,9 +170,8 @@ export function ProjectDocumentsDialog({
     setIsDeleting(true);
     try {
       await deleteProjectDocumentMetadata(project.id, category.id, docToDelete.id);
-      // **Actual Firebase Storage File Deletion Would Happen Here (typically via Cloud Function)**
       toast({ title: "Document Info Deleted", description: `${docToDelete.fileName} metadata removed. (File deletion from storage not implemented yet)` });
-      // fetchDocuments(); // RTDB listener would handle this ideally
+      // Real-time listener will update the list
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete document info.", variant: "destructive" });
     } finally {
@@ -180,7 +186,14 @@ export function ProjectDocumentsDialog({
 
   return (
     <>
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => {
+      if (!open) {
+        setSelectedFile(null);
+        setDescription("");
+        if(fileInputRef.current) fileInputRef.current.value = "";
+        onClose();
+      }
+    }}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>
@@ -238,7 +251,7 @@ export function ProjectDocumentsDialog({
                         <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
                         <div>
                         <a
-                            href={doc.downloadURL} // This would be the actual download link
+                            href={doc.downloadURL}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-sm font-medium text-primary hover:underline"
@@ -249,7 +262,7 @@ export function ProjectDocumentsDialog({
                         {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
                         <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
                             <Avatar className="h-5 w-5">
-                                <AvatarImage src={undefined /* Find uploader avatar if needed */} alt={doc.uploadedByName}/>
+                                <AvatarImage src={undefined} alt={doc.uploadedByName}/>
                                 <AvatarFallback className="text-xs">{doc.uploadedByName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
                             </Avatar>
                             <span>{doc.uploadedByName} &bull; {format(new Date(doc.uploadedAt), "PP")}</span>
@@ -277,14 +290,18 @@ export function ProjectDocumentsDialog({
         </div>
 
         <DialogFooter className="mt-auto pt-4 border-t">
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={() => {
+             setSelectedFile(null);
+             setDescription("");
+             if(fileInputRef.current) fileInputRef.current.value = "";
+             onClose();
+          }}>
             Close
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
 
-    {/* Delete Confirmation Dialog */}
     {docToDelete && (
         <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
             <AlertDialogContent>
