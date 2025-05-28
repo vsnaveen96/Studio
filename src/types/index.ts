@@ -97,14 +97,18 @@ export interface UserNotification {
 
 
 // CRM Types
-export type LeadStatus =
-  | 'Lead'
-  | 'Contacted'
-  | 'In Discussion'
-  | 'Negotiation'
-  | 'Deal Closed'
-  | 'Customer'
-  | 'Dropped';
+export const LEAD_STATUSES = [
+  'Lead',
+  'Contacted',
+  'In Discussion',
+  'Negotiation',
+  'Deal Closed',
+  'Customer',
+  'Dropped',
+] as const;
+
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+
 
 export interface Lead {
   id: string; // Unique ID for the lead
@@ -114,11 +118,11 @@ export interface Lead {
   email?: string;
   phone?: string;
   address?: string;
-  projects?: string[]; // Could be project names or IDs
+  projects?: string[]; // Could be project names or IDs (string for simplicity)
   country?: string;
   notes?: string;
   status: LeadStatus;
-  lastContactDate?: string; // ISO string date
+  lastContactDate?: string | null; // ISO string date, can be null
   lastContactBy?: string; // User ID of who last contacted
   createdAt: number; // Timestamp
   // UID is usually Firebase Auth User ID. If leads can be unauthenticated, a separate ID is needed.
