@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Briefcase, PlusCircle, Edit, Trash2, Loader2 } from "lucide-react";
+import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 import { getLeads, deleteLead as deleteLeadFromDB, updateLead } from "@/lib/mock-data";
 import type { Lead, LeadStatus } from "@/types";
@@ -26,6 +26,38 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+interface ColumnConfig {
+  key: keyof Lead | 'leadIndex' | 'actions'; // Using keyof Lead for type safety, plus custom keys
+  label: string;
+  defaultVisible: boolean;
+}
+
+// Define all available columns for the table and dropdown
+const ALL_COLUMNS_CONFIG: ColumnConfig[] = [
+  { key: 'leadIndex', label: 'Lead ID', defaultVisible: true },
+  { key: 'clientName', label: 'Client Name', defaultVisible: true },
+  { key: 'companyName', label: 'Company', defaultVisible: true },
+  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: false },
+  { key: 'email', label: 'Email', defaultVisible: true },
+  { key: 'phone', label: 'Phone', defaultVisible: false },
+  { key: 'country', label: 'Country', defaultVisible: false },
+  { key: 'status', label: 'Status', defaultVisible: true },
+  { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true },
+  { key: 'createdAt', label: 'Created At', defaultVisible: true },
+  { key: 'address', label: 'Address', defaultVisible: false },
+  { key: 'notes', label: 'Notes', defaultVisible: false },
+  // 'actions' column is handled separately, always visible
+];
+
 
 export default function CrmPage() {
   const { currentUser } = useAuth();
@@ -42,6 +74,15 @@ export default function CrmPage() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const [updatingStatusLeadId, setUpdatingStatusLeadId] = useState<string | null>(null);
+
+  // State for column visibility
+  const initialVisibility: Record<string, boolean> = {};
+  ALL_COLUMNS_CONFIG.forEach(col => {
+    initialVisibility[col.key] = col.defaultVisible;
+  });
+  initialVisibility['actions'] = true; // Actions column is always visible
+
+  const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(initialVisibility);
 
   const fetchLeads = useCallback(async () => {
     setIsLoading(true);
@@ -96,7 +137,6 @@ export default function CrmPage() {
     try {
       await updateLead(leadId, { status: newStatus }, currentUser.id);
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
-      // Optimistically update local state or refetch
       setLeads(prevLeads => 
         prevLeads.map(lead => 
           lead.id === leadId ? { ...lead, status: newStatus } : lead
@@ -104,23 +144,9 @@ export default function CrmPage() {
       );
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      // Optionally refetch to revert optimistic update if error occurs
       fetchLeads();
     } finally {
       setUpdatingStatusLeadId(null);
-    }
-  };
-
-  const getStatusBadgeVariant = (status: Lead['status']) => {
-    switch (status) {
-      case 'Lead': return 'outline';
-      case 'Contacted': return 'default'; 
-      case 'In Discussion': return 'secondary';
-      case 'Negotiation': return 'default'; 
-      case 'Deal Closed': return 'default'; 
-      case 'Customer': return 'default';
-      case 'Dropped': return 'destructive';
-      default: return 'outline';
     }
   };
   
@@ -153,9 +179,34 @@ export default function CrmPage() {
             <Briefcase className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold tracking-tight">CRM - Leads & Customers</h1>
           </div>
-          <Button variant="default" onClick={() => setIsAddLeadDialogOpen(true)}>
-            <PlusCircle className="mr-2 h-4 w-4" /> Add New Lead
-          </Button>
+          <div className="flex items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline">
+                  Columns <ChevronDown className="ml-2 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Toggle Columns</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {ALL_COLUMNS_CONFIG.map((column) => (
+                  <DropdownMenuCheckboxItem
+                    key={column.key}
+                    className="capitalize"
+                    checked={visibleColumns[column.key]}
+                    onCheckedChange={(value) =>
+                      setVisibleColumns((prev) => ({ ...prev, [column.key]: !!value }))
+                    }
+                  >
+                    {column.label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="default" onClick={() => setIsAddLeadDialogOpen(true)}>
+              <PlusCircle className="mr-2 h-4 w-4" /> Add New Lead
+            </Button>
+          </div>
         </div>
 
         <Card>
@@ -174,65 +225,77 @@ export default function CrmPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[100px]">Lead ID</TableHead>
-                    <TableHead>Client Name</TableHead>
-                    <TableHead>Company</TableHead>
-                    <TableHead>Role/Designation</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Country</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Last Contact</TableHead>
-                    <TableHead>Created At</TableHead>
-                    <TableHead>Address</TableHead>
-                    <TableHead>Notes</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    {visibleColumns.leadIndex && <TableHead className="w-[100px]">Lead ID</TableHead>}
+                    {visibleColumns.clientName && <TableHead>Client Name</TableHead>}
+                    {visibleColumns.companyName && <TableHead>Company</TableHead>}
+                    {visibleColumns.roleDesignation && <TableHead>Role/Designation</TableHead>}
+                    {visibleColumns.email && <TableHead>Email</TableHead>}
+                    {visibleColumns.phone && <TableHead>Phone</TableHead>}
+                    {visibleColumns.country && <TableHead>Country</TableHead>}
+                    {visibleColumns.status && <TableHead>Status</TableHead>}
+                    {visibleColumns.lastContactDate && <TableHead>Last Contact</TableHead>}
+                    {visibleColumns.createdAt && <TableHead>Created At</TableHead>}
+                    {visibleColumns.address && <TableHead>Address</TableHead>}
+                    {visibleColumns.notes && <TableHead>Notes</TableHead>}
+                    {visibleColumns.actions && <TableHead className="text-right">Actions</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {leads.map((lead) => (
+                  {leads.map((lead, index) => (
                     <TableRow key={lead.id}>
-                      <TableCell className="font-mono text-xs truncate" title={lead.id}>{lead.id.substring(0,8)}...</TableCell>
-                      <TableCell className="font-medium">{lead.clientName}</TableCell>
-                      <TableCell>{lead.companyName || '-'}</TableCell>
-                      <TableCell>{lead.roleDesignation || '-'}</TableCell>
-                      <TableCell>{lead.email || '-'}</TableCell>
-                      <TableCell>{lead.phone || '-'}</TableCell>
-                      <TableCell>{lead.country || '-'}</TableCell>
-                      <TableCell>
-                        <Select
-                          value={lead.status}
-                          onValueChange={(newStatus) => handleStatusChange(lead.id, newStatus as LeadStatus)}
-                          disabled={updatingStatusLeadId === lead.id}
-                        >
-                          <SelectTrigger className="w-[160px] h-8 text-xs">
-                            {updatingStatusLeadId === lead.id && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
-                            <SelectValue placeholder="Set status" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {LEAD_STATUSES.map(status => (
-                              <SelectItem key={status} value={status} className="text-xs">
-                                {status}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        {lead.lastContactDate ? format(new Date(lead.lastContactDate), "PP") : '-'}
-                        {lead.lastContactBy && currentUser?.id === lead.lastContactBy ? ' (You)' : ''}
-                      </TableCell>
-                      <TableCell>{format(new Date(lead.createdAt), "PP pp")}</TableCell>
-                      <TableCell className="max-w-[150px] truncate" title={lead.address || undefined}>{lead.address || '-'}</TableCell>
-                      <TableCell className="max-w-[150px] truncate" title={lead.notes || undefined}>{lead.notes || '-'}</TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
+                      {visibleColumns.leadIndex && <TableCell className="font-mono text-xs truncate" title={lead.id}>L-{index + 1}</TableCell>}
+                      {visibleColumns.clientName && <TableCell className="font-medium">{lead.clientName}</TableCell>}
+                      {visibleColumns.companyName && <TableCell>{lead.companyName || '-'}</TableCell>}
+                      {visibleColumns.roleDesignation && <TableCell>{lead.roleDesignation || '-'}</TableCell>}
+                      {visibleColumns.email && <TableCell>{lead.email || '-'}</TableCell>}
+                      {visibleColumns.phone && <TableCell>{lead.phone || '-'}</TableCell>}
+                      {visibleColumns.country && <TableCell>{lead.country || '-'}</TableCell>}
+                      {visibleColumns.status && (
+                        <TableCell>
+                          <Select
+                            value={lead.status}
+                            onValueChange={(newStatus) => handleStatusChange(lead.id, newStatus as LeadStatus)}
+                            disabled={updatingStatusLeadId === lead.id}
+                          >
+                            <SelectTrigger className="w-[160px] h-8 text-xs">
+                              {updatingStatusLeadId === lead.id && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
+                              <SelectValue placeholder="Set status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {LEAD_STATUSES.map(status => (
+                                <SelectItem key={status} value={status} className="text-xs">
+                                  {status}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                      )}
+                      {visibleColumns.lastContactDate && (
+                        <TableCell>
+                          {lead.lastContactDate ? format(new Date(lead.lastContactDate), "PP") : '-'}
+                          {lead.lastContactBy && currentUser?.id === lead.lastContactBy ? ' (You)' : ''}
+                        </TableCell>
+                      )}
+                      {visibleColumns.createdAt && (
+                        <TableCell>{format(new Date(lead.createdAt), "PP pp")}</TableCell>
+                      )}
+                      {visibleColumns.address && (
+                        <TableCell className="max-w-[150px] truncate" title={lead.address || undefined}>{lead.address || '-'}</TableCell>
+                      )}
+                      {visibleColumns.notes && (
+                        <TableCell className="max-w-[150px] truncate" title={lead.notes || undefined}>{lead.notes || '-'}</TableCell>
+                      )}
+                      {visibleColumns.actions && (
+                        <TableCell className="text-right">
+                          <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
