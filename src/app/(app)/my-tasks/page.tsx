@@ -1,10 +1,10 @@
 
 "use client";
 
-import type { Task, User, Project } from "@/types"; // Added Project
+import type { Task, User, Project, EnrichedTask } from "@/types";
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { getTasksByUserId, getUserById, getProjectById, getAllProjects } from "@/lib/mock-data"; // Added getAllProjects
+import { getUserById, getProjectById, getAllProjects } from "@/lib/mock-data"; // Keep getAllProjects for now
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -13,18 +13,17 @@ import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isPast, parseISO } from 'date-fns';
 import { cn } from "@/lib/utils";
+import { db } from "@/lib/firebase";
+import { ref as dbRef, onValue, off, query, orderByChild, equalTo, type Unsubscribe } from "firebase/database";
 
-interface EnrichedTask extends Task {
-  projectName?: string;
-  projectColumns?: Project['columns']; // Store project columns for status check
-  assignedUser?: User;
+interface TaskItemProps {
+  task: EnrichedTask;
 }
 
-function TaskItem({ task }: { task: EnrichedTask }) {
+function TaskItem({ task }: TaskItemProps) {
   const getStatusName = (columnId: string, projectColumns?: Project['columns']) => {
     const column = projectColumns?.find(col => col.id === columnId);
     if (column) return column.name;
-    // Fallback for older tasks or if project columns are missing
     if (columnId?.toLowerCase().includes('completed')) return "Completed";
     if (columnId?.toLowerCase().includes('progress')) return "In Progress";
     if (columnId?.toLowerCase().includes('todo')) return "To Do";
@@ -35,30 +34,29 @@ function TaskItem({ task }: { task: EnrichedTask }) {
     const columnName = getStatusName(columnId, projectColumns)?.toLowerCase();
     if (columnName?.includes('completed')) return "bg-green-500 hover:bg-green-500/80";
     if (columnName?.includes('progress')) return "bg-blue-500 hover:bg-blue-500/80";
-    return "bg-gray-500 hover:bg-gray-500/80"; // Default for To Do or other statuses
+    return "bg-gray-500 hover:bg-gray-500/80";
   };
 
-  // Determine if the task is in a "Completed" column from its specific project
-  const isTaskCompleted = () => {
+  const isTaskActuallyCompleted = () => {
     if (!task.columnId || !task.projectColumns) return false;
     const currentColumn = task.projectColumns.find(col => col.id === task.columnId);
     return currentColumn?.name.toLowerCase() === 'completed';
   };
 
-  const isCompleted = isTaskCompleted();
+  const isCompleted = isTaskActuallyCompleted();
   const isOverdue = task.dueDate && !isCompleted ? isPast(parseISO(task.dueDate)) : false;
-  
+
   return (
     <Card className={cn(
-        "hover:shadow-md transition-shadow",
-        isOverdue && "border-destructive border-2"
-      )}>
+      "hover:shadow-md transition-shadow",
+      isOverdue && "border-destructive border-2"
+    )}>
       <CardHeader className="pb-3">
         <div className="flex justify-between items-start">
           <CardTitle className={cn(
             "text-lg",
             isOverdue && "text-destructive"
-            )}>{task.title}</CardTitle>
+          )}>{task.title}</CardTitle>
           <Badge className={cn(getStatusColorClass(task.columnId, task.projectColumns), "text-white")}>
             {getStatusName(task.columnId, task.projectColumns)}
           </Badge>
@@ -76,29 +74,29 @@ function TaskItem({ task }: { task: EnrichedTask }) {
             Due: {new Date(task.dueDate).toLocaleDateString()}
           </div>
         )}
-         {task.assignedUser ? (
+        {task.assignedUser ? (
           <div className="flex items-center gap-2">
             <Avatar className="h-6 w-6">
-              <AvatarImage 
-                src={task.assignedUser.avatarUrl || undefined} 
-                alt={task.assignedUser.name || "User"} 
+              <AvatarImage
+                src={task.assignedUser.avatarUrl || undefined}
+                alt={task.assignedUser.name || "User"}
                 data-ai-hint={task.assignedUser.dataAiHint || "person"}
               />
               <AvatarFallback>
                 {task.assignedUser.name && task.assignedUser.name.length > 0
                   ? task.assignedUser.name.charAt(0).toUpperCase()
-                  : <UserIcon className="h-3 w-3" /> }
+                  : <UserIcon className="h-3 w-3" />}
               </AvatarFallback>
             </Avatar>
             Assigned to: {task.assignedUser.name || "N/A"}
           </div>
         ) : (
           <div className="flex items-center gap-2">
-             <Avatar className="h-6 w-6 bg-muted border">
-               <AvatarFallback>
-                 <UserIcon className="h-3 w-3 text-muted-foreground" />
-               </AvatarFallback>
-             </Avatar>
+            <Avatar className="h-6 w-6 bg-muted border">
+              <AvatarFallback>
+                <UserIcon className="h-3 w-3 text-muted-foreground" />
+              </AvatarFallback>
+            </Avatar>
             Unassigned
           </div>
         )}
@@ -108,77 +106,102 @@ function TaskItem({ task }: { task: EnrichedTask }) {
 }
 
 export default function MyTasksPage() {
-  const { currentUser } = useAuth();
+  const { currentUser, loading: authLoading } = useAuth();
   const [tasks, setTasks] = useState<EnrichedTask[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [allProjectsData, setAllProjectsData] = useState<Project[]>([]); // Store all projects
-
-  const fetchTasks = useCallback(async () => {
-    if (currentUser) {
-      setIsLoading(true);
-      try {
-        // Fetch all projects first to get column configurations
-        const projects = await getAllProjects();
-        setAllProjectsData(projects);
-
-        const userTasks = await getTasksByUserId(currentUser.id); 
-        
-        const enrichedTasksPromises = userTasks.map(async (task) => {
-            let projectDetails;
-            try {
-                projectDetails = projects.find(p => p.id === task.projectId);
-                if (!projectDetails) {
-                    // Fallback if project not in cached allProjects, e.g. due to timing
-                    console.warn(`Project details for task ${task.id} (project ${task.projectId}) not found in pre-fetched list. Fetching individually.`);
-                    projectDetails = await getProjectById(task.projectId);
-                }
-            } catch (projectError) {
-                console.warn(`Could not fetch project details for task ${task.id}:`, projectError);
-                projectDetails = null; 
-            }
-            
-            let assignedUser;
-            try {
-                assignedUser = task.assignedTo ? await getUserById(task.assignedTo) : undefined;
-            } catch (userError) {
-                console.warn(`Could not fetch assigned user for task ${task.id}:`, userError);
-                assignedUser = undefined;
-            }
-            return { 
-              ...task, 
-              projectName: projectDetails?.name, 
-              projectColumns: projectDetails?.columns, // Add project columns to task
-              assignedUser 
-            };
-        });
-        
-        let enrichedTasks = await Promise.all(enrichedTasksPromises);
-
-        // Filter out completed tasks
-        enrichedTasks = enrichedTasks.filter(task => {
-          if (!task.columnId || !task.projectColumns) return true; // Keep if column info is missing
-          const currentColumn = task.projectColumns.find(col => col.id === task.columnId);
-          return currentColumn?.name.toLowerCase() !== 'completed';
-        });
-        
-        setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); 
-      } catch (error) {
-        console.error("Failed to fetch tasks or projects:", error);
-        setTasks([]); 
-      } finally {
-        setIsLoading(false);
-      }
-    } else {
-      setTasks([]); 
-      setIsLoading(false);
-    }
-  }, [currentUser]);
+  const [allProjectsData, setAllProjectsData] = useState<Project[]>([]);
 
   useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+    // Fetch all projects once
+    if (currentUser && !authLoading) {
+      setIsLoading(true); // Set loading true before fetching projects
+      getAllProjects()
+        .then(projects => {
+          setAllProjectsData(projects);
+          // Initial loading is for projects, tasks will update via listener
+        })
+        .catch(error => {
+          console.error("Failed to fetch all projects:", error);
+          setAllProjectsData([]); // Set to empty on error
+        })
+        .finally(() => {
+           // Don't set isLoading to false here yet, wait for tasks listener
+        });
+    } else if (!currentUser && !authLoading) {
+        setTasks([]);
+        setAllProjectsData([]);
+        setIsLoading(false);
+    }
+  }, [currentUser, authLoading]);
 
-  if (isLoading) {
+
+  useEffect(() => {
+    if (!currentUser || authLoading || allProjectsData.length === 0) {
+      // If no current user, or auth is loading, or projects haven't loaded yet,
+      // don't set up the listener. If projects are still loading, this effect will re-run.
+      if (!currentUser && !authLoading) {
+        setTasks([]);
+        setIsLoading(false);
+      } else if (currentUser && !authLoading && allProjectsData.length > 0) {
+        // If user is loaded, projects loaded, but no tasks (yet), show no tasks.
+        // This path might be hit if user has no tasks.
+        setIsLoading(false); // Consider tasks loaded (or none to load)
+      }
+      return;
+    }
+
+    setIsLoading(true); // Indicate loading tasks or initial setup
+    const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(currentUser.id));
+    
+    const unsubscribe = onValue(tasksQuery, (snapshot) => {
+      const fetchedTasks: Task[] = [];
+      if (snapshot.exists()) {
+        snapshot.forEach(childSnapshot => {
+          fetchedTasks.push({ id: childSnapshot.key!, ...childSnapshot.val() });
+        });
+      }
+
+      const enrichedTasksPromises = fetchedTasks.map(async (task) => {
+        const projectDetails = allProjectsData.find(p => p.id === task.projectId);
+        // On My Tasks page, assignedUser is always the currentUser
+        const assignedUser = currentUser; 
+        return {
+          ...task,
+          projectName: projectDetails?.name,
+          projectColumns: projectDetails?.columns,
+          assignedUser,
+        };
+      });
+
+      Promise.all(enrichedTasksPromises)
+        .then(enriched => {
+          const activeTasks = enriched.filter(task => {
+            if (!task.columnId || !task.projectColumns) return true; // Keep if column info missing
+            const currentColumn = task.projectColumns.find(col => col.id === task.columnId);
+            return currentColumn?.name.toLowerCase() !== 'completed';
+          });
+          setTasks(activeTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+        })
+        .catch(error => {
+          console.error("Error enriching tasks on My Tasks page:", error);
+          setTasks([]);
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
+
+    }, (error) => {
+      console.error("Firebase tasks listener error on My Tasks page:", error);
+      setTasks([]);
+      setIsLoading(false);
+    });
+
+    return () => {
+      off(tasksQuery, 'value', unsubscribe);
+    };
+  }, [currentUser, authLoading, allProjectsData]); // Depend on allProjectsData
+
+  if (isLoading || authLoading) {
     return (
       <div className="container mx-auto py-4">
         <div className="flex items-center space-x-3 mb-6">
@@ -199,7 +222,7 @@ export default function MyTasksPage() {
       </div>
     );
   }
-  
+
   return (
     <div className="container mx-auto py-4">
       <div className="flex items-center mb-6 space-x-3">
@@ -221,3 +244,4 @@ export default function MyTasksPage() {
     </div>
   );
 }
+
