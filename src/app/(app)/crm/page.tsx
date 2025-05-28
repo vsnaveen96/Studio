@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Briefcase, PlusCircle, MoreHorizontal, Edit, Trash2, Loader2 } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Briefcase, PlusCircle, Edit, Trash2, Loader2 } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
-import { getLeads, deleteLead as deleteLeadFromDB } from "@/lib/mock-data";
-import type { Lead } from "@/types";
+import { getLeads, deleteLead as deleteLeadFromDB, updateLead } from "@/lib/mock-data";
+import type { Lead, LeadStatus } from "@/types";
+import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -38,6 +40,8 @@ export default function CrmPage() {
   const [leadToDelete, setLeadToDelete] = useState<Lead | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const [updatingStatusLeadId, setUpdatingStatusLeadId] = useState<string | null>(null);
 
   const fetchLeads = useCallback(async () => {
     setIsLoading(true);
@@ -76,13 +80,34 @@ export default function CrmPage() {
     try {
       await deleteLeadFromDB(leadToDelete.id);
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed.` });
-      fetchLeads(); // Refetch leads
+      fetchLeads(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
     } finally {
       setIsDeleting(false);
       setIsDeleteConfirmOpen(false);
       setLeadToDelete(null);
+    }
+  };
+
+  const handleStatusChange = async (leadId: string, newStatus: LeadStatus) => {
+    if (!currentUser) return;
+    setUpdatingStatusLeadId(leadId);
+    try {
+      await updateLead(leadId, { status: newStatus }, currentUser.id);
+      toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
+      // Optimistically update local state or refetch
+      setLeads(prevLeads => 
+        prevLeads.map(lead => 
+          lead.id === leadId ? { ...lead, status: newStatus } : lead
+        )
+      );
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
+      // Optionally refetch to revert optimistic update if error occurs
+      fetchLeads();
+    } finally {
+      setUpdatingStatusLeadId(null);
     }
   };
 
@@ -149,6 +174,7 @@ export default function CrmPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-[100px]">Lead ID</TableHead>
                     <TableHead>Client Name</TableHead>
                     <TableHead>Company</TableHead>
                     <TableHead>Role/Designation</TableHead>
@@ -157,12 +183,16 @@ export default function CrmPage() {
                     <TableHead>Country</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Last Contact</TableHead>
+                    <TableHead>Created At</TableHead>
+                    <TableHead>Address</TableHead>
+                    <TableHead>Notes</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {leads.map((lead) => (
                     <TableRow key={lead.id}>
+                      <TableCell className="font-mono text-xs truncate" title={lead.id}>{lead.id.substring(0,8)}...</TableCell>
                       <TableCell className="font-medium">{lead.clientName}</TableCell>
                       <TableCell>{lead.companyName || '-'}</TableCell>
                       <TableCell>{lead.roleDesignation || '-'}</TableCell>
@@ -170,14 +200,31 @@ export default function CrmPage() {
                       <TableCell>{lead.phone || '-'}</TableCell>
                       <TableCell>{lead.country || '-'}</TableCell>
                       <TableCell>
-                        <Badge variant={getStatusBadgeVariant(lead.status)} className={getStatusBadgeColorClass(lead.status)}>
-                            {lead.status}
-                        </Badge>
+                        <Select
+                          value={lead.status}
+                          onValueChange={(newStatus) => handleStatusChange(lead.id, newStatus as LeadStatus)}
+                          disabled={updatingStatusLeadId === lead.id}
+                        >
+                          <SelectTrigger className="w-[160px] h-8 text-xs">
+                            {updatingStatusLeadId === lead.id && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
+                            <SelectValue placeholder="Set status" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {LEAD_STATUSES.map(status => (
+                              <SelectItem key={status} value={status} className="text-xs">
+                                {status}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </TableCell>
                       <TableCell>
                         {lead.lastContactDate ? format(new Date(lead.lastContactDate), "PP") : '-'}
                         {lead.lastContactBy && currentUser?.id === lead.lastContactBy ? ' (You)' : ''}
                       </TableCell>
+                      <TableCell>{format(new Date(lead.createdAt), "PP pp")}</TableCell>
+                      <TableCell className="max-w-[150px] truncate" title={lead.address || undefined}>{lead.address || '-'}</TableCell>
+                      <TableCell className="max-w-[150px] truncate" title={lead.notes || undefined}>{lead.notes || '-'}</TableCell>
                       <TableCell className="text-right">
                         <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
                           <Edit className="h-4 w-4" />
@@ -237,3 +284,4 @@ export default function CrmPage() {
   );
 }
 
+    
