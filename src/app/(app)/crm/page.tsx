@@ -7,15 +7,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Briefcase, PlusCircle, MoreHorizontal, Edit, Trash2, Loader2 } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
-import { getLeads } from "@/lib/mock-data";
+import { getLeads, deleteLead as deleteLeadFromDB } from "@/lib/mock-data";
 import type { Lead } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
-// Placeholder for EditLeadDialog and deleteLead function
-// import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
-// import { deleteLead } from "@/lib/mock-data";
+import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export default function CrmPage() {
   const { currentUser } = useAuth();
@@ -23,8 +31,13 @@ export default function CrmPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
-  // const [leadToEdit, setLeadToEdit] = useState<Lead | null>(null);
-  // const [leadToDelete, setLeadToDelete] = useState<Lead | null>(null);
+  
+  const [leadToEdit, setLeadToEdit] = useState<Lead | null>(null);
+  const [isEditLeadDialogOpen, setIsEditLeadDialogOpen] = useState(false);
+
+  const [leadToDelete, setLeadToDelete] = useState<Lead | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchLeads = useCallback(async () => {
     setIsLoading(true);
@@ -43,27 +56,59 @@ export default function CrmPage() {
     fetchLeads();
   }, [fetchLeads]);
 
-  const handleLeadAdded = () => {
-    fetchLeads(); // Refetch leads after a new one is added
+  const handleLeadAddedOrUpdated = () => {
+    fetchLeads(); 
   };
 
-  // Placeholder functions for edit and delete
-  // const handleOpenEditDialog = (lead: Lead) => setLeadToEdit(lead);
-  // const handleOpenDeleteDialog = (lead: Lead) => setLeadToDelete(lead);
-  // const handleConfirmDelete = async () => { /* ... */ };
+  const handleOpenEditDialog = (lead: Lead) => {
+    setLeadToEdit(lead);
+    setIsEditLeadDialogOpen(true);
+  };
+
+  const handleOpenDeleteDialog = (lead: Lead) => {
+    setLeadToDelete(lead);
+    setIsDeleteConfirmOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!leadToDelete) return;
+    setIsDeleting(true);
+    try {
+      await deleteLeadFromDB(leadToDelete.id);
+      toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed.` });
+      fetchLeads(); // Refetch leads
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
+    } finally {
+      setIsDeleting(false);
+      setIsDeleteConfirmOpen(false);
+      setLeadToDelete(null);
+    }
+  };
 
   const getStatusBadgeVariant = (status: Lead['status']) => {
     switch (status) {
       case 'Lead': return 'outline';
-      case 'Contacted': return 'default'; // Using primary color
+      case 'Contacted': return 'default'; 
       case 'In Discussion': return 'secondary';
-      case 'Negotiation': return 'default'; // Using primary color, more intense
-      case 'Deal Closed': return 'default'; // Solid green if we had one, or primary
-      case 'Customer': return 'default'; // Solid green or primary
+      case 'Negotiation': return 'default'; 
+      case 'Deal Closed': return 'default'; 
+      case 'Customer': return 'default';
       case 'Dropped': return 'destructive';
       default: return 'outline';
     }
   };
+  
+  const getStatusBadgeColorClass = (status: Lead['status']) => {
+    if (status === 'Deal Closed' || status === 'Customer') {
+        return 'bg-green-600 hover:bg-green-600/90 text-white border-transparent';
+    }
+    if (status === 'Negotiation' || status === 'Contacted') {
+        return 'bg-primary hover:bg-primary/90 text-primary-foreground border-transparent';
+    }
+    return '';
+  }
+
 
   if (isLoading) {
     return (
@@ -121,7 +166,7 @@ export default function CrmPage() {
                       <TableCell>{lead.email || '-'}</TableCell>
                       <TableCell>{lead.phone || '-'}</TableCell>
                       <TableCell>
-                        <Badge variant={getStatusBadgeVariant(lead.status)} className={lead.status === 'Deal Closed' || lead.status === 'Customer' ? 'bg-green-600 hover:bg-green-600/90 text-white border-transparent' : ''}>
+                        <Badge variant={getStatusBadgeVariant(lead.status)} className={getStatusBadgeColorClass(lead.status)}>
                             {lead.status}
                         </Badge>
                       </TableCell>
@@ -130,9 +175,11 @@ export default function CrmPage() {
                         {lead.lastContactBy && currentUser?.id === lead.lastContactBy ? ' (You)' : ''}
                       </TableCell>
                       <TableCell className="text-right">
-                        {/* Placeholder for actions */}
-                        <Button variant="ghost" size="icon" disabled>
-                          <MoreHorizontal className="h-4 w-4" />
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -148,24 +195,41 @@ export default function CrmPage() {
         <AddLeadDialog
           isOpen={isAddLeadDialogOpen}
           onClose={() => setIsAddLeadDialogOpen(false)}
-          onLeadAdded={handleLeadAdded}
+          onLeadAdded={handleLeadAddedOrUpdated}
           currentUser={currentUser}
         />
       )}
 
-      {/* Placeholder for EditLeadDialog */}
-      {/* {leadToEdit && currentUser && (
+      {leadToEdit && currentUser && (
         <EditLeadDialog
-          isOpen={!!leadToEdit}
-          onClose={() => setLeadToEdit(null)}
-          onLeadUpdated={handleLeadUpdated}
+          isOpen={isEditLeadDialogOpen}
+          onClose={() => { setIsEditLeadDialogOpen(false); setLeadToEdit(null); }}
+          onLeadUpdated={handleLeadAddedOrUpdated}
           lead={leadToEdit}
           currentUser={currentUser}
         />
-      )} */}
+      )}
 
-      {/* Placeholder for Delete Confirmation Dialog */}
-      {/* {leadToDelete && ( ... AlertDialog ... )} */}
+      {leadToDelete && (
+        <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This action will permanently delete the lead <span className="font-semibold">{leadToDelete.clientName}</span>.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setLeadToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
+                {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Delete Lead
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </>
   );
 }
+

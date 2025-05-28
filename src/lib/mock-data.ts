@@ -76,7 +76,7 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
 };
 
 
-export const updateUserRole = async (userId: string, role: User['role'] | undefined): Promise<User | undefined> => {
+export const updateUserRole = async (userId: string, newRoleValue: User['role'] | undefined): Promise<User | undefined> => {
   const userToUpdateRef = dbRef(db, `users/${userId}`);
   try {
     const snapshot = await get(userToUpdateRef);
@@ -84,8 +84,13 @@ export const updateUserRole = async (userId: string, role: User['role'] | undefi
     if (!snapshot.exists()) {
       throw new Error("User not found.");
     }
+    // No longer preventing CEO role change from here directly, UI controls this more.
+    // const userToUpdate = { id: userId, ...snapshot.val() } as User;
+    // if (userToUpdate.email === CEO_EMAIL && newRoleValue !== 'CEO') {
+    //   throw new Error("CEO role can only be changed by specific administrative actions, not through general role assignment.");
+    // }
 
-    const roleToStore = role === undefined ? null : role;
+    const roleToStore = newRoleValue === undefined ? null : newRoleValue;
     await update(userToUpdateRef, { role: roleToStore });
 
     const updatedUserSnapshot = await get(userToUpdateRef);
@@ -233,7 +238,7 @@ export const addGroup = async (
     description: description || "",
     createdBy: creatorUserId,
     memberAccess: memberAccess,
-    members: membersToStore,
+    members: membersToStore, // Will be null if 'all' or 'selected' but empty
   };
   try {
     await set(newGroupRef, newGroupData);
@@ -281,7 +286,7 @@ export const editGroup = async (
       } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
       }
-      updates.members = membersToStore;
+      updates.members = membersToStore; // This can be null
     }
 
 
@@ -316,7 +321,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
       const projectsData = projectsInGroupSnapshot.val();
       const deleteProjectPromises: Promise<boolean>[] = [];
       Object.keys(projectsData).forEach(projectId => {
-        deleteProjectPromises.push(deleteProject(currentUser, projectId));
+        deleteProjectPromises.push(deleteProject(currentUser, projectId)); // Pass currentUser for permission checks in deleteProject
       });
       await Promise.all(deleteProjectPromises);
     }
@@ -359,6 +364,7 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
         id: projectId,
         ...projectData,
         members: projectData.members || [],
+        // columns will be ensured by ensureProjectHasColumns on the page
       } as Project;
     }
     return undefined;
@@ -385,7 +391,7 @@ export const addProject = async (
   if (!newProjectId) throw new Error("Failed to generate project ID");
 
   let finalMembers = new Set<string>(initialMembers);
-  finalMembers.add(creatorUserId);
+  finalMembers.add(creatorUserId); // Ensure creator is always a member
 
   if (creatorRole === 'CTO') {
     try {
@@ -404,7 +410,7 @@ export const addProject = async (
     groupId,
     description: description || "",
     members: Array.from(finalMembers),
-    columns: DEFAULT_PROJECT_COLUMNS,
+    columns: DEFAULT_PROJECT_COLUMNS, // New projects get default columns
     createdBy: creatorUserId,
   };
   try {
@@ -454,9 +460,9 @@ export const editProject = async (
          canEdit = true;
        }
       // Optionally, allow CTO to edit projects they created, regardless of group (if desired)
-      // else if (projectData.createdBy === currentUser.id) {
-      //   canEdit = true;
-      // }
+      else if (projectData.createdBy === currentUser.id) {
+        canEdit = true;
+      }
     }
 
     if (!canEdit) {
@@ -539,23 +545,23 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     } else if (currentUser.role === 'CTO') {
       if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
           canDelete = true;
+      } else if (projectData.createdBy === currentUser.id) {
+        canDelete = true;
       }
-      // Optionally, allow CTO to delete projects they created (if desired)
-      // else if (projectData.createdBy === currentUser.id) {
-      //   canDelete = true;
-      // }
     }
     if (!canDelete) {
         throw new Error("Unauthorized: You do not have permission to delete this project.");
     }
 
+    // Batched delete for tasks and their comments associated with the project
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
     const tasksSnapshot = await get(tasksQuery);
     const updates: Record<string, any> = {};
+
     if (tasksSnapshot.exists()) {
       tasksSnapshot.forEach(childSnapshot => {
         updates[`/tasks/${childSnapshot.key}`] = null;
-        updates[`/task_comments/${childSnapshot.key}`] = null;
+        updates[`/task_comments/${childSnapshot.key}`] = null; // Also delete comments for each task
       });
     }
     updates[`/projects/${projectId}`] = null; // Add project deletion to the same batch
@@ -804,6 +810,7 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
       return projectWithDefaultColumns;
     } catch (error: any) {
       console.error(`Error ensuring project ${projectData.id} has columns:`, error);
+      // Return the project data with in-memory defaults even if update fails to prevent UI breakage
       return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS };
     }
   }
@@ -835,14 +842,16 @@ export const addTaskComment = async (
   try {
     await set(newCommentRef, newComment);
     const taskRef = dbRef(db, `tasks/${taskId}/commentCount`);
-    await set(taskRef, increment(1));
+    await set(taskRef, increment(1)); // Increment comment count
 
+    // Fetch the saved comment to include the server-generated timestamp
     const commentSnapshot = await get(newCommentRef);
     if (commentSnapshot.exists()) {
       return { id: newCommentId, ...commentSnapshot.val() } as TaskComment;
     }
     throw new Error("Failed to confirm comment creation in DB");
-  } catch (error: any) {
+  } catch (error: any)
+{
     console.error(`Error adding comment to task ${taskId}:`, error);
     throw error;
   }
@@ -857,7 +866,7 @@ export const getTaskComments = async (taskId: string): Promise<TaskComment[]> =>
       return Object.keys(commentsData).map(key => ({
         id: key,
         ...commentsData[key]
-      } as TaskComment));
+      } as TaskComment)); // Already sorted by Firebase query
     }
     return [];
   } catch (error: any) {
@@ -899,6 +908,7 @@ export const addAnnouncement = async (
   let finalTargetUserIds: string[] = [];
   if (targetType === 'all') {
     const allUsers = await getUsers();
+    // Exclude the CEO from receiving their own 'all users' announcement
     finalTargetUserIds = allUsers.filter(u => u.id !== ceoUser.id).map(u => u.id);
   } else {
     finalTargetUserIds = selectedUserIds || [];
@@ -981,12 +991,11 @@ export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt'>, creatorI
   const fullLeadData: Omit<Lead, 'id'> & { createdAt: object } = {
     ...leadData,
     createdAt: serverTimestamp(),
-    // lastContactBy: creatorId, // Optional: set creator as first contact
+    // lastContactBy is set based on lastContactDate presence in AddLeadDialog
   };
 
   try {
     await set(newLeadRef, fullLeadData);
-    // Fetch the saved lead to get the server timestamp
     const leadSnapshot = await get(newLeadRef);
     if (leadSnapshot.exists()) {
       return { id: newLeadId, ...leadSnapshot.val() } as Lead;
@@ -1008,7 +1017,7 @@ export const getLeads = async (): Promise<Lead[]> => {
           id: key,
           ...leadsData[key]
         } as Lead))
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); // Sort by newest first
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
     return [];
   } catch (error: any) {
@@ -1020,11 +1029,32 @@ export const getLeads = async (): Promise<Lead[]> => {
   }
 };
 
-// Placeholder for updateLead - to be implemented later
-export const updateLead = async (leadId: string, updates: Partial<Omit<Lead, 'id' | 'createdAt'>>): Promise<Lead | undefined> => {
+export const updateLead = async (
+  leadId: string,
+  updates: Partial<Omit<Lead, 'id' | 'createdAt'>>,
+  currentUserId: string
+): Promise<Lead | undefined> => {
   const leadRef = dbRef(db, `crm/leads/${leadId}`);
   try {
-    await update(leadRef, updates);
+    const leadSnapshot = await get(leadRef);
+    if (!leadSnapshot.exists()) {
+      throw new Error("Lead not found.");
+    }
+    const originalLead = leadSnapshot.val() as Lead;
+
+    const finalUpdates = { ...updates };
+
+    // If lastContactDate is being updated, also update lastContactBy
+    if (updates.lastContactDate !== undefined && updates.lastContactDate !== originalLead.lastContactDate) {
+      finalUpdates.lastContactBy = updates.lastContactDate ? currentUserId : null;
+    } else if (updates.lastContactDate === undefined && originalLead.lastContactDate && finalUpdates.lastContactDate !== null){
+      // If lastContactDate is explicitly removed (set to undefined in updates object but was present)
+      // and not already being set to null, then clear lastContactBy.
+      // This case might not be typical with current dialog which sends null or a date.
+    }
+
+
+    await update(leadRef, finalUpdates);
     const updatedSnapshot = await get(leadRef);
     if (updatedSnapshot.exists()) {
       return { id: leadId, ...updatedSnapshot.val() } as Lead;
@@ -1036,7 +1066,6 @@ export const updateLead = async (leadId: string, updates: Partial<Omit<Lead, 'id
   return undefined;
 };
 
-// Placeholder for deleteLead - to be implemented later
 export const deleteLead = async (leadId: string): Promise<void> => {
   const leadRef = dbRef(db, `crm/leads/${leadId}`);
   try {
