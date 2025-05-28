@@ -6,9 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter } from "lucide-react";
+import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare } from "lucide-react"; // Added CheckSquare
 import { useEffect, useState, useCallback } from "react";
-import { getLeads, deleteLead as deleteLeadFromDB, updateLead, deleteLeads as deleteMultipleLeadsFromDB, getUsers } from "@/lib/mock-data"; // Added getUsers
+import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus } from "@/lib/mock-data"; // Changed deleteLeadFromDB to deleteLead
 import type { Lead, LeadStatus, User } from "@/types"; // Added User
 import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -16,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
 import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"; // Added Avatar components
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"; 
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +35,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuPortal,
 } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -90,11 +94,12 @@ export default function CrmPage() {
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
+  const [isBulkUpdatingStatus, setIsBulkUpdatingStatus] = useState(false);
   const [activeTab, setActiveTab] = useState<TabValue>("activeLeads");
 
   const fetchData = useCallback(async () => {
     setIsLoadingLeads(true);
-    setIsLoadingUsers(true); // Assume users also need fetching or re-fetching
+    setIsLoadingUsers(true); 
     try {
       const fetchedLeads = await getLeads();
       setAllLeads(fetchedLeads);
@@ -138,7 +143,7 @@ export default function CrmPage() {
     if (!leadToDelete) return;
     setIsDeleting(true);
     try {
-      await deleteLeadFromDB(leadToDelete.id);
+      await deleteLead(leadToDelete.id); // Changed deleteLeadFromDB to deleteLead
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed.` });
       setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id)); 
     } catch (error: any) {
@@ -187,14 +192,23 @@ export default function CrmPage() {
     setOrderedColumns(currentColumns => {
       const newOrderedColumns = [...currentColumns];
       const isFixed = (colKey: string) => colKey === 'select' || colKey === 'actions';
-      if (isFixed(newOrderedColumns[index].key)) return newOrderedColumns;
-      let targetIndex = direction === 'up' ? index - 1 : index + 1;
+      
+      const actualIndex = orderedColumns.findIndex(c => c.key === currentColumns[index].key);
+      if (isFixed(orderedColumns[actualIndex].key)) return newOrderedColumns;
+
+
+      let targetIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
+      
       while(targetIndex >= 0 && targetIndex < newOrderedColumns.length && isFixed(newOrderedColumns[targetIndex].key)) {
         targetIndex = direction === 'up' ? targetIndex - 1 : targetIndex + 1;
       }
-      if (targetIndex < 0 || targetIndex >= newOrderedColumns.length) return newOrderedColumns; 
-      const temp = newOrderedColumns[index];
-      newOrderedColumns[index] = newOrderedColumns[targetIndex];
+
+      if (targetIndex < 0 || targetIndex >= newOrderedColumns.length || isFixed(newOrderedColumns[targetIndex].key)) {
+        return newOrderedColumns;
+      }
+      
+      const temp = newOrderedColumns[actualIndex];
+      newOrderedColumns[actualIndex] = newOrderedColumns[targetIndex];
       newOrderedColumns[targetIndex] = temp;
       return newOrderedColumns;
     });
@@ -239,6 +253,33 @@ export default function CrmPage() {
       setIsBulkDeleteConfirmOpen(false);
     }
   };
+
+  const handleBulkStatusUpdate = async (newStatus: LeadStatus) => {
+    if (selectedLeadIds.length === 0) {
+      toast({ title: "No Leads Selected", description: "Please select leads to update status.", variant: "destructive"});
+      return;
+    }
+    if (!currentUser) return;
+
+    setIsBulkUpdatingStatus(true);
+    try {
+      await updateMultipleLeadsStatus(selectedLeadIds, newStatus, currentUser.id);
+      toast({ title: "Status Updated", description: `${selectedLeadIds.length} lead(s) status updated to ${newStatus}.`});
+      
+      setAllLeads(prevLeads => 
+        prevLeads.map(lead => 
+          selectedLeadIds.includes(lead.id) ? { ...lead, status: newStatus } : lead
+        )
+      );
+      setSelectedLeadIds([]);
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to update status for selected leads.", variant: "destructive"});
+      fetchData(); 
+    } finally {
+      setIsBulkUpdatingStatus(false);
+    }
+  };
+
 
   const activeLeadStatuses: LeadStatus[] = ['Lead', 'Contacted', 'In Discussion', 'Negotiation', 'Deal Closed'];
   const customerStatuses: LeadStatus[] = ['Customer'];
@@ -422,6 +463,23 @@ export default function CrmPage() {
                   <DropdownMenuItem onClick={handleOpenBulkDeleteDialog} className="text-destructive focus:text-destructive">
                     <Trash2 className="mr-2 h-4 w-4" /> Delete Selected
                   </DropdownMenuItem>
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <CheckSquare className="mr-2 h-4 w-4" /> Change Status
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuPortal>
+                       <DropdownMenuSubContent>
+                          <DropdownMenuLabel>Set new status</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          {LEAD_STATUSES.map((status) => (
+                            <DropdownMenuItem key={status} onSelect={() => handleBulkStatusUpdate(status)} disabled={isBulkUpdatingStatus}>
+                              {isBulkUpdatingStatus && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                              {status}
+                            </DropdownMenuItem>
+                          ))}
+                       </DropdownMenuSubContent>
+                    </DropdownMenuPortal>
+                  </DropdownMenuSub>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -451,10 +509,10 @@ export default function CrmPage() {
                         </Label>
                       </div>
                       <div className="flex items-center space-x-0.5 shrink-0">
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(orderedColumns.findIndex(c => c.key === column.key), 'up')} disabled={index === 0} title="Move up">
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(orderedColumns.findIndex(c => c.key === column.key), 'up')} disabled={index === 0 || orderedColumns.filter(c => !c.alwaysVisible && !c.isAction)[0].key === column.key} title="Move up">
                           <ArrowUp className="h-3.5 w-3.5" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(orderedColumns.findIndex(c => c.key === column.key), 'down')} disabled={index === orderedColumns.filter(c => !c.alwaysVisible && !c.isAction).length - 1} title="Move down">
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(orderedColumns.findIndex(c => c.key === column.key), 'down')} disabled={index === orderedColumns.filter(c => !c.alwaysVisible && !c.isAction).length - 1 || orderedColumns.filter(c => !c.alwaysVisible && !c.isAction)[orderedColumns.filter(c => !c.alwaysVisible && !c.isAction).length - 1].key === column.key} title="Move down">
                           <ArrowDown className="h-3.5 w-3.5" />
                         </Button>
                       </div>
@@ -548,3 +606,4 @@ export default function CrmPage() {
   );
 }
 
+    
