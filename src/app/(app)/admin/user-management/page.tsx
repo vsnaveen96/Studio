@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import type { User } from "@/types";
@@ -52,6 +52,11 @@ export default function UserManagementPage() {
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // State for managing individual dropdown open states
+  const [openDropdowns, setOpenDropdowns] = useState<Record<string, boolean>>({});
+  const isDraggingRef = useRef(false);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
 
 
   useEffect(() => {
@@ -108,14 +113,14 @@ export default function UserManagementPage() {
     try {
       const updatedUser = await updateUserRoles(userId, newRoles);
       if (updatedUser) {
-        fetchUsers();
+        fetchUsers(); // Refetch to get sorted list and ensure consistency
         toast({ title: "Roles Updated", description: `${updatedUser.name}'s roles updated.` });
       } else {
          toast({ title: "Update Failed", description: "Could not update roles.", variant: "destructive" });
       }
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update roles.", variant: "destructive" });
-      fetchUsers();
+      fetchUsers(); // Refetch on error to revert optimistic UI if any (though not strictly optimistic here)
     } finally {
       setUpdatingRolesForUserId(null);
     }
@@ -142,7 +147,7 @@ export default function UserManagementPage() {
     setIsDeleting(true);
     try {
       await deleteUserFromDB(currentUser, userToDelete.id);
-      fetchUsers();
+      fetchUsers(); // Refetch users after deletion
       toast({
         title: "User Data Removed",
         description: `${userToDelete.name}'s data has been removed from the application database. Their authentication account may still exist. If re-registration with the same email is needed, the Firebase Auth record might require manual deletion from the Firebase Console.`,
@@ -158,6 +163,38 @@ export default function UserManagementPage() {
     }
   };
 
+  const handleDropdownTriggerPointerDown = (event: React.PointerEvent<HTMLButtonElement>, userId: string) => {
+    if (event.button !== 0) return;
+    // event.preventDefault(); // Keep this if Radix's default is still too aggressive
+    (event.target as HTMLElement).setPointerCapture(event.pointerId);
+    pointerDownPosRef.current = { x: event.clientX, y: event.clientY };
+    isDraggingRef.current = false;
+  };
+
+  const handleDropdownTriggerPointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!pointerDownPosRef.current || !(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
+      return;
+    }
+    const deltaX = Math.abs(event.clientX - pointerDownPosRef.current.x);
+    const deltaY = Math.abs(event.clientY - pointerDownPosRef.current.y);
+    if (deltaX > 5 || deltaY > 5) {
+      isDraggingRef.current = true;
+    }
+  };
+
+  const handleDropdownTriggerPointerUp = (event: React.PointerEvent<HTMLButtonElement>, userId: string) => {
+    if (!(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
+      return;
+    }
+    (event.target as HTMLElement).releasePointerCapture(event.pointerId);
+    if (!isDraggingRef.current) {
+      setOpenDropdowns(prev => ({ ...prev, [userId]: !prev[userId] }));
+    }
+    pointerDownPosRef.current = null;
+    isDraggingRef.current = false;
+  };
+
+
   if (authLoading || isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
@@ -167,7 +204,7 @@ export default function UserManagementPage() {
   }
 
   if (currentUser?.email !== CEO_EMAIL) {
-    return null;
+    return null; // Should be handled by the redirect in useEffect
   }
 
   return (
@@ -213,9 +250,19 @@ export default function UserManagementPage() {
                   <TableCell>{user.email}</TableCell>
                   <TableCell>{(user.roles && user.roles.length > 0) ? user.roles.join(', ') : "Not Assigned"}</TableCell>
                   <TableCell>
-                    <DropdownMenu>
+                    <DropdownMenu
+                      open={openDropdowns[user.id] || false}
+                      onOpenChange={(isOpen) => setOpenDropdowns(prev => ({ ...prev, [user.id]: isOpen }))}
+                    >
                       <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="w-[180px]" disabled={updatingRolesForUserId === user.id}>
+                        <Button
+                          variant="outline"
+                          className="w-[180px]"
+                          disabled={updatingRolesForUserId === user.id}
+                          onPointerDown={(e) => handleDropdownTriggerPointerDown(e, user.id)}
+                          onPointerMove={handleDropdownTriggerPointerMove}
+                          onPointerUp={(e) => handleDropdownTriggerPointerUp(e, user.id)}
+                        >
                           {updatingRolesForUserId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                           Select Roles
                         </Button>
@@ -239,7 +286,6 @@ export default function UserManagementPage() {
                                   }
                                   handleRolesChange(user.id, newRoles);
                                 }}
-                                // Disable only if another user is being updated
                                 disabled={updatingRolesForUserId === user.id}
                               />
                               <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
@@ -311,5 +357,3 @@ export default function UserManagementPage() {
     </>
   );
 }
-
-    
