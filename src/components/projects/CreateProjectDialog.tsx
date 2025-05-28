@@ -69,8 +69,9 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         if (showLinkToCrmOption) {
           setIsLoadingLeads(true);
           try {
-            const leads = await getLeads();
-            setAvailableLeads(leads);
+            const allLeads = await getLeads();
+            const customerLeads = allLeads.filter(lead => lead.status === 'Customer');
+            setAvailableLeads(customerLeads);
           } catch (error) {
             console.error("Failed to load CRM leads:", error);
             toast({ title: "Error", description: "Failed to load CRM contacts for linking.", variant: "destructive" });
@@ -82,7 +83,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
       }
     }
     loadInitialData();
-  }, [open, currentUser, toast, showLinkToCrmOption]);
+  }, [open, currentUser, toast, showLinkToCrmOption, group.name]); // Added group.name to dependencies
 
   const handleMemberToggle = (userId: string) => {
     setTeamMembers(prev =>
@@ -95,7 +96,8 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
     setDescription("");
     setTeamMembers([]);
     setSelectedLeadIdForLinking(undefined);
-    // availableUsers and availableLeads will be refetched if dialog reopens
+    setAvailableLeads([]); // Reset leads as well
+    setAvailableUsers([]); // Reset users
   };
 
   const handleSubmit = async () => {
@@ -120,7 +122,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
       onProjectCreated(newProject);
       toast({ title: "Project Created", description: `Project "${newProject.name}" has been successfully created in ${group.name}.` });
 
-      if (selectedLeadIdForLinking && newProject.id) {
+      if (selectedLeadIdForLinking && selectedLeadIdForLinking !== "none_crm_link" && newProject.id) {
         const leadToUpdate = availableLeads.find(lead => lead.id === selectedLeadIdForLinking);
         if (leadToUpdate) {
           const updatedProjectIds = Array.from(new Set([...(leadToUpdate.projectIds || []), newProject.id]));
@@ -217,7 +219,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
 
           {showLinkToCrmOption && (
             <div className="space-y-2">
-              <Label htmlFor="linkToCrmContact">Link to CRM Contact (Optional)</Label>
+              <Label htmlFor="linkToCrmContact">Link to CRM Customer (Optional)</Label>
               {isLoadingLeads ? (
                 <div className="flex items-center justify-center h-10 rounded-md border border-input">
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
@@ -229,7 +231,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                   disabled={isLoading || availableLeads.length === 0}
                 >
                   <SelectTrigger id="linkToCrmContact">
-                    <SelectValue placeholder={availableLeads.length > 0 ? "Select a contact to link" : "No contacts available"} />
+                    <SelectValue placeholder={availableLeads.length > 0 ? "Select a customer to link" : "No customers available"} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none_crm_link">Do not link</SelectItem>
@@ -241,6 +243,9 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                   </SelectContent>
                 </Select>
               )}
+               {availableLeads.length === 0 && !isLoadingLeads && (
+                 <p className="text-xs text-muted-foreground italic mt-1">Only leads with status 'Customer' are shown here.</p>
+               )}
             </div>
           )}
         </div>
