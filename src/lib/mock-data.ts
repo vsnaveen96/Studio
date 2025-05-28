@@ -1,10 +1,10 @@
 
-import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment } from '@/types';
+import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment, ProjectDocument } from '@/types';
 import { db } from '@/lib/firebase';
 import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe, off, increment } from 'firebase/database';
 
 const CEO_EMAIL = "ceo@saraswate.com";
-const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
+export const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects"; // Export for use in dialogs
 
 export const DEFAULT_PROJECT_COLUMNS: ProjectColumn[] = [
   { id: 'col_todo', name: 'To Do', order: 0 },
@@ -12,12 +12,13 @@ export const DEFAULT_PROJECT_COLUMNS: ProjectColumn[] = [
   { id: 'col_completed', name: 'Completed', order: 2 }
 ];
 
-const DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS: Project['docCategoryAccess'] = {
+export const DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS: Project['docCategoryAccess'] = {
   'proposal': ['CGO'],
   'client_meetings': ['CGO', 'CTO'],
   'dev_meetings': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'testing': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'closure': ['CGO'],
+  // Invoices are CEO-only by UI logic
 };
 
 
@@ -78,14 +79,13 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
   } catch (error: any) {
     console.error(`Error fetching user ${userId}:`, error);
      if (error.code === 'PERMISSION_DENIED') {
-       // throw error; // Decide if re-throwing is appropriate
        return undefined;
     }
   }
   return undefined;
 };
 
-export const updateUserRoles = async (userId: string, newRoles: User['roles'] | null): Promise<User | undefined> => {
+export const updateUserRoles = async (userId: string, newRolesArray: User['roles']): Promise<User | undefined> => {
   const userToUpdateRef = dbRef(db, `users/${userId}`);
   try {
     const snapshot = await get(userToUpdateRef);
@@ -94,7 +94,7 @@ export const updateUserRoles = async (userId: string, newRoles: User['roles'] | 
       throw new Error("User not found.");
     }
     
-    const rolesToStore = newRoles === null || newRoles.length === 0 ? null : newRoles;
+    const rolesToStore = (newRolesArray && newRolesArray.length > 0) ? newRolesArray : null;
     await update(userToUpdateRef, { roles: rolesToStore });
 
     const updatedUserSnapshot = await get(userToUpdateRef);
@@ -152,15 +152,17 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
       throw new Error("CEO account cannot be deleted from here.");
     }
 
+    // Unassign tasks from the user being deleted
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(targetUserId));
     const tasksSnapshot = await get(tasksQuery);
     const updates: Record<string, any> = {};
     if (tasksSnapshot.exists()) {
       tasksSnapshot.forEach(childSnapshot => {
-        updates[`/tasks/${childSnapshot.key}/assignedTo`] = null; // Unassign tasks
+        updates[`/tasks/${childSnapshot.key}/assignedTo`] = null;
       });
     }
-    updates[`/users/${targetUserId}`] = null; // Delete user record
+    // Delete user record
+    updates[`/users/${targetUserId}`] = null; 
 
     await update(dbRef(db), updates);
     return true;
@@ -214,7 +216,6 @@ export const getGroupById = async (groupId: string): Promise<Group | undefined> 
   } catch (error: any) {
     console.error(`Error fetching group ${groupId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      // throw error; // Decide if re-throwing is appropriate
       return undefined;
     }
     return undefined;
@@ -297,11 +298,12 @@ export const editGroup = async (
       } else if (newMemberAccess === 'all') {
         membersToStore = null;
       }
-      updates.members = membersToStore;
+      updates.members = membersToStore; // Use null if membersToStore is empty or needs to be cleared
     }
 
-    await update(groupRef, updates);
 
+    await update(groupRef, updates);
+    
     const updatedSnapshot = await get(groupRef);
     if (updatedSnapshot.exists()) {
       return { id: groupId, ...updatedSnapshot.val() } as Group;
@@ -332,15 +334,16 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
       const projectDeletionPromises: Promise<void>[] = [];
 
       Object.keys(projectsData).forEach(projectId => {
-        updates[`/projects/${projectId}`] = null;
+        updates[`/projects/${projectId}`] = null; // Mark project for deletion
 
+        // Mark tasks of this project for deletion
         const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
         projectDeletionPromises.push(
           get(tasksQuery).then(tasksSnapshot => {
             if (tasksSnapshot.exists()) {
                 tasksSnapshot.forEach(taskSnapshot => {
                     updates[`/tasks/${taskSnapshot.key}`] = null;
-                    updates[`/task_comments/${taskSnapshot.key}`] = null;
+                    updates[`/task_comments/${taskSnapshot.key}`] = null; // Also delete task comments
                 });
             }
           })
@@ -348,8 +351,8 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
       });
       await Promise.all(projectDeletionPromises);
     }
-    updates[`/groups/${groupId}`] = null;
-    await update(dbRef(db), updates);
+    updates[`/groups/${groupId}`] = null; // Mark group for deletion
+    await update(dbRef(db), updates); // Perform all deletions in one go
 
     return true;
   } catch (error: any) {
@@ -393,7 +396,7 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
         id: projectId,
         ...projectData,
         members: projectData.members || [],
-        columns: projectData.columns || DEFAULT_PROJECT_COLUMNS,
+        columns: projectData.columns || DEFAULT_PROJECT_COLUMNS, // Ensure columns exist
         docCategoryAccess: projectData.docCategoryAccess || {},
         createdAt: projectData.createdAt || 0,
         dueDate: projectData.dueDate || null,
@@ -403,7 +406,6 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
   } catch (error: any) {
     console.error(`Error fetching project ${projectId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      // throw error; // Decide if re-throwing is appropriate
       return undefined;
     }
     return undefined;
@@ -452,7 +454,7 @@ export const addProject = async (
   };
   try {
     await set(newProjectRef, newProjectData);
-    const projectSnapshot = await get(newProjectRef); // Re-fetch to get server timestamp
+    const projectSnapshot = await get(newProjectRef);
     if (projectSnapshot.exists()) {
         const savedProjectData = projectSnapshot.val();
         const finalProject = { id: newProjectId, ...savedProjectData } as Project;
@@ -554,7 +556,7 @@ export const editProject = async (
       updates.docCategoryAccess = newDocCategoryAccess;
     }
     
-    if (newDueDate !== undefined) { // Can be null to clear date
+    if (newDueDate !== undefined) {
         updates.dueDate = newDueDate;
     }
 
@@ -843,7 +845,6 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
   } catch (error: any) {
     console.error(`Error fetching task ${taskId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-        // throw error; // Decide if re-throwing is appropriate
         return undefined;
     }
     return undefined;
@@ -852,7 +853,6 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
 
 export const ensureProjectHasColumns = async (projectData: Project): Promise<Project> => {
   if (!projectData.columns || projectData.columns.length === 0) {
-    // console.log(`Project ${projectData.id} missing columns, adding defaults.`);
     const projectWithDefaultColumns = { ...projectData, columns: DEFAULT_PROJECT_COLUMNS };
     try {
       await update(dbRef(db, `projects/${projectData.id}`), { columns: DEFAULT_PROJECT_COLUMNS });
@@ -919,7 +919,7 @@ export const getTaskComments = async (taskId: string): Promise<TaskComment[]> =>
   } catch (error: any) {
     console.error(`Error fetching comments for task ${taskId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      return []; // Silently fail on permission denied for this non-critical fetch
+      return [];
     }
     return [];
   }
@@ -966,7 +966,7 @@ export const addAnnouncement = async (
         messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
         fullMessage: message,
         announcementId: newAnnouncementId,
-        navigateTo: '#',
+        navigateTo: '#', // Announcements currently don't navigate anywhere specific
     });
   });
 
@@ -1035,7 +1035,7 @@ export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt'>, creatorI
 
   const fullLeadData: Omit<Lead, 'id'> & { createdAt: object, commentCount?: number } = {
     ...leadData,
-    projectIds: leadData.projectIds || [],
+    projectIds: leadData.projectIds || [], // Ensure projectIds is an array
     createdAt: serverTimestamp(),
     commentCount: 0,
     lastContactBy: leadData.lastContactDate ? creatorId : null,
@@ -1090,15 +1090,15 @@ export const updateLead = async (
 
     const finalUpdates: Partial<Omit<Lead, 'id' | 'createdAt'>> = { ...updates };
 
-
+    // Handle lastContactBy only if lastContactDate is explicitly being set or cleared
     if (updates.hasOwnProperty('lastContactDate')) {
-      if (updates.lastContactDate) {
+      if (updates.lastContactDate) { // If a new date is provided
         finalUpdates.lastContactBy = currentUserId;
-      } else {
+      } else { // If lastContactDate is being cleared (set to null or removed)
         finalUpdates.lastContactBy = null;
       }
     }
-
+    // Ensure projectIds is always an array or null
     if (updates.hasOwnProperty('projectIds')) {
       finalUpdates.projectIds = Array.isArray(updates.projectIds) ? updates.projectIds : [];
     }
@@ -1119,7 +1119,7 @@ export const updateLead = async (
 export const deleteLead = async (leadId: string): Promise<void> => {
   const updates: Record<string, null> = {};
   updates[`/crm/leads/${leadId}`] = null;
-  updates[`/crm_lead_comments/${leadId}`] = null;
+  updates[`/crm_lead_comments/${leadId}`] = null; // Also delete associated comments
   try {
     await update(dbRef(db), updates);
   } catch (error: any) {
@@ -1132,7 +1132,7 @@ export const deleteMultipleLeadsFromDB = async (leadIds: string[]): Promise<void
   const updates: Record<string, null> = {};
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}`] = null;
-    updates[`/crm_lead_comments/${id}`] = null;
+    updates[`/crm_lead_comments/${id}`] = null; // Also delete associated comments
   });
   try {
     await update(dbRef(db), updates);
@@ -1145,11 +1145,14 @@ export const deleteMultipleLeadsFromDB = async (leadIds: string[]): Promise<void
 export const updateMultipleLeadsStatus = async (
   leadIds: string[],
   newStatus: LeadStatus,
-  currentUserId: string
+  currentUserId: string // Though not directly used in RTDB update, good for consistency
 ): Promise<void> => {
   const updates: Record<string, any> = {};
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}/status`] = newStatus;
+    // Optionally, you could also update lastContactDate/By here if business logic requires
+    // updates[`/crm/leads/${id}/lastContactDate`] = serverTimestamp();
+    // updates[`/crm/leads/${id}/lastContactBy`] = currentUserId;
   });
   try {
     await update(dbRef(db), updates);
@@ -1183,9 +1186,11 @@ export const addLeadComment = async (
 
   try {
     await set(newCommentRef, newComment);
+    // Increment commentCount on the lead
     const leadCommentCountRef = dbRef(db, `crm/leads/${leadId}/commentCount`);
     await set(leadCommentCountRef, increment(1));
 
+    // Update lastContactDate and lastContactBy on the lead
     const leadRef = dbRef(db, `crm/leads/${leadId}`);
     await update(leadRef, {
       lastContactDate: serverTimestamp(),
@@ -1222,5 +1227,66 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
       return [];
     }
     return [];
+  }
+};
+
+// --- Project Document Metadata Functions ---
+export const addProjectDocumentMetadata = async (
+  projectId: string,
+  categoryId: string,
+  documentData: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>
+): Promise<ProjectDocument> => {
+  const categoryDocsRef = dbRef(db, `project_documents/${projectId}/${categoryId}`);
+  const newDocRef = push(categoryDocsRef);
+  const newDocId = newDocRef.key;
+  if (!newDocId) throw new Error("Failed to generate document ID");
+
+  const fullDocumentData: ProjectDocument = {
+    id: newDocId,
+    projectId,
+    categoryId,
+    ...documentData,
+    uploadedAt: documentData.uploadedAt || serverTimestamp() as unknown as number, // Ensure timestamp
+  };
+
+  try {
+    await set(newDocRef, fullDocumentData);
+    return fullDocumentData;
+  } catch (error) {
+    console.error(`Error adding document metadata for project ${projectId}, category ${categoryId}:`, error);
+    throw error;
+  }
+};
+
+export const getProjectDocuments = async (projectId: string, categoryId: string): Promise<ProjectDocument[]> => {
+  const categoryDocsRef = query(dbRef(db, `project_documents/${projectId}/${categoryId}`), orderByChild('uploadedAt'));
+  try {
+    const snapshot = await get(categoryDocsRef);
+    if (snapshot.exists()) {
+      const docsData = snapshot.val();
+      return Object.keys(docsData).map(key => ({
+        id: key, // The key from Firebase is the ID
+        ...docsData[key]
+      } as ProjectDocument)).sort((a,b) => (b.uploadedAt || 0) - (a.uploadedAt || 0)); // Sort descending
+    }
+    return [];
+  } catch (error) {
+    console.error(`Error fetching documents for project ${projectId}, category ${categoryId}:`, error);
+    return [];
+  }
+};
+
+export const deleteProjectDocumentMetadata = async (
+  projectId: string,
+  categoryId: string,
+  documentId: string
+): Promise<void> => {
+  const docRef = dbRef(db, `project_documents/${projectId}/${categoryId}/${documentId}`);
+  try {
+    await remove(docRef);
+    // Note: Actual file deletion from Firebase Storage would need to be handled separately.
+  } catch (error) {
+    console.error(`Error deleting document metadata ${documentId} for project ${projectId}, category ${categoryId}:`, error);
+    throw error;
   }
 };

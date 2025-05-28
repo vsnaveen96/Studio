@@ -35,8 +35,8 @@ export interface Project {
   columns?: ProjectColumn[];
   createdBy?: string;
   docCategoryAccess?: Record<string, ('CGO' | 'CTO' | 'Developer' | 'CRM Manager')[]>;
-  createdAt?: number; // Added for sorting and display
-  dueDate?: string | null; // Added for display
+  createdAt?: number;
+  dueDate?: string | null;
 }
 
 export interface Task {
@@ -81,15 +81,15 @@ export interface UserNotification {
   type: 'announcement' | 'new_user_registration' | 'project_assignment' | 'task_assignment' | 'task_update' | 'task_overdue' | 'task_due_soon';
   title: string;
   messageSnippet: string;
-  fullMessage?: string;
+  fullMessage?: string; // For announcements
   timestamp: number;
   isRead: boolean;
-  announcementId?: string;
-  newUserId?: string;
+  announcementId?: string; // For announcement type
+  newUserId?: string; // For new_user_registration type
   newUserEmail?: string;
   newUserName?: string;
-  entityId?: string;
-  entityName?: string;
+  entityId?: string; // projectId or taskId
+  entityName?: string; // project name or task title
   navigateTo?: string;
 }
 
@@ -118,7 +118,7 @@ export interface Lead {
   notes?: string;
   status: LeadStatus;
   lastContactDate?: string | null;
-  lastContactBy?: string | null;
+  lastContactBy?: string | null; // User ID
   createdAt: number;
   commentCount?: number;
 }
@@ -131,4 +131,19 @@ export interface LeadComment {
   userAvatarUrl?: string | null;
   text: string;
   timestamp: number;
+}
+
+export interface ProjectDocument {
+  id: string;         // Unique ID for the document metadata entry
+  projectId: string;
+  categoryId: string; // e.g., 'proposal', 'client_meetings'
+  fileName: string;   // Original name of the uploaded file
+  storagePath: string; // Full path in Firebase Storage
+  downloadURL: string;  // Download URL from Firebase Storage
+  description?: string;
+  uploadedBy: string;   // User ID of the uploader
+  uploadedByName: string; // Name of the uploader (for display)
+  uploadedAt: number;   // Timestamp of upload
+  fileType?: string;    // MIME type of the file
+  fileSize?: number;    // Size of the file in bytes
 }
