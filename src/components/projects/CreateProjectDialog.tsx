@@ -16,11 +16,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { addProject, getUsers } from "@/lib/mock-data";
-import type { Project, Group, User } from "@/types";
+import { addProject, getUsers, getLeads, updateLead } from "@/lib/mock-data";
+import type { Project, Group, User, Lead } from "@/types";
 import { Loader2, PlusCircle } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
 
 interface CreateProjectDialogProps {
   group: Group;
@@ -38,15 +41,20 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const { toast } = useToast();
 
+  // For linking to CRM lead
+  const [availableLeads, setAvailableLeads] = useState<Lead[]>([]);
+  const [isLoadingLeads, setIsLoadingLeads] = useState(false);
+  const [selectedLeadIdForLinking, setSelectedLeadIdForLinking] = useState<string | undefined>(undefined);
+
+  const showLinkToCrmOption = group.name === SARASWATE_PROJECTS_GROUP_NAME;
+
   useEffect(() => {
-    async function loadUsers() {
+    async function loadInitialData() {
       if (open && currentUser) {
         setIsLoadingUsers(true);
         try {
           let users = await getUsers();
-          // If currentUser is CTO, filter to show only Developers for selection
           if (currentUser.roles?.includes('CTO')) {
-            // CTO can select developers. CEO and CGO will be auto-added.
             users = users.filter(user => user.roles?.includes('Developer') || user.id === currentUser.id);
           }
           setAvailableUsers(users);
@@ -57,15 +65,37 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         } finally {
           setIsLoadingUsers(false);
         }
+
+        if (showLinkToCrmOption) {
+          setIsLoadingLeads(true);
+          try {
+            const leads = await getLeads();
+            setAvailableLeads(leads);
+          } catch (error) {
+            console.error("Failed to load CRM leads:", error);
+            toast({ title: "Error", description: "Failed to load CRM contacts for linking.", variant: "destructive" });
+            setAvailableLeads([]);
+          } finally {
+            setIsLoadingLeads(false);
+          }
+        }
       }
     }
-    loadUsers();
-  }, [open, toast, currentUser]);
+    loadInitialData();
+  }, [open, currentUser, toast, showLinkToCrmOption]);
 
   const handleMemberToggle = (userId: string) => {
     setTeamMembers(prev =>
       prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
     );
+  };
+
+  const resetForm = () => {
+    setProjectName("");
+    setDescription("");
+    setTeamMembers([]);
+    setSelectedLeadIdForLinking(undefined);
+    // availableUsers and availableLeads will be refetched if dialog reopens
   };
 
   const handleSubmit = async () => {
@@ -85,14 +115,22 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         description,
         teamMembers,
         currentUser.id,
-        currentUser.roles // Pass the array of roles
+        currentUser.roles
       );
       onProjectCreated(newProject);
       toast({ title: "Project Created", description: `Project "${newProject.name}" has been successfully created in ${group.name}.` });
+
+      if (selectedLeadIdForLinking && newProject.id) {
+        const leadToUpdate = availableLeads.find(lead => lead.id === selectedLeadIdForLinking);
+        if (leadToUpdate) {
+          const updatedProjectIds = Array.from(new Set([...(leadToUpdate.projectIds || []), newProject.id]));
+          await updateLead(selectedLeadIdForLinking, { projectIds: updatedProjectIds }, currentUser.id);
+          toast({ title: "Project Linked", description: `Project "${newProject.name}" linked to CRM contact "${leadToUpdate.clientName}".` });
+        }
+      }
+
       setOpen(false);
-      setProjectName("");
-      setDescription("");
-      setTeamMembers([]);
+      // resetForm will be called by onOpenChange
     } catch (error:any) {
       toast({ title: "Error", description: error.message || "Failed to create project.", variant: "destructive" });
     } finally {
@@ -101,7 +139,12 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(isOpen) => {
+      setOpen(isOpen);
+      if (!isOpen) {
+        resetForm();
+      }
+    }}>
       <DialogTrigger asChild>
         <Button variant="default" size="sm">
           <PlusCircle className="mr-2 h-4 w-4" /> Add Project
@@ -116,21 +159,23 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="projectNameDialogCreate">Project Name</Label>
+            <Label htmlFor="projectNameDialogCreateInGroup">Project Name</Label>
             <Input
-              id="projectNameDialogCreate"
+              id="projectNameDialogCreateInGroup"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="e.g., Q3 Marketing Campaign"
+              disabled={isLoading}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="projectDescriptionDialogCreate">Description (Optional)</Label>
+            <Label htmlFor="projectDescriptionDialogCreateInGroup">Description (Optional)</Label>
             <Textarea
-              id="projectDescriptionDialogCreate"
+              id="projectDescriptionDialogCreateInGroup"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="A brief overview of the project"
+              disabled={isLoading}
             />
           </div>
           <div className="space-y-2">
@@ -150,12 +195,12 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                 {availableUsers.map(user => (
                     <div key={user.id} className="flex items-center space-x-2">
                       <Checkbox
-                        id={`user-assign-create-${user.id}`}
+                        id={`user-assign-create-ingroup-${user.id}`}
                         checked={teamMembers.includes(user.id)}
                         onCheckedChange={() => handleMemberToggle(user.id)}
                         disabled={isLoading}
                       />
-                      <Label htmlFor={`user-assign-create-${user.id}`} className="font-normal cursor-pointer">
+                      <Label htmlFor={`user-assign-create-ingroup-${user.id}`} className="font-normal cursor-pointer">
                         {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
                       </Label>
                     </div>
@@ -169,13 +214,42 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                 </p>
             )}
           </div>
+
+          {showLinkToCrmOption && (
+            <div className="space-y-2">
+              <Label htmlFor="linkToCrmContact">Link to CRM Contact (Optional)</Label>
+              {isLoadingLeads ? (
+                <div className="flex items-center justify-center h-10 rounded-md border border-input">
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <Select
+                  value={selectedLeadIdForLinking}
+                  onValueChange={setSelectedLeadIdForLinking}
+                  disabled={isLoading || availableLeads.length === 0}
+                >
+                  <SelectTrigger id="linkToCrmContact">
+                    <SelectValue placeholder={availableLeads.length > 0 ? "Select a contact to link" : "No contacts available"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none_crm_link">Do not link</SelectItem>
+                    {availableLeads.map(lead => (
+                      <SelectItem key={lead.id} value={lead.id}>
+                        {lead.clientName} {lead.companyName ? `(${lead.companyName})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} disabled={isLoading}>
-            {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Button type="submit" onClick={handleSubmit} disabled={isLoading || isLoadingUsers || isLoadingLeads}>
+            {(isLoading || isLoadingUsers || isLoadingLeads) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Create Project
           </Button>
         </DialogFooter>
