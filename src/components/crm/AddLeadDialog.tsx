@@ -87,7 +87,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
         ...data,
         projects: data.projects ? data.projects.split(',').map(p => p.trim()).filter(p => p) : [],
         lastContactDate: data.lastContactDate ? data.lastContactDate.toISOString() : null,
-        lastContactBy: data.lastContactDate ? currentUser.id : undefined, // Only set if date is set
+        lastContactBy: data.lastContactDate ? currentUser.id : null, // Changed undefined to null
       };
       await addLead(leadPayload, currentUser.id);
       toast({ title: "Lead Added", description: `${data.clientName} has been added to your leads.` });
