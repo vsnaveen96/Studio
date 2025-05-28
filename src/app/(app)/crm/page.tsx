@@ -151,8 +151,10 @@ export default function CrmPage() {
                   <TableRow>
                     <TableHead>Client Name</TableHead>
                     <TableHead>Company</TableHead>
+                    <TableHead>Role/Designation</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Phone</TableHead>
+                    <TableHead>Country</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Last Contact</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
@@ -163,8 +165,10 @@ export default function CrmPage() {
                     <TableRow key={lead.id}>
                       <TableCell className="font-medium">{lead.clientName}</TableCell>
                       <TableCell>{lead.companyName || '-'}</TableCell>
+                      <TableCell>{lead.roleDesignation || '-'}</TableCell>
                       <TableCell>{lead.email || '-'}</TableCell>
                       <TableCell>{lead.phone || '-'}</TableCell>
+                      <TableCell>{lead.country || '-'}</TableCell>
                       <TableCell>
                         <Badge variant={getStatusBadgeVariant(lead.status)} className={getStatusBadgeColorClass(lead.status)}>
                             {lead.status}
