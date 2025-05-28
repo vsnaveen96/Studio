@@ -2,7 +2,7 @@
 "use client";
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn, Group, ProjectDocument } from "@/types"; // Added ProjectDocument
-import { useEffect, useState, use, useCallback } from "react";
+import { useEffect, useState, use } from "react";
 import { getProjectById, getUsers, editProject, ensureProjectHasColumns, updateTaskColumnId, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
@@ -61,6 +61,15 @@ export const docCategoriesForProjectPage: DocCategory[] = [
   { id: 'closure', title: 'Closure', description: 'Project closure documents and sign-offs.', icon: FileCheck2 },
   { id: 'invoices', title: 'Invoices', description: 'Billing and invoice documents.', icon: Receipt },
 ];
+
+// Helper function to find the "Completed" column ID
+const getCompletedColumnId = (columns?: ProjectColumn[]): string | null => {
+  if (!columns || columns.length === 0) {
+    return null;
+  }
+  const completedColumn = columns.find(col => col.name.toLowerCase() === 'completed');
+  return completedColumn ? completedColumn.id : null;
+};
 
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
@@ -121,8 +130,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     let tasksListenerUnsubscribe: Unsubscribe | undefined;
     let projectListenerUnsubscribe: Unsubscribe | undefined;
     
-    projectQueryRef = null; // Reset on each run
-    tasksQueryRef = null;   // Reset on each run
+    projectQueryRef = null; 
+    tasksQueryRef = null;   
 
     const initializeProjectData = async () => {
       if (!isMounted || !params.projectId) {
@@ -149,7 +158,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if(isMounted) setIsLoading(true);
 
       try {
-        // Fetch users if not already fetched or if empty (e.g., after a hard refresh)
+        
         if (allSystemUsers.length === 0) {
           const usersData = await getUsers();
           if (!isMounted) return;
@@ -173,7 +182,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             let projectDataFromDB = { id: snapshot.key!, ...snapshot.val() } as Project;
             
             try {
-              const ensuredProjectData = await ensureProjectHasColumns(projectDataFromDB); // Ensures columns exist
+              const ensuredProjectData = await ensureProjectHasColumns(projectDataFromDB); 
               if(isMounted) setProject(ensuredProjectData);
               projectDataFromDB = ensuredProjectData; 
 
@@ -200,14 +209,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 }
             }
             
-            // Detach old tasks listener before attaching new one
+            
             if (tasksListenerUnsubscribe) {
               off(tasksQueryRef, 'value', tasksListenerUnsubscribe); 
             }
             
             tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
             tasksListenerUnsubscribe = onValue(tasksQueryRef, (tasksSnapshot) => {
-              // Capture current projectDataFromDB and allSystemUsers for stable enrichment
+              
               const currentProjectData = projectDataFromDB; 
               const currentAllSystemUsers = allSystemUsers;
 
@@ -284,7 +293,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
               if (!isMounted) return;
               if (!currentUser && !authLoading) { 
                 console.log("Task listener permission error after logout, ignoring toast.", error.message);
-                if (isLoading && isMounted) setIsLoading(false);
+                 if (isLoading && isMounted) setIsLoading(false);
                 return;
               }
               console.error("Firebase tasks listener error:", error);
@@ -334,14 +343,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       }
     };
     
-    // Prioritize fetching all users if they are not already loaded, then initialize project data.
+    
     if (currentUser && !authLoading && allSystemUsers.length === 0) { 
         setIsLoading(true); 
         getUsers()
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
-                    // Now that users are loaded, proceed with project data and listeners
+                    
                     initializeProjectData(); 
                 }
             })
@@ -357,7 +366,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 }
             });
     } else if (currentUser && !authLoading && allSystemUsers.length > 0) { 
-        // Users are already loaded, proceed with project data and listeners
+        
         initializeProjectData();
     } else if (!currentUser && !authLoading) { 
         setIsLoading(false);
@@ -374,7 +383,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
          off(projectQueryRef, 'value', projectListenerUnsubscribe);
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); // Added allSystemUsers
+  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); 
 
 
   const handleTaskCreated = (newTask: Task) => {
