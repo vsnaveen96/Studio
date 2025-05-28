@@ -4,8 +4,8 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; // Added Tabs
 import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 import { getLeads, deleteLead as deleteLeadFromDB, updateLead, deleteLeads as deleteMultipleLeadsFromDB } from "@/lib/mock-data";
@@ -42,12 +42,12 @@ interface ColumnConfig {
   key: keyof Lead | 'leadIndex' | 'select';
   label: string;
   defaultVisible: boolean;
-  alwaysVisible?: boolean; // For columns like 'select' and 'actions'
-  isAction?: boolean; // To identify the actions column
+  alwaysVisible?: boolean;
+  isAction?: boolean;
 }
 
 const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
-  { key: 'select', label: '', defaultVisible: true, alwaysVisible: true }, // For checkbox
+  { key: 'select', label: '', defaultVisible: true, alwaysVisible: true },
   { key: 'leadIndex', label: 'Lead ID', defaultVisible: true },
   { key: 'clientName', label: 'Client Name', defaultVisible: true },
   { key: 'companyName', label: 'Company', defaultVisible: true },
@@ -62,11 +62,12 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'notes', label: 'Notes', defaultVisible: false },
 ];
 
+type TabValue = "activeLeads" | "customers" | "dropped";
 
 export default function CrmPage() {
   const { currentUser } = useAuth();
   const { toast } = useToast();
-  const [leads, setLeads] = useState<Lead[]>([]);
+  const [allLeads, setAllLeads] = useState<Lead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
   
@@ -91,13 +92,15 @@ export default function CrmPage() {
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
+  
+  const [activeTab, setActiveTab] = useState<TabValue>("activeLeads");
 
 
   const fetchLeads = useCallback(async () => {
     setIsLoading(true);
     try {
       const fetchedLeads = await getLeads();
-      setLeads(fetchedLeads);
+      setAllLeads(fetchedLeads);
     } catch (error: any) {
       console.error("Failed to fetch leads:", error);
       toast({ title: "Error", description: "Could not load leads.", variant: "destructive" });
@@ -146,14 +149,11 @@ export default function CrmPage() {
     try {
       await updateLead(leadId, { status: newStatus }, currentUser.id);
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
-      setLeads(prevLeads => 
-        prevLeads.map(lead => 
-          lead.id === leadId ? { ...lead, status: newStatus } : lead
-        )
-      );
+      // Refetch leads to update all tabs correctly
+      fetchLeads();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchLeads();
+      fetchLeads(); // Re-fetch even on error to ensure consistency
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -172,21 +172,13 @@ export default function CrmPage() {
   const handleMoveColumn = (index: number, direction: 'up' | 'down') => {
     setOrderedColumns(currentColumns => {
       const newOrderedColumns = [...currentColumns];
-      // Ensure we don't move the 'select' column or the 'actions' column if it's fixed
       const isFixed = (colKey: string) => colKey === 'select' || colKey === 'actions';
-      
       if (isFixed(newOrderedColumns[index].key)) return newOrderedColumns;
-
       let targetIndex = direction === 'up' ? index - 1 : index + 1;
-
-      // Skip over fixed columns when finding target
       while(targetIndex >= 0 && targetIndex < newOrderedColumns.length && isFixed(newOrderedColumns[targetIndex].key)) {
         targetIndex = direction === 'up' ? targetIndex - 1 : targetIndex + 1;
       }
-
-      if (targetIndex < 0 || targetIndex >= newOrderedColumns.length) {
-        return newOrderedColumns; 
-      }
+      if (targetIndex < 0 || targetIndex >= newOrderedColumns.length) return newOrderedColumns; 
       const temp = newOrderedColumns[index];
       newOrderedColumns[index] = newOrderedColumns[targetIndex];
       newOrderedColumns[targetIndex] = temp;
@@ -200,11 +192,13 @@ export default function CrmPage() {
     );
   };
 
-  const handleSelectAllLeads = (checked: boolean) => {
+  const handleSelectAllLeadsForTab = (checked: boolean, leadsInTab: Lead[]) => {
     if (checked) {
-      setSelectedLeadIds(leads.map(lead => lead.id));
+      const newSelectedIds = Array.from(new Set([...selectedLeadIds, ...leadsInTab.map(lead => lead.id)]));
+      setSelectedLeadIds(newSelectedIds);
     } else {
-      setSelectedLeadIds([]);
+      const idsInTabSet = new Set(leadsInTab.map(lead => lead.id));
+      setSelectedLeadIds(selectedLeadIds.filter(id => !idsInTabSet.has(id)));
     }
   };
 
@@ -231,7 +225,16 @@ export default function CrmPage() {
     }
   };
 
+  const activeLeadStatuses: LeadStatus[] = ['Lead', 'Contacted', 'In Discussion', 'Negotiation', 'Deal Closed'];
+  const customerStatuses: LeadStatus[] = ['Customer'];
+  const droppedStatuses: LeadStatus[] = ['Dropped'];
 
+  const filteredLeadsForTabs = {
+    activeLeads: allLeads.filter(lead => activeLeadStatuses.includes(lead.status)),
+    customers: allLeads.filter(lead => customerStatuses.includes(lead.status)),
+    dropped: allLeads.filter(lead => droppedStatuses.includes(lead.status)),
+  };
+  
   const renderCellContent = (lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number) => {
     switch (columnKey) {
       case 'select':
@@ -295,8 +298,64 @@ export default function CrmPage() {
   };
 
   const displayedColumns = orderedColumns.filter(col => visibleColumns[col.key] || col.alwaysVisible);
-  const isAllSelected = leads.length > 0 && selectedLeadIds.length === leads.length;
-  const isSomeSelected = selectedLeadIds.length > 0 && selectedLeadIds.length < leads.length;
+
+  const renderTableForTab = (leadsForTab: Lead[], tabKey: TabValue) => {
+    const isAllSelectedForTab = leadsForTab.length > 0 && leadsForTab.every(lead => selectedLeadIds.includes(lead.id));
+    const isSomeSelectedForTab = leadsForTab.length > 0 && leadsForTab.some(lead => selectedLeadIds.includes(lead.id)) && !isAllSelectedForTab;
+
+    return (
+      <Card>
+        <CardContent className="pt-6"> {/* Added pt-6 for padding after removing CardHeader */}
+          {leadsForTab.length === 0 ? (
+            <div className="text-center py-10 text-muted-foreground">
+              <p>No leads found in this category.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {displayedColumns.map(colConfig => (
+                      <TableHead key={colConfig.key} className="whitespace-nowrap">
+                        {colConfig.key === 'select' ? (
+                          <Checkbox
+                            checked={isAllSelectedForTab}
+                            onCheckedChange={(checked) => handleSelectAllLeadsForTab(!!checked, leadsForTab)}
+                            aria-label={`Select all ${tabKey}`}
+                            indeterminate={isSomeSelectedForTab ? true : undefined}
+                          />
+                        ) : colConfig.label}
+                      </TableHead>
+                    ))}
+                    <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {leadsForTab.map((lead, leadIndex) => (
+                    <TableRow key={lead.id} data-state={selectedLeadIds.includes(lead.id) ? "selected" : ""}>
+                      {displayedColumns.map(colConfig => (
+                        <TableCell key={`${lead.id}-${colConfig.key}`}>
+                          {renderCellContent(lead, colConfig.key, leadIndex)}
+                        </TableCell>
+                      ))}
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+  };
 
 
   if (isLoading) {
@@ -329,7 +388,6 @@ export default function CrmPage() {
                   <DropdownMenuItem onClick={handleOpenBulkDeleteDialog} className="text-destructive focus:text-destructive">
                     <Trash2 className="mr-2 h-4 w-4" /> Delete Selected
                   </DropdownMenuItem>
-                  {/* Add other bulk actions here e.g. bulk status update */}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -377,62 +435,23 @@ export default function CrmPage() {
           </div>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Leads Overview</CardTitle>
-            <CardDescription>
-              Manage your leads and customer relationships.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {leads.length === 0 ? (
-              <div className="text-center py-10 text-muted-foreground">
-                <p>No leads found. Click "Add New Lead" to get started.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {displayedColumns.map(colConfig => (
-                        <TableHead key={colConfig.key} className="whitespace-nowrap">
-                           {colConfig.key === 'select' ? (
-                            <Checkbox
-                              checked={isAllSelected}
-                              onCheckedChange={(checked) => handleSelectAllLeads(!!checked)}
-                              aria-label="Select all leads"
-                              indeterminate={isSomeSelected && !isAllSelected ? true : undefined}
-                            />
-                          ) : colConfig.label}
-                        </TableHead>
-                      ))}
-                      <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {leads.map((lead, leadIndex) => (
-                      <TableRow key={lead.id} data-state={selectedLeadIds.includes(lead.id) ? "selected" : ""}>
-                        {displayedColumns.map(colConfig => (
-                            <TableCell key={`${lead.id}-${colConfig.key}`}>
-                              {renderCellContent(lead, colConfig.key, leadIndex)}
-                            </TableCell>
-                        ))}
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabValue)} className="w-full">
+          <TabsList className="grid w-full grid-cols-3 mb-4">
+            <TabsTrigger value="activeLeads">Leads ({filteredLeadsForTabs.activeLeads.length})</TabsTrigger>
+            <TabsTrigger value="customers">Customers ({filteredLeadsForTabs.customers.length})</TabsTrigger>
+            <TabsTrigger value="dropped">Dropped ({filteredLeadsForTabs.dropped.length})</TabsTrigger>
+          </TabsList>
+          <TabsContent value="activeLeads">
+            {renderTableForTab(filteredLeadsForTabs.activeLeads, "activeLeads")}
+          </TabsContent>
+          <TabsContent value="customers">
+            {renderTableForTab(filteredLeadsForTabs.customers, "customers")}
+          </TabsContent>
+          <TabsContent value="dropped">
+            {renderTableForTab(filteredLeadsForTabs.dropped, "dropped")}
+          </TabsContent>
+        </Tabs>
+
       </div>
 
       {currentUser && (
@@ -494,3 +513,6 @@ export default function CrmPage() {
     </>
   );
 }
+
+
+    
