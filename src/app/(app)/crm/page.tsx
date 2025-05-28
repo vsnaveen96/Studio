@@ -6,11 +6,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2 } from "lucide-react";
+import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2, FolderPlus } from "lucide-react";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus, getAllProjects } from "@/lib/mock-data";
-import type { Lead, LeadStatus, User, Project } from "@/types";
+import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus, getAllProjects, getGroups } from "@/lib/mock-data";
+import type { Lead, LeadStatus, User, Project, Group } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -18,6 +18,7 @@ import { format } from "date-fns";
 import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
 import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
 import { LeadCommentsDialog } from "@/components/crm/LeadCommentsDialog";
+import { CreateProjectForLeadDialog } from "@/components/crm/CreateProjectForLeadDialog";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
   AlertDialog,
@@ -45,9 +46,12 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
+const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
+
 
 interface ColumnConfig {
   key: keyof Lead | 'leadIndex' | 'select' | 'comments' | 'linkedProjects';
@@ -68,7 +72,7 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'phone', label: 'Phone', defaultVisible: false, className: "min-w-[120px]" },
   { key: 'country', label: 'Country', defaultVisible: true, className: "min-w-[100px]" },
   { key: 'comments', label: 'Follow-ups', defaultVisible: true, className: "w-[120px] text-center" },
-  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: false, className: "min-w-[200px]" },
+  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: true, className: "min-w-[200px]" },
   { key: 'status', label: 'Status', defaultVisible: true, className: "w-[180px]" },
   { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true, className: "min-w-[200px]" },
   { key: 'createdAt', label: 'Created At', defaultVisible: true, className: "min-w-[180px]" },
@@ -111,6 +115,10 @@ export default function CrmPage() {
 
   const [leadForComments, setLeadForComments] = useState<Lead | null>(null);
   const [isLeadCommentsDialogOpen, setIsLeadCommentsDialogOpen] = useState(false);
+
+  const [leadToCreateProjectFor, setLeadToCreateProjectFor] = useState<Lead | null>(null);
+  const [isCreateProjectForLeadDialogOpen, setIsCreateProjectForLeadDialogOpen] = useState(false);
+
 
   const projectMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -224,19 +232,14 @@ export default function CrmPage() {
       const actualIndex = newOrderedColumns.findIndex(c => c.key === colKeyToMove);
   
       if (actualIndex === -1 || (direction === 'up' && actualIndex === 0) || (direction === 'down' && actualIndex === newOrderedColumns.length - 1)) {
-        return newOrderedColumns; // Cannot move further or column not found
+        return newOrderedColumns; 
       }
-      // Skip over 'select' or other alwaysVisible/fixed columns if needed.
-      // For simplicity, this example moves one position. More complex logic could skip fixed columns.
+      
       const targetIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
       
-      // Ensure target is not 'select' column, as 'select' should always be first
       if (newOrderedColumns[targetIndex].key === 'select') {
-        if (direction === 'up' && targetIndex === 0) return newOrderedColumns; // Cannot move before 'select'
-        // Adjust targetIndex if trying to move past 'select'
-         // This part may need more robust logic depending on how many fixed columns you have
+        if (direction === 'up' && targetIndex === 0) return newOrderedColumns; 
       }
-
 
       const temp = newOrderedColumns[actualIndex];
       newOrderedColumns[actualIndex] = newOrderedColumns[targetIndex];
@@ -316,6 +319,11 @@ export default function CrmPage() {
     setIsLeadCommentsDialogOpen(true);
   };
 
+  const handleOpenCreateProjectForLeadDialog = (lead: Lead) => {
+    setLeadToCreateProjectFor(lead);
+    setIsCreateProjectForLeadDialogOpen(true);
+  };
+
   const activeLeadStatuses: LeadStatus[] = ['Lead', 'Contacted', 'In Discussion', 'Negotiation', 'Deal Closed'];
   const customerStatuses: LeadStatus[] = ['Customer'];
   const droppedStatuses: LeadStatus[] = ['Dropped'];
@@ -325,6 +333,8 @@ export default function CrmPage() {
     customers: allLeads.filter(lead => customerStatuses.includes(lead.status)),
     dropped: allLeads.filter(lead => droppedStatuses.includes(lead.status)),
   };
+
+  const canCurrentUserCreateProject = currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CTO'));
 
   const renderCellContent = (lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number, currentTabKey: TabValue) => {
     switch (columnKey) {
@@ -465,7 +475,7 @@ export default function CrmPage() {
                         ) : colConfig.label}
                       </TableHead>
                     ))}
-                    <TableHead className="text-right whitespace-nowrap w-[100px]">Actions</TableHead>
+                    <TableHead className="text-right whitespace-nowrap w-[150px]">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -477,12 +487,19 @@ export default function CrmPage() {
                         </TableCell>
                       ))}
                       <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <div className="flex items-center justify-end gap-0.5">
+                          {canCurrentUserCreateProject && (lead.status === "Customer" || lead.status === "Deal Closed") && (
+                              <Button variant="ghost" size="icon" onClick={() => handleOpenCreateProjectForLeadDialog(lead)} title={`Create Project for ${lead.clientName}`}>
+                                <FolderPlus className="h-4 w-4 text-primary" />
+                              </Button>
+                          )}
+                          <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -558,7 +575,7 @@ export default function CrmPage() {
                 <DropdownMenuLabel>Toggle & Order Columns</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {orderedColumns
-                  .filter(col => col.key !== 'select') // Exclude the 'select' checkbox column from reordering/toggling
+                  .filter(col => col.key !== 'select') 
                   .map((column, index, arr) => (
                   <DropdownMenuItem key={column.key} onSelect={(e) => e.preventDefault()} className="focus:bg-transparent p-1">
                     <div className="flex items-center justify-between w-full gap-1">
@@ -632,6 +649,20 @@ export default function CrmPage() {
           currentUser={currentUser}
         />
       )}
+      
+      {leadToCreateProjectFor && currentUser && (
+        <CreateProjectForLeadDialog
+          isOpen={isCreateProjectForLeadDialogOpen}
+          onClose={() => {
+            setIsCreateProjectForLeadDialogOpen(false);
+            setLeadToCreateProjectFor(null);
+          }}
+          onProjectCreatedForLead={handleLeadAddedOrUpdated} // Refreshes lead data to show linked project
+          lead={leadToCreateProjectFor}
+          currentUser={currentUser}
+        />
+      )}
+
 
       {leadToDelete && (
         <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
@@ -677,7 +708,7 @@ export default function CrmPage() {
           onClose={() => {
             setIsLeadCommentsDialogOpen(false);
             setLeadForComments(null);
-            fetchData(); // Refetch to update comment count on lead table
+            fetchData(); 
           }}
           lead={leadForComments}
           currentUser={currentUser}
