@@ -28,7 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const CEO_EMAIL = "ceo@saraswate.com"; 
+const CEO_EMAIL = "ceo@saraswate.com";
 const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
 
 interface GroupWithProjects extends Group {
@@ -40,7 +40,7 @@ interface ProjectItemProps {
   currentUser: User | null;
   onEditProject: (project: Project) => void;
   onDeleteProject: (projectId: string) => void;
-  canManage: boolean; 
+  canManage: boolean;
 }
 
 function ProjectItem({ project, currentUser, onEditProject, onDeleteProject, canManage }: ProjectItemProps) {
@@ -88,17 +88,17 @@ export default function GroupsPage() {
   const [projectToDeleteId, setProjectToDeleteId] = useState<string | null>(null);
   const [isDeleteProjectConfirmOpen, setIsDeleteProjectConfirmOpen] = useState(false);
 
-  const canCurrentUserCreateGroup = currentUser?.email === CEO_EMAIL; // Only CEO can create groups
+  const canCurrentUserCreateGroup = !!currentUser && currentUser.email === CEO_EMAIL;
 
   const fetchAllData = useCallback(async () => {
     if (!currentUser) {
-      setIsLoading(false); // Don't attempt to load if no user
+      setIsLoading(false);
       return;
     }
     setIsLoading(true);
     try {
-      const groups = await getGroups(currentUser); // Pass currentUser to filter groups by access
-      const allProjects = await getAllProjects(); 
+      const groups = await getGroups(currentUser);
+      const allProjects = await getAllProjects();
 
       const populatedGroups = groups.map(group => {
         const projectsForGroup = allProjects.filter(p => p.groupId === group.id);
@@ -121,38 +121,34 @@ export default function GroupsPage() {
   }, [fetchAllData]);
 
   const handleGroupCreatedOrUpdated = () => {
-    fetchAllData(); 
+    fetchAllData();
   };
 
   const handleProjectCreatedOrUpdated = () => {
-    fetchAllData(); 
+    fetchAllData();
   };
 
 
-  const canUserManageGroupItself = (group: Group): boolean => { 
+  const canUserManageGroupItself = (group: Group): boolean => {
     if (!currentUser) return false;
-    if (currentUser.email === CEO_EMAIL) return true;
-    return currentUser.role === 'CTO' && group.createdBy === currentUser.id;
+    return currentUser.email === CEO_EMAIL; // Only CEO can edit/delete group itself
   };
 
   const canUserAddProjectToGroup = (group: Group): boolean => {
     if (!currentUser) return false;
     if (currentUser.email === CEO_EMAIL) return true;
-    if (currentUser.role === 'CTO' && group.name === SARASWATE_PROJECTS_GROUP_NAME) return true;
-    if (currentUser.role === 'CTO' && group.createdBy === currentUser.id) return true; // CTO can add to own groups
+    if (currentUser.roles?.includes('CTO') && group.name === SARASWATE_PROJECTS_GROUP_NAME) return true;
     return false;
   };
-  
+
   const canUserManageThisProject = (project: Project, parentGroup: Group): boolean => {
     if (!currentUser) return false;
     if (currentUser.email === CEO_EMAIL) return true;
-    if (currentUser.role === 'CTO' && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) return true;
-    if (currentUser.role === 'CTO' && project.createdBy === currentUser.id) return true; // CTO can manage own projects
+    if (currentUser.roles?.includes('CTO') && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) return true;
     return false;
   };
 
 
-  // Group Edit/Delete Handlers
   const handleOpenEditGroupDialog = (group: Group) => {
     if (!canUserManageGroupItself(group)) {
         toast({title: "Access Denied", description: "You don't have permission to edit this group.", variant: "destructive"});
@@ -169,7 +165,7 @@ export default function GroupsPage() {
         return;
     }
     setGroupToDelete(group);
-    setGroupNameToDeleteConfirm(""); 
+    setGroupNameToDeleteConfirm("");
     setIsDeleteGroupConfirmOpen(true);
   };
 
@@ -178,7 +174,7 @@ export default function GroupsPage() {
         toast({ title: "Confirmation Failed", description: "Group name does not match. Deletion cancelled.", variant: "destructive"});
         return;
     }
-    if (!canUserManageGroupItself(groupToDelete)) { 
+    if (!canUserManageGroupItself(groupToDelete)) {
         toast({title: "Access Denied", description: "You don't have permission to delete this group.", variant: "destructive"});
         return;
     }
@@ -186,7 +182,7 @@ export default function GroupsPage() {
     try {
       await deleteGroupData(currentUser, groupToDelete.id);
       toast({ title: "Group Deleted", description: `${groupToDelete.name} and its projects/tasks have been deleted.` });
-      fetchAllData(); 
+      fetchAllData();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete group.", variant: "destructive" });
     } finally {
@@ -197,7 +193,6 @@ export default function GroupsPage() {
     }
   };
 
-  // Project Edit/Delete Handlers
   const handleOpenEditProjectDialog = (project: Project, parentGroup: Group) => {
     if (!canUserManageThisProject(project, parentGroup)) {
         toast({title: "Access Denied", description: "You don't have permission to edit this project.", variant: "destructive"});
@@ -206,8 +201,8 @@ export default function GroupsPage() {
     setProjectToEdit(project);
     setIsEditProjectDialogOpen(true);
   };
-  
-  const handleOpenDeleteProjectDialog = (project: Project, parentGroup: Group) => { 
+
+  const handleOpenDeleteProjectDialog = (project: Project, parentGroup: Group) => {
      if (!canUserManageThisProject(project, parentGroup)) {
         toast({title: "Access Denied", description: "You don't have permission to delete this project.", variant: "destructive"});
         return;
@@ -218,7 +213,7 @@ export default function GroupsPage() {
 
   const handleConfirmDeleteProject = async () => {
     if (!projectToDeleteId || !currentUser) return;
-    
+
     const projectBeingDeleted = groupsWithProjects.flatMap(g => g.projects).find(p => p.id === projectToDeleteId);
     const parentGroupOfProject = groupsWithProjects.find(g => g.projects.some(p => p.id === projectToDeleteId));
 
@@ -234,7 +229,7 @@ export default function GroupsPage() {
     try {
       await deleteProjectData(currentUser, projectToDeleteId);
       toast({ title: "Project Deleted", description: `The project and its tasks have been deleted.` });
-      fetchAllData(); 
+      fetchAllData();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete project.", variant: "destructive" });
     } finally {
@@ -308,7 +303,7 @@ export default function GroupsPage() {
                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteGroupDialog(group)}>
                         <Trash2 className="h-4 w-4"/>
                       </Button>
-                    </div> 
+                    </div>
                   )}
                 </div>
                 {group.description && <CardDescription className="pt-1">{group.description}</CardDescription>}
@@ -321,12 +316,12 @@ export default function GroupsPage() {
                 {group.projects.length > 0 ? (
                   <div className="space-y-2">
                     {group.projects.map((project) => (
-                      <ProjectItem 
-                        key={project.id} 
-                        project={project} 
+                      <ProjectItem
+                        key={project.id}
+                        project={project}
                         currentUser={currentUser}
                         onEditProject={() => handleOpenEditProjectDialog(project, group)}
-                        onDeleteProject={() => handleOpenDeleteProjectDialog(project, group)} 
+                        onDeleteProject={() => handleOpenDeleteProjectDialog(project, group)}
                         canManage={canUserManageThisProject(project, group)}
                       />
                     ))}
@@ -344,7 +339,6 @@ export default function GroupsPage() {
       )}
     </div>
 
-    {/* Edit Group Dialog */}
     {groupToEdit && currentUser && (
       <EditGroupDialog
         group={groupToEdit}
@@ -355,7 +349,6 @@ export default function GroupsPage() {
       />
     )}
 
-    {/* Delete Group Confirmation */}
     {groupToDelete && (
       <AlertDialog open={isDeleteGroupConfirmOpen} onOpenChange={(open) => {
         setIsDeleteGroupConfirmOpen(open);
@@ -390,9 +383,9 @@ export default function GroupsPage() {
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => { setGroupToDelete(null); setGroupNameToDeleteConfirm(""); }} disabled={isProcessing}>Cancel</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={handleConfirmDeleteGroup} 
-              disabled={isProcessing || groupNameToDeleteConfirm !== groupToDelete.name} 
+            <AlertDialogAction
+              onClick={handleConfirmDeleteGroup}
+              disabled={isProcessing || groupNameToDeleteConfirm !== groupToDelete.name}
               className="bg-destructive hover:bg-destructive/90"
             >
               {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -403,7 +396,6 @@ export default function GroupsPage() {
       </AlertDialog>
     )}
 
-    {/* Edit Project Dialog */}
     {projectToEdit && currentUser && (
       <EditProjectDialog
         project={projectToEdit}
@@ -414,7 +406,6 @@ export default function GroupsPage() {
       />
     )}
 
-    {/* Delete Project Confirmation */}
     {projectToDeleteId && (
       <AlertDialog open={isDeleteProjectConfirmOpen} onOpenChange={setIsDeleteProjectConfirmOpen}>
         <AlertDialogContent>

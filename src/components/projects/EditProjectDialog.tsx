@@ -15,25 +15,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { editProject as editProjectData, getUsers } from "@/lib/mock-data"; 
+import { editProject as editProjectData, getUsers } from "@/lib/mock-data";
 import type { Project, User } from "@/types";
 import { Loader2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
+
+const CEO_EMAIL = "ceo@saraswate.com";
+
 
 interface EditProjectDialogProps {
   project: Project | null;
   isOpen: boolean;
   onClose: () => void;
   onProjectUpdated: (updatedProject: Project) => void;
-  currentUser: User | null; // For CEO authorization
+  currentUser: User | null;
 }
 
 export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, currentUser }: EditProjectDialogProps) {
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
-  const [availableUsers, setAvailableUsers] = useState<User[]>([]); 
+  const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const { toast } = useToast();
@@ -48,10 +51,16 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
 
   useEffect(() => {
     async function loadUsers() {
-      if (isOpen) { // Only load users when the dialog is open
+      if (isOpen && currentUser) {
         setIsLoadingUsers(true);
         try {
-          const users = await getUsers();
+          let users = await getUsers();
+           if (currentUser.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
+             // CTO editing their own project can only add/remove Developers.
+             // CEO/CGO (if auto-added) should not be unselectable by CTO from here.
+             // The backend logic in editProject will ensure CEO/CGO are preserved if they were originally there.
+             users = users.filter(user => user.roles?.includes('Developer') || user.id === currentUser.id || project?.members.includes(user.id));
+           }
           setAvailableUsers(users);
         } catch (error) {
           console.error("Failed to load users:", error);
@@ -63,11 +72,11 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
       }
     }
     loadUsers();
-  }, [isOpen, toast]);
+  }, [isOpen, toast, currentUser, project]);
 
 
   const handleMemberToggle = (userId: string) => {
-    setTeamMembers(prev => 
+    setTeamMembers(prev =>
       prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
     );
   };
@@ -100,6 +109,9 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
 
   if (!project) return null;
 
+  const canCurrentUserEditMembers = currentUser?.email === CEO_EMAIL ||
+                                   (currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id);
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-lg">
@@ -111,49 +123,66 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="editProjectNameVal">Project Name</Label>
+            <Label htmlFor="editProjectNameDialog">Project Name</Label>
             <Input
-              id="editProjectNameVal"
+              id="editProjectNameDialog"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="e.g., Q3 Marketing Campaign"
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="editProjectDescriptionVal">Description (Optional)</Label>
+            <Label htmlFor="editProjectDescriptionDialog">Description (Optional)</Label>
             <Textarea
-              id="editProjectDescriptionVal"
+              id="editProjectDescriptionDialog"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="A brief overview of the project"
             />
           </div>
           <div className="space-y-2">
-            <Label>Assign Team Members (Optional)</Label>
+            <Label>Assign Team Members</Label>
             {isLoadingUsers ? (
               <div className="flex items-center justify-center h-20">
-                <Loader2 className="h-5 w-5 animate-spin text-primary" /> 
+                <Loader2 className="h-5 w-5 animate-spin text-primary" />
               </div>
             ) : availableUsers.length === 0 ? (
                 <p className="text-sm text-muted-foreground italic p-2 border rounded-md">No users available for assignment.</p>
             ) : (
             <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
               <div className="space-y-2">
-                {availableUsers.map(user => (
-                  <div key={user.id} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={`edit-user-${user.id}`}
-                      checked={teamMembers.includes(user.id)}
-                      onCheckedChange={() => handleMemberToggle(user.id)}
-                      disabled={isLoading}
-                    />
-                    <Label htmlFor={`edit-user-${user.id}`} className="font-normal cursor-pointer">
-                      {user.name} ({user.email})
-                    </Label>
-                  </div>
-                ))}
+                {availableUsers.map(user => {
+                  const isCEO = user.email === CEO_EMAIL;
+                  const isCGO = user.roles?.includes('CGO');
+                  // CTO cannot deselect CEO or CGO if they were part of original auto-added members
+                  const isUnselectableByCTO = currentUser?.roles?.includes('CTO') &&
+                                             project?.createdBy === currentUser.id &&
+                                             (isCEO || isCGO) &&
+                                             project.members?.includes(user.id);
+
+
+                  return (
+                    <div key={user.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`edit-user-assign-${user.id}`}
+                        checked={teamMembers.includes(user.id)}
+                        onCheckedChange={() => handleMemberToggle(user.id)}
+                        disabled={isLoading || !canCurrentUserEditMembers || isUnselectableByCTO}
+                      />
+                      <Label htmlFor={`edit-user-assign-${user.id}`} className="font-normal cursor-pointer">
+                        {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
+                        {isUnselectableByCTO && <span className="text-xs text-muted-foreground"> (Auto-assigned)</span>}
+                      </Label>
+                    </div>
+                  );
+                })}
               </div>
             </ScrollArea>
+            )}
+             {(currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id) && (
+                <p className="text-xs text-muted-foreground">
+                    Note: CEO and CGO (if originally auto-assigned) cannot be removed by CTO.
+                </p>
             )}
           </div>
         </div>

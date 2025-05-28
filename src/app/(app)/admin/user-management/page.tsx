@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import type { User } from "@/types";
-// Updated imports to use RTDB functions
-import { getUsers, updateUserRole, deleteUser as deleteUserFromDB } from "@/lib/mock-data"; 
+import { getUsers, updateUserRoles, deleteUser as deleteUserFromDB } from "@/lib/mock-data";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Users as UsersIcon, ShieldCheck, Edit3, Trash2 } from "lucide-react";
 import { EditUserDialog } from "@/components/admin/EditUserDialog";
@@ -25,10 +25,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
 
 const CEO_EMAIL = "ceo@saraswate.com";
-// Updated ROLES_TO_ASSIGN to include 'CRM Manager'.
-const ROLES_TO_ASSIGN: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[] = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager'];
+const ALL_AVAILABLE_ROLES: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[] = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager'];
 
 export default function UserManagementPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -37,7 +45,7 @@ export default function UserManagementPage() {
 
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+  const [updatingRolesForUserId, setUpdatingRolesForUserId] = useState<string | null>(null);
 
   const [userToEdit, setUserToEdit] = useState<User | null>(null);
   const [isEditUserDialogOpen, setIsEditUserDialogOpen] = useState(false);
@@ -60,33 +68,28 @@ export default function UserManagementPage() {
   const fetchUsers = async () => {
     setIsLoading(true);
     try {
-      let allUsers = await getUsers(); 
+      let allUsers = await getUsers();
 
-      // Custom sorting logic
-      const rolePriority = (role: User['role'] | undefined | null): number => {
-        if (role === 'CEO') return 0; 
-        if (role === 'CGO') return 1;
-        if (role === 'CTO') return 2;
-        if (role === 'CRM Manager') return 3; // Added CRM Manager
-        if (role === 'Developer') return 4; // Adjusted Developer priority
-        if (role) return 5; 
-        return 6; 
+      const rolePriority = (userRoles: User['roles'] | undefined | null): number => {
+        if (!userRoles || userRoles.length === 0) return 6; // Not Assigned
+        if (userRoles.includes('CEO')) return 0;
+        if (userRoles.includes('CGO')) return 1;
+        if (userRoles.includes('CTO')) return 2;
+        if (userRoles.includes('CRM Manager')) return 3;
+        if (userRoles.includes('Developer')) return 4;
+        return 5; // Other roles or combination
       };
 
       allUsers.sort((a, b) => {
-        // CEO always at the top by email check
         if (a.email === CEO_EMAIL && b.email !== CEO_EMAIL) return -1;
         if (a.email !== CEO_EMAIL && b.email === CEO_EMAIL) return 1;
-        
-        // Then sort by role priority
-        const priorityA = rolePriority(a.role);
-        const priorityB = rolePriority(b.role);
+
+        const priorityA = rolePriority(a.roles);
+        const priorityB = rolePriority(b.roles);
 
         if (priorityA !== priorityB) {
           return priorityA - priorityB;
         }
-
-        // If priorities are the same (e.g., both Developers or both Not Assigned), sort by name
         return (a.name || '').localeCompare(b.name || '');
       });
 
@@ -99,24 +102,21 @@ export default function UserManagementPage() {
     }
   };
 
-  const handleRoleChange = async (userId: string, newRoleValue: string) => {
-    const newRole = newRoleValue === "undefined" ? undefined : newRoleValue as User['role'];
-    
-    setUpdatingRoleId(userId);
+  const handleRolesChange = async (userId: string, newRoles: User['roles']) => {
+    setUpdatingRolesForUserId(userId);
     try {
-      const updatedUser = await updateUserRole(userId, newRole); 
+      const updatedUser = await updateUserRoles(userId, newRoles);
       if (updatedUser) {
-        // Refetch users to apply sorting after role change
-        fetchUsers(); 
-        toast({ title: "Role Updated", description: `${updatedUser.name}'s role updated to ${updatedUser.role || 'Not Assigned'}.` });
+        fetchUsers();
+        toast({ title: "Roles Updated", description: `${updatedUser.name}'s roles updated.` });
       } else {
-         toast({ title: "Update Failed", description: "Could not update role.", variant: "destructive" });
+         toast({ title: "Update Failed", description: "Could not update roles.", variant: "destructive" });
       }
     } catch (error: any) {
-      toast({ title: "Error", description: error.message || "Failed to update role.", variant: "destructive" });
-      fetchUsers(); 
+      toast({ title: "Error", description: error.message || "Failed to update roles.", variant: "destructive" });
+      fetchUsers();
     } finally {
-      setUpdatingRoleId(null);
+      setUpdatingRolesForUserId(null);
     }
   };
 
@@ -126,7 +126,6 @@ export default function UserManagementPage() {
   };
 
   const handleUserUpdated = (updatedUser: User) => {
-    // Refetch users to apply sorting after name change
     fetchUsers();
     setIsEditUserDialogOpen(false);
     setUserToEdit(null);
@@ -141,14 +140,13 @@ export default function UserManagementPage() {
     if (!userToDelete || !currentUser) return;
     setIsDeleting(true);
     try {
-      await deleteUserFromDB(currentUser, userToDelete.id); 
-      // Refetch users to update list and apply sorting
+      await deleteUserFromDB(currentUser, userToDelete.id);
       fetchUsers();
-      toast({ 
-        title: "User Data Removed", 
+      toast({
+        title: "User Data Removed",
         description: `${userToDelete.name}'s data has been removed from the application database. Their authentication account may still exist. If re-registration with the same email is needed, the Firebase Auth record might require manual deletion from the Firebase Console.`,
         variant: "default",
-        duration: Infinity, 
+        duration: Infinity,
       });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete user.", variant: "destructive" });
@@ -166,10 +164,9 @@ export default function UserManagementPage() {
       </div>
     );
   }
-  
+
   if (currentUser?.email !== CEO_EMAIL) {
-    // This check ensures CEO only access, but it's also handled in useEffect with a toast
-    return null; 
+    return null;
   }
 
   return (
@@ -190,8 +187,8 @@ export default function UserManagementPage() {
               <TableRow>
                 <TableHead>User</TableHead>
                 <TableHead>Email</TableHead>
-                <TableHead>Current Role</TableHead>
-                <TableHead>Assign Role</TableHead>
+                <TableHead>Current Roles</TableHead>
+                <TableHead>Assign Roles</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -201,9 +198,9 @@ export default function UserManagementPage() {
                   <TableCell>
                     <div className="flex items-center space-x-3">
                       <Avatar className="h-9 w-9">
-                        <AvatarImage 
-                          src={user.avatarUrl || undefined} 
-                          alt={user.name || "User"} 
+                        <AvatarImage
+                          src={user.avatarUrl || undefined}
+                          alt={user.name || "User"}
                           data-ai-hint={user.dataAiHint || "person"}
                         />
                         <AvatarFallback>{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
@@ -213,26 +210,53 @@ export default function UserManagementPage() {
                     </div>
                   </TableCell>
                   <TableCell>{user.email}</TableCell>
-                  <TableCell>{user.role || "Not Assigned"}</TableCell>
+                  <TableCell>{(user.roles && user.roles.length > 0) ? user.roles.join(', ') : "Not Assigned"}</TableCell>
                   <TableCell>
-                    <Select
-                      value={user.role || "undefined"} 
-                      onValueChange={(newRoleValue) => handleRoleChange(user.id, newRoleValue)}
-                      disabled={updatingRoleId === user.id}
-                    >
-                      <SelectTrigger className="w-[180px]">
-                         {updatingRoleId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                        <SelectValue placeholder="Select role" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLES_TO_ASSIGN.map((role) => (
-                          <SelectItem key={role} value={role}>
-                            {role}
-                          </SelectItem>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" className="w-[180px]" disabled={updatingRolesForUserId === user.id || (user.email === CEO_EMAIL && currentUser?.id !== user.id) }>
+                          {updatingRolesForUserId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                          Select Roles
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent className="w-56" align="start">
+                        <DropdownMenuLabel>Assign Roles</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        {ALL_AVAILABLE_ROLES.map((role) => (
+                          <DropdownMenuItem key={role} onSelect={(e) => e.preventDefault()}>
+                            <div className="flex items-center space-x-2 w-full">
+                              <Checkbox
+                                id={`role-${user.id}-${role}`}
+                                checked={user.roles?.includes(role)}
+                                onCheckedChange={(checked) => {
+                                  const currentRoles = user.roles || [];
+                                  let newRoles: User['roles'];
+                                  if (checked) {
+                                    newRoles = [...currentRoles, role];
+                                  } else {
+                                    newRoles = currentRoles.filter(r => r !== role);
+                                  }
+                                  // Ensure CEO always has CEO role if they are the CEO_EMAIL user
+                                  if (user.email === CEO_EMAIL && !newRoles.includes('CEO')) {
+                                    newRoles.push('CEO');
+                                  }
+                                  handleRolesChange(user.id, newRoles);
+                                }}
+                                // CEO cannot uncheck their own CEO role if they are the CEO_EMAIL user
+                                disabled={user.email === CEO_EMAIL && role === 'CEO'}
+                              />
+                              <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
+                                {role}
+                              </Label>
+                            </div>
+                          </DropdownMenuItem>
                         ))}
-                         <SelectItem value="undefined">Not Assigned</SelectItem> 
-                      </SelectContent>
-                    </Select>
+                         <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => handleRolesChange(user.id, [])} className="text-destructive focus:text-destructive">
+                            Clear All Roles
+                          </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                   <TableCell className="text-right">
                     {user.email !== CEO_EMAIL ? (
@@ -245,7 +269,9 @@ export default function UserManagementPage() {
                         </Button>
                       </div>
                     ) : (
-                       <span className="text-sm text-muted-foreground italic">-</span>
+                       <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit CEO Details">
+                          <Edit3 className="h-4 w-4" />
+                        </Button>
                     )}
                   </TableCell>
                 </TableRow>
@@ -256,9 +282,9 @@ export default function UserManagementPage() {
       </Card>
     </div>
 
-    {userToEdit && currentUser && ( 
+    {userToEdit && currentUser && (
       <EditUserDialog
-        ceoUser={currentUser} 
+        ceoUser={currentUser}
         userToEdit={userToEdit}
         isOpen={isEditUserDialogOpen}
         onClose={() => { setIsEditUserDialogOpen(false); setUserToEdit(null); }}

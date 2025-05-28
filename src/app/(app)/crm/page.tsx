@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
-import { useRouter } from "next/navigation"; // Added useRouter
+import { useRouter } from "next/navigation";
 import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus } from "@/lib/mock-data";
 import type { Lead, LeadStatus, User } from "@/types";
 import { LEAD_STATUSES } from "@/types";
@@ -75,7 +75,7 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
 type TabValue = "activeLeads" | "customers" | "dropped";
 
 export default function CrmPage() {
-  const { currentUser, loading: authLoading } = useAuth(); // Added authLoading
+  const { currentUser, loading: authLoading } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
@@ -106,10 +106,9 @@ export default function CrmPage() {
   const [leadForComments, setLeadForComments] = useState<Lead | null>(null);
   const [isLeadCommentsDialogOpen, setIsLeadCommentsDialogOpen] = useState(false);
 
-  // Access Control Effect
   useEffect(() => {
     if (!authLoading && currentUser) {
-      const canAccess = currentUser.email === CEO_EMAIL || currentUser.role === 'CRM Manager';
+      const canAccess = currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
       if (!canAccess) {
         toast({
           title: "Access Denied",
@@ -119,7 +118,7 @@ export default function CrmPage() {
         router.replace("/my-tasks");
       }
     } else if (!authLoading && !currentUser) {
-      router.replace("/login"); // Should be handled by withAuth, but good to be safe
+      router.replace("/login");
     }
   }, [currentUser, authLoading, router, toast]);
 
@@ -149,8 +148,7 @@ export default function CrmPage() {
   }, [toast]);
 
   useEffect(() => {
-    // Only fetch data if user has access
-    if (currentUser && (currentUser.email === CEO_EMAIL || currentUser.role === 'CRM Manager')) {
+    if (currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager'))) {
       fetchData();
     }
   }, [fetchData, currentUser]);
@@ -202,7 +200,7 @@ export default function CrmPage() {
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData(); // Re-fetch on error to ensure consistency
+      fetchData();
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -331,6 +329,7 @@ export default function CrmPage() {
             checked={selectedLeadIds.includes(lead.id)}
             onCheckedChange={(checked) => handleSelectLead(lead.id, !!checked)}
             aria-label={`Select lead ${lead.clientName}`}
+            indeterminate={selectedLeadIds.includes(lead.id) && selectedLeadIds.length > 0 && selectedLeadIds.length < filteredLeadsForTabs[currentTabKey].length ? true : undefined}
           />
         );
       case 'leadIndex':
@@ -478,8 +477,7 @@ export default function CrmPage() {
 
   const isLoading = authLoading || isLoadingLeads || isLoadingUsers;
 
-  // Conditional rendering for access denied or loading
-  if (isLoading || !currentUser || !(currentUser.email === CEO_EMAIL || currentUser.role === 'CRM Manager')) {
+  if (isLoading || !currentUser || !(currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager'))) {
     return (
       <div className="container mx-auto py-8">
         <div className="flex items-center justify-center min-h-[calc(100vh-12rem)]">
@@ -656,7 +654,7 @@ export default function CrmPage() {
           onClose={() => {
             setIsLeadCommentsDialogOpen(false);
             setLeadForComments(null);
-            fetchData(); 
+            fetchData();
           }}
           lead={leadForComments}
           currentUser={currentUser}

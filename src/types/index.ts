@@ -4,7 +4,7 @@ export interface User {
   name: string;
   email: string;
   avatarUrl?: string;
-  role?: 'CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager' | null; // Added 'CRM Manager'
+  roles?: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[]; // Changed from single role to array
   dataAiHint?: string;
   createdBy?: string;
 }
@@ -16,8 +16,8 @@ export interface Group {
   name: string;
   description?: string;
   createdBy?: string;
-  members?: string[]; // User IDs for 'selected' access
-  memberAccess?: GroupMemberAccess; // 'all', 'selected', 'only_me'
+  members?: string[];
+  memberAccess?: GroupMemberAccess;
 }
 
 export interface ProjectColumn {

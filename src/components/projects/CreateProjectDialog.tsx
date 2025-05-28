@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { addProject, getUsers } from "@/lib/mock-data"; 
+import { addProject, getUsers } from "@/lib/mock-data";
 import type { Project, Group, User } from "@/types";
 import { Loader2, PlusCircle } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,7 +25,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 interface CreateProjectDialogProps {
   group: Group;
   onProjectCreated: (newProject: Project) => void;
-  currentUser: User; // Added currentUser prop
+  currentUser: User;
 }
 
 export function CreateProjectDialog({ group, onProjectCreated, currentUser }: CreateProjectDialogProps) {
@@ -33,26 +33,27 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
-  const [availableUsers, setAvailableUsers] = useState<User[]>([]); 
+  const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
     async function loadUsers() {
-      if (open && currentUser) { 
+      if (open && currentUser) {
         setIsLoadingUsers(true);
         try {
           let users = await getUsers();
           // If currentUser is CTO, filter to show only Developers for selection
-          if (currentUser.role === 'CTO') {
-            users = users.filter(user => user.role === 'Developer' || user.id === currentUser.id); // Allow CTO to see themselves
+          if (currentUser.roles?.includes('CTO')) {
+            // CTO can select developers. CEO and CGO will be auto-added.
+            users = users.filter(user => user.roles?.includes('Developer') || user.id === currentUser.id);
           }
           setAvailableUsers(users);
         } catch (error) {
           console.error("Failed to load users:", error);
           toast({ title: "Error", description: "Failed to load users for assignment.", variant: "destructive" });
-          setAvailableUsers([]); 
+          setAvailableUsers([]);
         } finally {
           setIsLoadingUsers(false);
         }
@@ -62,7 +63,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   }, [open, toast, currentUser]);
 
   const handleMemberToggle = (userId: string) => {
-    setTeamMembers(prev => 
+    setTeamMembers(prev =>
       prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
     );
   };
@@ -78,14 +79,13 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
     }
     setIsLoading(true);
     try {
-      // Pass creatorUserId and creatorRole to addProject
       const newProject = await addProject(
-        projectName, 
-        group.id, 
-        description, 
-        teamMembers, 
+        projectName,
+        group.id,
+        description,
+        teamMembers,
         currentUser.id,
-        currentUser.role 
+        currentUser.roles // Pass the array of roles
       );
       onProjectCreated(newProject);
       toast({ title: "Project Created", description: `Project "${newProject.name}" has been successfully created in ${group.name}.` });
@@ -116,18 +116,18 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="projectNameDialog">Project Name</Label> {/* Changed ID to avoid conflict */}
+            <Label htmlFor="projectNameDialogCreate">Project Name</Label>
             <Input
-              id="projectNameDialog"
+              id="projectNameDialogCreate"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="e.g., Q3 Marketing Campaign"
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="projectDescriptionDialog">Description (Optional)</Label> {/* Changed ID */}
+            <Label htmlFor="projectDescriptionDialogCreate">Description (Optional)</Label>
             <Textarea
-              id="projectDescriptionDialog"
+              id="projectDescriptionDialogCreate"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="A brief overview of the project"
@@ -137,33 +137,36 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
             <Label>Assign Team Members (Optional)</Label>
             {isLoadingUsers ? (
               <div className="flex items-center justify-center h-20">
-                <Loader2 className="h-5 w-5 animate-spin text-primary" /> 
+                <Loader2 className="h-5 w-5 animate-spin text-primary" />
               </div>
             ) : availableUsers.length === 0 ? (
                 <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
-                  {currentUser?.role === 'CTO' ? "No 'Developer' role users available for assignment." : "No users available for assignment."}
+                  {currentUser?.roles?.includes('CTO') ? "No 'Developer' role users available for assignment." : "No users available for assignment."}
+                  {(currentUser?.roles?.includes('CTO')) && " (CEO, CGO, and yourself will be added automatically)"}
                 </p>
             ) : (
               <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
                 <div className="space-y-2">
                 {availableUsers.map(user => (
-                  // CTO should not be able to select CEO or CGO explicitly here as they are auto-added
-                  (currentUser?.role === 'CEO' || user.role === 'Developer' || user.id === currentUser.id) && (
                     <div key={user.id} className="flex items-center space-x-2">
                       <Checkbox
-                        id={`user-assign-${user.id}`}
+                        id={`user-assign-create-${user.id}`}
                         checked={teamMembers.includes(user.id)}
                         onCheckedChange={() => handleMemberToggle(user.id)}
-                        disabled={isLoading || (currentUser?.role === 'CTO' && (user.role === 'CEO' || user.role === 'CGO'))} // CTO cannot deselect CEO/CGO if they were listed
+                        disabled={isLoading}
                       />
-                      <Label htmlFor={`user-assign-${user.id}`} className="font-normal cursor-pointer">
-                        {user.name} ({user.email}) {user.role && `[${user.role}]`}
+                      <Label htmlFor={`user-assign-create-${user.id}`} className="font-normal cursor-pointer">
+                        {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
                       </Label>
                     </div>
-                  )
                 ))}
                 </div>
               </ScrollArea>
+            )}
+             {(currentUser?.roles?.includes('CTO')) && (
+                <p className="text-xs text-muted-foreground">
+                    Note: CEO, CGO, and yourself (CTO) will be automatically added to this project.
+                </p>
             )}
           </div>
         </div>
