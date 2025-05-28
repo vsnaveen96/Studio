@@ -45,7 +45,7 @@ export interface Task {
   columnId: string;
   dueDate?: string | null;
   createdAt?: number;
-  commentCount?: number; // Added for task comments
+  commentCount?: number;
 }
 
 export interface EnrichedTask extends Task {
@@ -77,26 +77,18 @@ export interface UserNotification {
   type: 'announcement' | 'new_user_registration' | 'project_assignment' | 'task_assignment' | 'task_update' | 'task_overdue' | 'task_due_soon';
   title: string;
   messageSnippet: string;
-  fullMessage?: string; // For announcements
+  fullMessage?: string;
   timestamp: number;
   isRead: boolean;
-
-  // For 'announcement' type
   announcementId?: string;
-
-  // For 'new_user_registration' type
   newUserId?: string;
   newUserEmail?: string;
   newUserName?: string;
-
-  // For project/task related notifications
-  entityId?: string; // projectId or taskId
-  entityName?: string; // project name or task title
-  navigateTo?: string; // e.g., /projects/[id]
+  entityId?: string;
+  entityName?: string;
+  navigateTo?: string;
 }
 
-
-// CRM Types
 export const LEAD_STATUSES = [
   'Lead',
   'Contacted',
@@ -109,22 +101,30 @@ export const LEAD_STATUSES = [
 
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
-
 export interface Lead {
-  id: string; // Unique ID for the lead
+  id: string;
   clientName: string;
   companyName?: string;
   roleDesignation?: string;
   email?: string;
   phone?: string;
   address?: string;
-  projects?: string[]; // Could be project names or IDs (string for simplicity)
+  projects?: string[];
   country?: string;
   notes?: string;
   status: LeadStatus;
-  lastContactDate?: string | null; // ISO string date, can be null
-  lastContactBy?: string; // User ID of who last contacted
-  createdAt: number; // Timestamp
-  // UID is usually Firebase Auth User ID. If leads can be unauthenticated, a separate ID is needed.
-  // Using 'id' as primary key for the lead itself.
+  lastContactDate?: string | null;
+  lastContactBy?: string | null;
+  createdAt: number;
+  commentCount?: number; // Added for lead comments
+}
+
+export interface LeadComment { // New interface for Lead Comments
+  id: string;
+  leadId: string;
+  userId: string;
+  userName: string;
+  userAvatarUrl?: string | null;
+  text: string;
+  timestamp: number;
 }

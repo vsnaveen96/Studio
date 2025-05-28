@@ -6,17 +6,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare } from "lucide-react"; // Added CheckSquare
+import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
-import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus } from "@/lib/mock-data"; // Changed deleteLeadFromDB to deleteLead
-import type { Lead, LeadStatus, User } from "@/types"; // Added User
+import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus } from "@/lib/mock-data";
+import type { Lead, LeadStatus, User } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
 import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"; 
+import { LeadCommentsDialog } from "@/components/crm/LeadCommentsDialog"; // Import new dialog
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,7 +45,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 
 interface ColumnConfig {
-  key: keyof Lead | 'leadIndex' | 'select';
+  key: keyof Lead | 'leadIndex' | 'select' | 'comments'; // Added 'comments'
   label: string;
   defaultVisible: boolean;
   alwaysVisible?: boolean;
@@ -60,6 +61,7 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'email', label: 'Email', defaultVisible: true },
   { key: 'phone', label: 'Phone', defaultVisible: false },
   { key: 'country', label: 'Country', defaultVisible: true },
+  { key: 'comments', label: 'Follow-ups', defaultVisible: true }, // New column for comments
   { key: 'status', label: 'Status', defaultVisible: true },
   { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true },
   { key: 'createdAt', label: 'Created At', defaultVisible: true },
@@ -97,9 +99,12 @@ export default function CrmPage() {
   const [isBulkUpdatingStatus, setIsBulkUpdatingStatus] = useState(false);
   const [activeTab, setActiveTab] = useState<TabValue>("activeLeads");
 
+  const [leadForComments, setLeadForComments] = useState<Lead | null>(null); // State for comments dialog
+  const [isLeadCommentsDialogOpen, setIsLeadCommentsDialogOpen] = useState(false); // State for comments dialog
+
   const fetchData = useCallback(async () => {
     setIsLoadingLeads(true);
-    setIsLoadingUsers(true); 
+    setIsLoadingUsers(true);
     try {
       const fetchedLeads = await getLeads();
       setAllLeads(fetchedLeads);
@@ -126,7 +131,7 @@ export default function CrmPage() {
   }, [fetchData]);
 
   const handleLeadAddedOrUpdated = () => {
-    fetchData(); 
+    fetchData();
   };
 
   const handleOpenEditDialog = (lead: Lead) => {
@@ -143,12 +148,12 @@ export default function CrmPage() {
     if (!leadToDelete) return;
     setIsDeleting(true);
     try {
-      await deleteLead(leadToDelete.id); // Changed deleteLeadFromDB to deleteLead
+      await deleteLead(leadToDelete.id);
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed.` });
-      setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id)); 
+      setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id));
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
-      fetchData(); 
+      fetchData();
     } finally {
       setIsDeleting(false);
       setIsDeleteConfirmOpen(false);
@@ -161,7 +166,6 @@ export default function CrmPage() {
     setUpdatingStatusLeadId(leadId);
     try {
       await updateLead(leadId, { status: newStatus }, currentUser.id);
-      
       setAllLeads(prevLeads =>
         prevLeads.map(l =>
           l.id === leadId
@@ -172,12 +176,12 @@ export default function CrmPage() {
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData(); 
+      fetchData();
     } finally {
       setUpdatingStatusLeadId(null);
     }
   };
-  
+
   const getStatusBadgeColorClass = (status: Lead['status']) => {
     if (status === 'Deal Closed' || status === 'Customer') {
         return 'bg-green-600 hover:bg-green-600/90 text-white border-transparent';
@@ -195,7 +199,6 @@ export default function CrmPage() {
       
       const actualIndex = orderedColumns.findIndex(c => c.key === currentColumns[index].key);
       if (isFixed(orderedColumns[actualIndex].key)) return newOrderedColumns;
-
 
       let targetIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
       
@@ -215,7 +218,7 @@ export default function CrmPage() {
   };
 
   const handleSelectLead = (leadId: string, checked: boolean) => {
-    setSelectedLeadIds(prev => 
+    setSelectedLeadIds(prev =>
       checked ? [...prev, leadId] : prev.filter(id => id !== leadId)
     );
   };
@@ -265,21 +268,24 @@ export default function CrmPage() {
     try {
       await updateMultipleLeadsStatus(selectedLeadIds, newStatus, currentUser.id);
       toast({ title: "Status Updated", description: `${selectedLeadIds.length} lead(s) status updated to ${newStatus}.`});
-      
-      setAllLeads(prevLeads => 
-        prevLeads.map(lead => 
+      setAllLeads(prevLeads =>
+        prevLeads.map(lead =>
           selectedLeadIds.includes(lead.id) ? { ...lead, status: newStatus } : lead
         )
       );
       setSelectedLeadIds([]);
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status for selected leads.", variant: "destructive"});
-      fetchData(); 
+      fetchData();
     } finally {
       setIsBulkUpdatingStatus(false);
     }
   };
 
+  const handleViewLeadComments = (lead: Lead) => {
+    setLeadForComments(lead);
+    setIsLeadCommentsDialogOpen(true);
+  };
 
   const activeLeadStatuses: LeadStatus[] = ['Lead', 'Contacted', 'In Discussion', 'Negotiation', 'Deal Closed'];
   const customerStatuses: LeadStatus[] = ['Customer'];
@@ -290,7 +296,7 @@ export default function CrmPage() {
     customers: allLeads.filter(lead => customerStatuses.includes(lead.status)),
     dropped: allLeads.filter(lead => droppedStatuses.includes(lead.status)),
   };
-  
+
   const renderCellContent = (lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number, currentTabKey: TabValue) => {
     switch (columnKey) {
       case 'select':
@@ -318,6 +324,19 @@ export default function CrmPage() {
         return lead.phone || '-';
       case 'country':
         return lead.country || '-';
+      case 'comments': // New case for comments
+        return (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleViewLeadComments(lead)}
+            className="text-xs px-2 py-1 h-auto"
+            title={`View comments for ${lead.clientName}`}
+          >
+            <MessageSquare className="h-3.5 w-3.5 mr-1" />
+            {lead.commentCount || 0}
+          </Button>
+        );
       case 'status':
         return (
           <Select
@@ -571,7 +590,7 @@ export default function CrmPage() {
             <AlertDialogHeader>
               <AlertDialogTitle>Are you sure?</AlertDialogTitle>
               <AlertDialogDescription>
-                This action will permanently delete the lead <span className="font-semibold">{leadToDelete.clientName}</span>.
+                This action will permanently delete the lead <span className="font-semibold">{leadToDelete.clientName}</span>. This will also remove all associated comments and follow-ups.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -590,7 +609,7 @@ export default function CrmPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Selected Leads?</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete {selectedLeadIds.length} selected lead(s)? This action cannot be undone.
+              Are you sure you want to delete {selectedLeadIds.length} selected lead(s)? This action cannot be undone and will also remove all associated comments and follow-ups.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -602,8 +621,19 @@ export default function CrmPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {leadForComments && currentUser && (
+        <LeadCommentsDialog
+          isOpen={isLeadCommentsDialogOpen}
+          onClose={() => {
+            setIsLeadCommentsDialogOpen(false);
+            setLeadForComments(null);
+            fetchData(); // Refetch leads to update comment counts
+          }}
+          lead={leadForComments}
+          currentUser={currentUser}
+        />
+      )}
     </>
   );
 }
-
-    
