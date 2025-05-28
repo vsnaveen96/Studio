@@ -2,15 +2,17 @@
 "use client";
 
 import type { Task, User } from "@/types";
-import { useEffect, useState, useCallback } from "react"; // Added useCallback
+import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { getTasksByUserId, getUserById, getProjectById } from "@/lib/mock-data"; // These are now RTDB backed
+import { getTasksByUserId, getUserById, getProjectById } from "@/lib/mock-data";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { ListChecks, CalendarDays, FolderKanban, User as UserIcon } from "lucide-react"; // Added UserIcon
+import { ListChecks, CalendarDays, FolderKanban, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isPast, parseISO } from 'date-fns';
+import { cn } from "@/lib/utils";
 
 interface EnrichedTask extends Task {
   projectName?: string;
@@ -18,30 +20,36 @@ interface EnrichedTask extends Task {
 }
 
 function TaskItem({ task }: { task: EnrichedTask }) {
-  const getStatusColor = (columnId: string) => {
-    // This is a placeholder. You'll need to map columnId to actual status names or colors if needed.
-    // For now, just using a generic approach.
-    if (task.columnId?.includes('completed')) return "bg-green-500";
-    if (task.columnId?.includes('progress')) return "bg-blue-500";
-    return "bg-gray-500"; 
+  const getStatusColorClass = (columnId: string) => {
+    if (columnId?.toLowerCase().includes('completed')) return "bg-green-500 hover:bg-green-500/80";
+    if (columnId?.toLowerCase().includes('progress')) return "bg-blue-500 hover:bg-blue-500/80";
+    return "bg-gray-500 hover:bg-gray-500/80";
   };
 
-  // Placeholder for column name - ideally, project columns would be available here or status derived differently
   const getStatusName = (columnId: string) => {
-    if (columnId?.includes('completed')) return "Completed";
-    if (columnId?.includes('progress')) return "In Progress";
-    if (columnId?.includes('todo')) return "To Do";
+    if (columnId?.toLowerCase().includes('completed')) return "Completed";
+    if (columnId?.toLowerCase().includes('progress')) return "In Progress";
+    if (columnId?.toLowerCase().includes('todo')) return "To Do";
     return "To Do"; // Default
   }
+
+  const isCompletedColumn = task.columnId?.toLowerCase().includes('completed');
+  const isOverdue = task.dueDate && !isCompletedColumn ? isPast(parseISO(task.dueDate)) : false;
   
   return (
-    <Card className="hover:shadow-md transition-shadow">
+    <Card className={cn(
+        "hover:shadow-md transition-shadow",
+        isOverdue && "border-destructive border-2"
+      )}>
       <CardHeader className="pb-3">
         <div className="flex justify-between items-start">
-          <CardTitle className="text-lg">{task.title}</CardTitle>
-          <Badge className={`${getStatusColor(task.columnId)} text-white`}>{getStatusName(task.columnId)}</Badge>
+          <CardTitle className={cn(
+            "text-lg",
+            isOverdue && "text-destructive"
+            )}>{task.title}</CardTitle>
+          <Badge className={cn(getStatusColorClass(task.columnId), "text-white")}>{getStatusName(task.columnId)}</Badge>
         </div>
-        {task.description && <CardDescription className="pt-1">{task.description}</CardDescription>}
+        {task.description && <CardDescription className="pt-1 line-clamp-2">{task.description}</CardDescription>}
       </CardHeader>
       <CardContent className="space-y-2 text-sm text-muted-foreground">
         <div className="flex items-center gap-2">
@@ -49,7 +57,7 @@ function TaskItem({ task }: { task: EnrichedTask }) {
           Project: <Link href={`/projects/${task.projectId}`} className="text-primary hover:underline">{task.projectName || "Unknown Project"}</Link>
         </div>
         {task.dueDate && (
-          <div className="flex items-center gap-2">
+          <div className={cn("flex items-center gap-2", isOverdue && "text-destructive font-semibold")}>
             <CalendarDays className="h-4 w-4" />
             Due: {new Date(task.dueDate).toLocaleDateString()}
           </div>
@@ -86,13 +94,25 @@ export default function MyTasksPage() {
       setIsLoading(true);
       try {
         const userTasks = await getTasksByUserId(currentUser.id); 
-        const enrichedTasks = await Promise.all(
-          userTasks.map(async (task) => {
-            const project = await getProjectById(task.projectId); 
-            const assignedUser = await getUserById(task.assignedTo || undefined); 
+        const enrichedTasksPromises = userTasks.map(async (task) => {
+            let project;
+            try {
+                project = await getProjectById(task.projectId); 
+            } catch (projectError) {
+                console.warn(`Could not fetch project details for task ${task.id}:`, projectError);
+                project = null; // or some default project object
+            }
+            
+            let assignedUser;
+            try {
+                assignedUser = task.assignedTo ? await getUserById(task.assignedTo) : undefined;
+            } catch (userError) {
+                console.warn(`Could not fetch assigned user for task ${task.id}:`, userError);
+                assignedUser = undefined;
+            }
             return { ...task, projectName: project?.name, assignedUser };
-          })
-        );
+        });
+        const enrichedTasks = await Promise.all(enrichedTasksPromises);
         setTasks(enrichedTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); 
       } catch (error) {
         console.error("Failed to fetch tasks:", error);
