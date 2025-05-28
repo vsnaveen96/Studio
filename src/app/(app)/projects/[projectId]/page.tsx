@@ -2,7 +2,7 @@
 "use client";
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn, Group } from "@/types";
-import { useEffect, useState, use, useCallback } from "react";
+import { useEffect, useState, use } from "react";
 import { getProjectById, getUsers, editProject, ensureProjectHasColumns, updateTaskColumnId, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
@@ -10,8 +10,10 @@ import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
 import { TaskCommentsDialog } from "@/components/tasks/TaskCommentsDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2 } from "lucide-react";
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
 import {
   Tooltip,
   TooltipContent,
@@ -49,6 +51,23 @@ const getCompletedColumnId = (columns: ProjectColumn[] | undefined): string | un
   if (completedColById) return completedColById.id;
   return columns.find(col => col.name.toLowerCase() === 'completed')?.id;
 };
+
+interface DocCategory {
+  id: string;
+  title: string;
+  description: string;
+  icon: React.ElementType;
+  ceoOnly?: boolean;
+}
+
+const docCategories: DocCategory[] = [
+  { id: 'proposal', title: 'Proposal/Quotation', description: 'Documents related to project proposals and quotations.', icon: FileText },
+  { id: 'client_meetings', title: 'Meetings with Clients', description: 'Minutes and notes from client meetings.', icon: Users },
+  { id: 'dev_meetings', title: 'Meeting for Development', description: 'Internal development team meeting notes.', icon: UsersRound },
+  { id: 'testing', title: 'Testing', description: 'Test plans, cases, and reports.', icon: ClipboardCheck },
+  { id: 'closure', title: 'Closure', description: 'Project closure documents and sign-offs.', icon: FileCheck2 },
+  { id: 'invoices', title: 'Invoices', description: 'Billing and invoice documents.', icon: Receipt, ceoOnly: true },
+];
 
 
 export default function ProjectPage({ params: paramsPromise }: { params: Promise<{ projectId: string }> }) {
@@ -100,10 +119,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   useEffect(() => {
     let isMounted = true;
-    let tasksListenerUnsubscribe: Unsubscribe | (() => void) | undefined;
-    let projectListenerUnsubscribe: Unsubscribe | (() => void) | undefined;
-    let projectQueryRef: any = null; // Store the ref for specific project listener cleanup
-    let tasksQueryRef: any = null;   // Store the ref for specific task listener cleanup
+    let tasksListenerUnsubscribe: Unsubscribe | undefined;
+    let projectListenerUnsubscribe: Unsubscribe | undefined;
+    let projectQueryRef: any = null;
+    let tasksQueryRef: any = null;
 
     const initializeProjectData = async () => {
       if (!isMounted || !params.projectId) {
@@ -180,11 +199,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             }
 
             if (tasksListenerUnsubscribe) {
-              if (typeof tasksListenerUnsubscribe === 'function') {
-                tasksListenerUnsubscribe(); // Call the unsubscribe function
-              } else {
-                off(tasksQueryRef, 'value', tasksListenerUnsubscribe as Unsubscribe); // Fallback for older pattern if necessary
-              }
+              tasksListenerUnsubscribe();
             }
 
             tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
@@ -205,14 +220,17 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
               const currentProjectName = projectDataFromDB.name;
               const currentProjectColumns = projectDataFromDB.columns;
-              const currentAllSystemUsers = allSystemUsers.length > 0 ? allSystemUsers : [];
+              // Use the 'allSystemUsers' state which is now populated once
+              const currentAllSystemUsersForEnrichment = allSystemUsers;
+
 
               const enriched = tasksFromDb.map(task => {
-                const assignedUser = task.assignedTo ? currentAllSystemUsers.find(u => u.id === task.assignedTo) : undefined;
+                const assignedUser = task.assignedTo ? currentAllSystemUsersForEnrichment.find(u => u.id === task.assignedTo) : undefined;
                 return {
                   ...task,
                   assignedUser: assignedUser,
                   projectName: currentProjectName,
+                  projectColumns: currentProjectColumns,
                 };
               }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
@@ -312,7 +330,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
-                    initializeProjectData();
+                    initializeProjectData(); // Call initializeProjectData after users are set
                 }
             })
             .catch(err => {
@@ -332,19 +350,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     return () => {
       isMounted = false;
-      if (tasksListenerUnsubscribe) {
-        if (typeof tasksListenerUnsubscribe === 'function') {
-          tasksListenerUnsubscribe();
-        } else if (tasksQueryRef) {
-          off(tasksQueryRef, 'value', tasksListenerUnsubscribe as Unsubscribe);
-        }
+      if (tasksListenerUnsubscribe && tasksQueryRef) {
+         off(tasksQueryRef, 'value', tasksListenerUnsubscribe);
       }
-      if (projectListenerUnsubscribe) {
-         if (typeof projectListenerUnsubscribe === 'function') {
-          projectListenerUnsubscribe();
-        } else if (projectQueryRef) {
-          off(projectQueryRef, 'value', projectListenerUnsubscribe as Unsubscribe);
-        }
+      if (projectListenerUnsubscribe && projectQueryRef) {
+         off(projectQueryRef, 'value', projectListenerUnsubscribe);
       }
     };
   }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]);
@@ -540,6 +550,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
 
+  const canViewDocsSection = currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CGO') || currentUser.roles?.includes('CTO'));
+
 
   return (
     <TooltipProvider>
@@ -646,6 +658,42 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           ))}
         </div>
       )}
+
+      {/* Docs Section */}
+      {canViewDocsSection && (
+        <div className="mt-12 mb-8">
+          <div className="flex items-center mb-6 space-x-3">
+            <BookMarked className="h-7 w-7 text-primary" />
+            <h2 className="text-2xl font-semibold tracking-tight">Project Documents</h2>
+          </div>
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {docCategories.map(category => {
+              if (category.ceoOnly && (!currentUser || currentUser.email !== CEO_EMAIL)) {
+                return null;
+              }
+              const IconComponent = category.icon;
+              return (
+                <Card key={category.id}>
+                  <CardHeader>
+                    <CardTitle className="flex items-center text-lg">
+                      <IconComponent className="mr-3 h-6 w-6 text-muted-foreground" />
+                      {category.title}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground mb-4">{category.description}</p>
+                    <Button variant="outline" size="sm" disabled>
+                      View/Add Docs
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+
     </div>
 
     {taskToEdit && project && (
@@ -714,3 +762,4 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   );
 }
 
+    
