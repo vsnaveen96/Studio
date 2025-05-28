@@ -220,7 +220,7 @@ export default function CrmPage() {
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData();
+      fetchData(); // Refetch on error to maintain consistency
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -334,7 +334,7 @@ export default function CrmPage() {
     dropped: allLeads.filter(lead => droppedStatuses.includes(lead.status)),
   };
 
-  const canCurrentUserCreateProject = currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CTO'));
+  const canCurrentUserCreateProject = currentUser && (currentUser.roles?.includes('CEO') || currentUser.roles?.includes('CTO'));
 
   const renderCellContent = (lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number, currentTabKey: TabValue) => {
     switch (columnKey) {
@@ -380,7 +380,7 @@ export default function CrmPage() {
         if (!lead.projectIds || lead.projectIds.length === 0) return '-';
         return (
           <div className="flex flex-col space-y-1">
-            {lead.projectIds.map(pid => {
+            {[...(lead.projectIds || [])].reverse().map(pid => { // Reverse for display
               const projectName = projectMap.get(pid);
               return projectName ? (
                 <Link key={pid} href={`/projects/${pid}`} className="text-xs text-primary hover:underline truncate" title={projectName}>
