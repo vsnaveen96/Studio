@@ -18,10 +18,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { addProject, getUsers, getLeads, updateLead } from "@/lib/mock-data";
 import type { Project, Group, User, Lead } from "@/types";
-import { Loader2, PlusCircle } from "lucide-react";
+import { Loader2, PlusCircle, CalendarIcon } from "lucide-react"; // Added CalendarIcon
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"; // Added
+import { Calendar } from "@/components/ui/calendar"; // Added
+import { format } from "date-fns"; // Added
+import { cn } from "@/lib/utils"; // Added
 
 const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
 
@@ -35,13 +39,13 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   const [open, setOpen] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
+  const [dueDate, setDueDate] = useState<Date | undefined>(undefined); // Added
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const { toast } = useToast();
 
-  // For linking to CRM lead
   const [availableLeads, setAvailableLeads] = useState<Lead[]>([]);
   const [isLoadingLeads, setIsLoadingLeads] = useState(false);
   const [selectedLeadIdForLinking, setSelectedLeadIdForLinking] = useState<string | undefined>(undefined);
@@ -83,7 +87,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
       }
     }
     loadInitialData();
-  }, [open, currentUser, toast, showLinkToCrmOption, group.name]); // Added group.name to dependencies
+  }, [open, currentUser, toast, showLinkToCrmOption, group.name]);
 
   const handleMemberToggle = (userId: string) => {
     setTeamMembers(prev =>
@@ -94,10 +98,11 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   const resetForm = () => {
     setProjectName("");
     setDescription("");
+    setDueDate(undefined); // Added
     setTeamMembers([]);
     setSelectedLeadIdForLinking(undefined);
-    setAvailableLeads([]); // Reset leads as well
-    setAvailableUsers([]); // Reset users
+    setAvailableLeads([]);
+    setAvailableUsers([]);
   };
 
   const handleSubmit = async () => {
@@ -117,7 +122,8 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         description,
         teamMembers,
         currentUser.id,
-        currentUser.roles
+        currentUser.roles,
+        dueDate ? dueDate.toISOString() : null // Pass dueDate
       );
       onProjectCreated(newProject);
       toast({ title: "Project Created", description: `Project "${newProject.name}" has been successfully created in ${group.name}.` });
@@ -132,7 +138,6 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
       }
 
       setOpen(false);
-      // resetForm will be called by onOpenChange
     } catch (error:any) {
       toast({ title: "Error", description: error.message || "Failed to create project.", variant: "destructive" });
     } finally {
@@ -179,6 +184,32 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
               placeholder="A brief overview of the project"
               disabled={isLoading}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="projectDueDateDialogCreateInGroup">Due Date (Optional)</Label>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant={"outline"}
+                  className={cn(
+                    "w-full justify-start text-left font-normal",
+                    !dueDate && "text-muted-foreground"
+                  )}
+                  disabled={isLoading}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {dueDate ? format(dueDate, "PPP") : <span>Pick a date</span>}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0">
+                <Calendar
+                  mode="single"
+                  selected={dueDate}
+                  onSelect={setDueDate}
+                  initialFocus
+                />
+              </PopoverContent>
+            </Popover>
           </div>
           <div className="space-y-2">
             <Label>Assign Team Members (Optional)</Label>

@@ -12,14 +12,12 @@ export const DEFAULT_PROJECT_COLUMNS: ProjectColumn[] = [
   { id: 'col_completed', name: 'Completed', order: 2 }
 ];
 
-// Updated default document category access as per user request
 const DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS: Project['docCategoryAccess'] = {
   'proposal': ['CGO'],
   'client_meetings': ['CGO', 'CTO'],
   'dev_meetings': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'testing': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'closure': ['CGO'],
-  // 'invoices' is CEO-only via UI logic, not stored here.
 };
 
 
@@ -80,7 +78,8 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
   } catch (error: any) {
     console.error(`Error fetching user ${userId}:`, error);
      if (error.code === 'PERMISSION_DENIED') {
-       throw error;
+       // throw error; // Decide if re-throwing is appropriate
+       return undefined;
     }
   }
   return undefined;
@@ -236,11 +235,11 @@ export const addGroup = async (
 
   let membersToStore: string[] | null = null;
   if (memberAccess === 'selected' && selectedMemberIds && selectedMemberIds.length > 0) {
-    membersToStore = [...new Set([...selectedMemberIds, creatorUserId])]; // Ensure creator is part of selected
+    membersToStore = [...new Set([...selectedMemberIds, creatorUserId])]; 
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
   } else if (memberAccess === 'all') {
-    membersToStore = null; // Explicitly null for 'all'
+    membersToStore = null; 
   }
 
   const newGroupData: Omit<Group, 'id'> = {
@@ -286,17 +285,17 @@ export const editGroup = async (
 
     if (newMemberAccess) {
       updates.memberAccess = newMemberAccess;
-      let membersToStore: string[] | null = null; // Use null for Firebase removal if array becomes empty
+      let membersToStore: string[] | null = null; 
       if (newMemberAccess === 'selected') {
         membersToStore = newSelectedMemberIds || [];
         if (groupData.createdBy && !membersToStore.includes(groupData.createdBy)) {
-            membersToStore.push(groupData.createdBy); // Ensure creator is part of selected
+            membersToStore.push(groupData.createdBy); 
         }
         membersToStore = membersToStore.length > 0 ? [...new Set(membersToStore)] : null;
       } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
       } else if (newMemberAccess === 'all') {
-        membersToStore = null; // Explicitly null to remove the members array or signify all access
+        membersToStore = null;
       }
       updates.members = membersToStore;
     }
@@ -371,6 +370,8 @@ export const getAllProjects = async (): Promise<Project[]> => {
         members: projectsData[key].members || [],
         columns: projectsData[key].columns || DEFAULT_PROJECT_COLUMNS,
         docCategoryAccess: projectsData[key].docCategoryAccess || {},
+        createdAt: projectsData[key].createdAt || 0,
+        dueDate: projectsData[key].dueDate || null,
       } as Project));
     }
     return [];
@@ -394,12 +395,15 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
         members: projectData.members || [],
         columns: projectData.columns || DEFAULT_PROJECT_COLUMNS,
         docCategoryAccess: projectData.docCategoryAccess || {},
+        createdAt: projectData.createdAt || 0,
+        dueDate: projectData.dueDate || null,
       } as Project;
     }
     return undefined;
   } catch (error: any) {
     console.error(`Error fetching project ${projectId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
+      // throw error; // Decide if re-throwing is appropriate
       return undefined;
     }
     return undefined;
@@ -412,7 +416,8 @@ export const addProject = async (
   description: string | undefined,
   initialMembers: string[],
   creatorUserId: string,
-  creatorRoles?: User['roles']
+  creatorRoles?: User['roles'],
+  dueDate?: string | null,
 ): Promise<Project> => {
   const projectsRef = dbRef(db, 'projects');
   const newProjectRef = push(projectsRef);
@@ -434,31 +439,40 @@ export const addProject = async (
     }
   }
 
-  const newProjectData: Omit<Project, 'id'> = {
+  const newProjectData: Omit<Project, 'id'> & { createdAt: object } = {
     name: projectName,
     groupId,
     description: description || "",
     members: Array.from(finalMembers),
     columns: DEFAULT_PROJECT_COLUMNS,
     createdBy: creatorUserId,
-    docCategoryAccess: DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS, // Use updated defaults
+    docCategoryAccess: DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS,
+    createdAt: serverTimestamp() as unknown as number,
+    dueDate: dueDate || null,
   };
   try {
     await set(newProjectRef, newProjectData);
+    const projectSnapshot = await get(newProjectRef); // Re-fetch to get server timestamp
+    if (projectSnapshot.exists()) {
+        const savedProjectData = projectSnapshot.val();
+        const finalProject = { id: newProjectId, ...savedProjectData } as Project;
 
-    for (const memberId of finalMembers) {
-      if (memberId !== creatorUserId) {
-        sendUserNotification(memberId, {
-          type: 'project_assignment',
-          title: "Added to Project",
-          messageSnippet: `You have been added to project: ${projectName}`,
-          entityId: newProjectId,
-          entityName: projectName,
-          navigateTo: `/projects/${newProjectId}`,
-        });
-      }
+        for (const memberId of finalMembers) {
+          if (memberId !== creatorUserId) {
+            sendUserNotification(memberId, {
+              type: 'project_assignment',
+              title: "Added to Project",
+              messageSnippet: `You have been added to project: ${projectName}`,
+              entityId: newProjectId,
+              entityName: projectName,
+              navigateTo: `/projects/${newProjectId}`,
+            });
+          }
+        }
+        return finalProject;
     }
-    return { id: newProjectId, ...newProjectData };
+    throw new Error("Failed to confirm project creation.");
+
   } catch (error: any) {
     console.error(`Error adding project ${projectName}:`, error);
     throw error;
@@ -472,7 +486,8 @@ export const editProject = async (
   newDescription?: string,
   newMembersInput?: string[],
   newColumns?: ProjectColumn[],
-  newDocCategoryAccess?: Record<string, string[]>
+  newDocCategoryAccess?: Record<string, string[]>,
+  newDueDate?: string | null,
 ): Promise<Project | undefined> => {
   const projectRef = dbRef(db, `projects/${projectId}`);
   try {
@@ -538,6 +553,11 @@ export const editProject = async (
     if (newDocCategoryAccess !== undefined) {
       updates.docCategoryAccess = newDocCategoryAccess;
     }
+    
+    if (newDueDate !== undefined) { // Can be null to clear date
+        updates.dueDate = newDueDate;
+    }
+
 
     await update(projectRef, updates);
 
@@ -550,6 +570,8 @@ export const editProject = async (
           members: updatedProjectData.members || [],
           columns: updatedProjectData.columns || DEFAULT_PROJECT_COLUMNS,
           docCategoryAccess: updatedProjectData.docCategoryAccess || {},
+          createdAt: updatedProjectData.createdAt || 0,
+          dueDate: updatedProjectData.dueDate || null,
       } as Project;
     }
   } catch (error: any) {
@@ -821,6 +843,7 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
   } catch (error: any) {
     console.error(`Error fetching task ${taskId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
+        // throw error; // Decide if re-throwing is appropriate
         return undefined;
     }
     return undefined;
@@ -896,7 +919,7 @@ export const getTaskComments = async (taskId: string): Promise<TaskComment[]> =>
   } catch (error: any) {
     console.error(`Error fetching comments for task ${taskId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      return [];
+      return []; // Silently fail on permission denied for this non-critical fetch
     }
     return [];
   }
@@ -1076,10 +1099,8 @@ export const updateLead = async (
       }
     }
 
-    if (updates.projectIds && !Array.isArray(updates.projectIds)) {
-      finalUpdates.projectIds = [];
-    } else if (updates.hasOwnProperty('projectIds') && !updates.projectIds) {
-      finalUpdates.projectIds = [];
+    if (updates.hasOwnProperty('projectIds')) {
+      finalUpdates.projectIds = Array.isArray(updates.projectIds) ? updates.projectIds : [];
     }
 
 
@@ -1203,5 +1224,3 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
     return [];
   }
 };
-
-    

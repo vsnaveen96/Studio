@@ -17,10 +17,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { editProject as editProjectData, getUsers } from "@/lib/mock-data";
 import type { Project, User } from "@/types";
-import { Loader2, User as UserIconLucide, Settings } from "lucide-react"; // User renamed to avoid conflict
+import { Loader2, User as UserIconLucide, Settings, CalendarIcon } from "lucide-react"; 
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { docCategoriesForProjectPage as DOC_CATEGORIES_CONFIG } from "@/app/(app)/projects/[projectId]/page"; // Import categories
+import { docCategoriesForProjectPage as DOC_CATEGORIES_CONFIG } from "@/app/(app)/projects/[projectId]/page"; 
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { format, parseISO } from "date-fns";
+import { cn } from "@/lib/utils";
+
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const ASSIGNABLE_ROLES_FOR_DOCS: ('CGO' | 'CTO' | 'Developer' | 'CRM Manager')[] = ['CGO', 'CTO', 'Developer', 'CRM Manager'];
@@ -37,6 +42,7 @@ interface EditProjectDialogProps {
 export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, currentUser }: EditProjectDialogProps) {
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
+  const [dueDate, setDueDate] = useState<Date | undefined | null>(undefined); // Added
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [docCategoryAccess, setDocCategoryAccess] = useState<Record<string, string[]>>({});
@@ -50,6 +56,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
       setDescription(project.description || "");
       setTeamMembers(project.members || []);
       setDocCategoryAccess(project.docCategoryAccess || {});
+      setDueDate(project.dueDate ? parseISO(project.dueDate) : null); // Added
     }
   }, [project]);
 
@@ -103,15 +110,15 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     }
     setIsLoading(true);
     try {
-      // Pass docCategoryAccess to editProjectData
       const updatedProject = await editProjectData(
         currentUser,
         project.id,
         projectName,
         description,
         teamMembers,
-        project.columns, // Pass existing columns
-        docCategoryAccess
+        project.columns, 
+        docCategoryAccess,
+        dueDate ? dueDate.toISOString() : null // Pass dueDate
       );
       if (updatedProject) {
         onProjectUpdated(updatedProject);
@@ -143,7 +150,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="max-h-[calc(80vh-150px)] p-1 pr-3 -mr-1">
-        <div className="grid gap-6 py-4 pr-2"> {/* Increased gap */}
+        <div className="grid gap-6 py-4 pr-2"> 
           <div className="space-y-2">
             <Label htmlFor="editProjectNameDialog">Project Name</Label>
             <Input
@@ -161,6 +168,32 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
               onChange={(e) => setDescription(e.target.value)}
               placeholder="A brief overview of the project"
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="editProjectDueDateDialog">Due Date (Optional)</Label>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant={"outline"}
+                  className={cn(
+                    "w-full justify-start text-left font-normal",
+                    !dueDate && "text-muted-foreground"
+                  )}
+                  disabled={isLoading}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {dueDate ? format(dueDate, "PPP") : <span>Pick a date</span>}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0">
+                <Calendar
+                  mode="single"
+                  selected={dueDate || undefined}
+                  onSelect={(date) => setDueDate(date || null)}
+                  initialFocus
+                />
+              </PopoverContent>
+            </Popover>
           </div>
           <div className="space-y-2">
             <Label>Assign Team Members</Label>

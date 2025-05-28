@@ -11,7 +11,7 @@ import { CreateGroupDialog } from "@/components/groups/CreateGroupDialog";
 import { CreateProjectDialog } from "@/components/projects/CreateProjectDialog";
 import { EditGroupDialog } from "@/components/groups/EditGroupDialog";
 import { EditProjectDialog } from "@/components/projects/EditProjectDialog";
-import { FolderKanban, Users, Edit3, Trash2, PlusCircle, Loader2, AlertTriangle } from "lucide-react";
+import { FolderKanban, Users, Edit3, Trash2, PlusCircle, Loader2, AlertTriangle, CalendarDays, Clock } from "lucide-react"; // Added CalendarDays, Clock
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { format, parseISO } from "date-fns"; // Added format, parseISO
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
@@ -64,7 +65,21 @@ function ProjectItem({ project, currentUser, onEditProject, onDeleteProject, can
            <FolderKanban className="h-4 w-4 text-muted-foreground" />
         </div>
       </div>
-      {project.description && <p className="text-sm text-muted-foreground mt-1 truncate">{project.description}</p>}
+      {project.description && <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{project.description}</p>}
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {project.createdAt && (
+          <div className="flex items-center gap-1">
+            <Clock className="h-3.5 w-3.5" />
+            Created: {format(new Date(project.createdAt), "PP")}
+          </div>
+        )}
+        {project.dueDate && (
+           <div className="flex items-center gap-1">
+            <CalendarDays className="h-3.5 w-3.5" />
+            Due: {format(parseISO(project.dueDate), "PP")}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -100,10 +115,22 @@ export default function GroupsPage() {
       const groups = await getGroups(currentUser);
       const allProjects = await getAllProjects();
 
-      const populatedGroups = groups.map(group => {
+      let populatedGroups = groups.map(group => {
         const projectsForGroup = allProjects.filter(p => p.groupId === group.id);
         return { ...group, projects: projectsForGroup };
       });
+
+      // Sort projects within "Saraswate Projects" group
+      populatedGroups = populatedGroups.map(group => {
+        if (group.name === SARASWATE_PROJECTS_GROUP_NAME) {
+          return {
+            ...group,
+            projects: [...group.projects].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+          };
+        }
+        return group;
+      });
+
 
       setGroupsWithProjects(populatedGroups);
     } catch (error: any) {
@@ -131,7 +158,7 @@ export default function GroupsPage() {
 
   const canUserManageGroupItself = (group: Group): boolean => {
     if (!currentUser) return false;
-    return currentUser.email === CEO_EMAIL; // Only CEO can edit/delete group itself
+    return currentUser.email === CEO_EMAIL; 
   };
 
   const canUserAddProjectToGroup = (group: Group): boolean => {

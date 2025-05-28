@@ -35,6 +35,8 @@ export interface Project {
   columns?: ProjectColumn[];
   createdBy?: string;
   docCategoryAccess?: Record<string, ('CGO' | 'CTO' | 'Developer' | 'CRM Manager')[]>;
+  createdAt?: number; // Added for sorting and display
+  dueDate?: string | null; // Added for display
 }
 
 export interface Task {
