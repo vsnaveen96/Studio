@@ -53,7 +53,7 @@ export interface EnrichedTask extends Task {
   assignedUser?: User;
 }
 
-export interface TaskComment { // Added for task comments
+export interface TaskComment {
   id: string;
   taskId: string;
   userId: string;
@@ -77,7 +77,7 @@ export interface UserNotification {
   type: 'announcement' | 'new_user_registration' | 'project_assignment' | 'task_assignment' | 'task_update' | 'task_overdue' | 'task_due_soon';
   title: string;
   messageSnippet: string;
-  fullMessage?: string;
+  fullMessage?: string; // For announcements
   timestamp: number;
   isRead: boolean;
 
@@ -93,4 +93,34 @@ export interface UserNotification {
   entityId?: string; // projectId or taskId
   entityName?: string; // project name or task title
   navigateTo?: string; // e.g., /projects/[id]
+}
+
+
+// CRM Types
+export type LeadStatus =
+  | 'Lead'
+  | 'Contacted'
+  | 'In Discussion'
+  | 'Negotiation'
+  | 'Deal Closed'
+  | 'Customer'
+  | 'Dropped';
+
+export interface Lead {
+  id: string; // Unique ID for the lead
+  clientName: string;
+  companyName?: string;
+  roleDesignation?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  projects?: string[]; // Could be project names or IDs
+  country?: string;
+  notes?: string;
+  status: LeadStatus;
+  lastContactDate?: string; // ISO string date
+  lastContactBy?: string; // User ID of who last contacted
+  createdAt: number; // Timestamp
+  // UID is usually Firebase Auth User ID. If leads can be unauthenticated, a separate ID is needed.
+  // Using 'id' as primary key for the lead itself.
 }
