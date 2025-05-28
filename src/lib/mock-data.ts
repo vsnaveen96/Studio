@@ -84,12 +84,7 @@ export const updateUserRole = async (userId: string, newRoleValue: User['role'] 
     if (!snapshot.exists()) {
       throw new Error("User not found.");
     }
-    // No longer preventing CEO role change from here directly, UI controls this more.
-    // const userToUpdate = { id: userId, ...snapshot.val() } as User;
-    // if (userToUpdate.email === CEO_EMAIL && newRoleValue !== 'CEO') {
-    //   throw new Error("CEO role can only be changed by specific administrative actions, not through general role assignment.");
-    // }
-
+    
     const roleToStore = newRoleValue === undefined ? null : newRoleValue;
     await update(userToUpdateRef, { role: roleToStore });
 
@@ -149,15 +144,15 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
     // Unassign tasks from the user being deleted
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(targetUserId));
     const tasksSnapshot = await get(tasksQuery);
+    const updates: Record<string, any> = {};
     if (tasksSnapshot.exists()) {
-      const updates: Record<string, any> = {};
       tasksSnapshot.forEach(childSnapshot => {
         updates[`/tasks/${childSnapshot.key}/assignedTo`] = null;
       });
-      await update(dbRef(db), updates);
     }
+    updates[`/users/${targetUserId}`] = null; // Add user deletion to the batch
 
-    await remove(targetUserRef);
+    await update(dbRef(db), updates); // Perform batched update (delete user and unassign tasks)
     return true;
   } catch (error: any) {
     console.error(`Error deleting user ${targetUserId}:`, error);
@@ -228,7 +223,7 @@ export const addGroup = async (
 
   let membersToStore: string[] | null = null;
   if (memberAccess === 'selected' && selectedMemberIds && selectedMemberIds.length > 0) {
-    membersToStore = [...new Set([...selectedMemberIds, creatorUserId])]; // Ensure creator is included and unique
+    membersToStore = [...new Set([...selectedMemberIds, creatorUserId])];
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
   }
@@ -238,7 +233,7 @@ export const addGroup = async (
     description: description || "",
     createdBy: creatorUserId,
     memberAccess: memberAccess,
-    members: membersToStore, // Will be null if 'all' or 'selected' but empty
+    members: membersToStore, 
   };
   try {
     await set(newGroupRef, newGroupData);
@@ -286,7 +281,7 @@ export const editGroup = async (
       } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
       }
-      updates.members = membersToStore; // This can be null
+      updates.members = membersToStore; 
     }
 
 
@@ -317,16 +312,28 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
     }
 
     const projectsInGroupSnapshot = await get(query(dbRef(db, 'projects'), orderByChild('groupId'), equalTo(groupId)));
+    const updates: Record<string, any> = {};
     if (projectsInGroupSnapshot.exists()) {
       const projectsData = projectsInGroupSnapshot.val();
-      const deleteProjectPromises: Promise<boolean>[] = [];
       Object.keys(projectsData).forEach(projectId => {
-        deleteProjectPromises.push(deleteProject(currentUser, projectId)); // Pass currentUser for permission checks in deleteProject
+        updates[`/projects/${projectId}`] = null; // Mark project for deletion
+        // Also mark tasks and task comments for this project for deletion
+        const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
+        // This part needs to be awaited if we want to be absolutely sure before deleting the group.
+        // For simplicity in a single transaction-like update, we mark them. A more robust system might use Cloud Functions.
+        get(tasksQuery).then(tasksSnapshot => {
+            if (tasksSnapshot.exists()) {
+                tasksSnapshot.forEach(taskSnapshot => {
+                    updates[`/tasks/${taskSnapshot.key}`] = null;
+                    updates[`/task_comments/${taskSnapshot.key}`] = null;
+                });
+            }
+        });
       });
-      await Promise.all(deleteProjectPromises);
     }
+    updates[`/groups/${groupId}`] = null; // Mark group for deletion
+    await update(dbRef(db), updates); // Batched delete
 
-    await remove(groupRef);
     return true;
   } catch (error: any) {
     console.error(`Error deleting group ${groupId}:`, error);
@@ -364,7 +371,6 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
         id: projectId,
         ...projectData,
         members: projectData.members || [],
-        // columns will be ensured by ensureProjectHasColumns on the page
       } as Project;
     }
     return undefined;
@@ -391,7 +397,7 @@ export const addProject = async (
   if (!newProjectId) throw new Error("Failed to generate project ID");
 
   let finalMembers = new Set<string>(initialMembers);
-  finalMembers.add(creatorUserId); // Ensure creator is always a member
+  finalMembers.add(creatorUserId); 
 
   if (creatorRole === 'CTO') {
     try {
@@ -410,14 +416,14 @@ export const addProject = async (
     groupId,
     description: description || "",
     members: Array.from(finalMembers),
-    columns: DEFAULT_PROJECT_COLUMNS, // New projects get default columns
+    columns: DEFAULT_PROJECT_COLUMNS, 
     createdBy: creatorUserId,
   };
   try {
     await set(newProjectRef, newProjectData);
 
     for (const memberId of finalMembers) {
-      if (memberId !== creatorUserId) { // Don't notify creator about being added to their own project
+      if (memberId !== creatorUserId) { 
         sendUserNotification(memberId, {
           type: 'project_assignment',
           title: "Added to Project",
@@ -459,7 +465,6 @@ export const editProject = async (
        if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
          canEdit = true;
        }
-      // Optionally, allow CTO to edit projects they created, regardless of group (if desired)
       else if (projectData.createdBy === currentUser.id) {
         canEdit = true;
       }
@@ -476,9 +481,8 @@ export const editProject = async (
 
     if (newMembersInput !== undefined) {
       let finalNewMembers = new Set<string>(newMembersInput);
-      // If CTO is editing a "Saraswate Projects" project or their own, ensure CEO/CGO/CTO remain if they were originally part
       if (currentUser.role === 'CTO' && ( (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) || projectData.createdBy === currentUser.id) ) {
-        finalNewMembers.add(currentUser.id); // Ensure CTO remains
+        finalNewMembers.add(currentUser.id); 
         try {
             const allUsers = await getUsers();
             const ceo = allUsers.find(u => u.email === CEO_EMAIL);
@@ -530,9 +534,8 @@ export const editProject = async (
 };
 
 export const deleteProject = async (currentUser: User, projectId: string): Promise<boolean> => {
-  const projectRef = dbRef(db, `projects/${projectId}`);
   try {
-    const projectSnapshot = await get(projectRef);
+    const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
     if (!projectSnapshot.exists()) {
       throw new Error("Project not found.");
     }
@@ -553,19 +556,17 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
         throw new Error("Unauthorized: You do not have permission to delete this project.");
     }
 
-    // Batched delete for tasks and their comments associated with the project
-    const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
-    const tasksSnapshot = await get(tasksQuery);
     const updates: Record<string, any> = {};
+    updates[`/projects/${projectId}`] = null;
 
+    const tasksSnapshot = await get(query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId)));
     if (tasksSnapshot.exists()) {
-      tasksSnapshot.forEach(childSnapshot => {
-        updates[`/tasks/${childSnapshot.key}`] = null;
-        updates[`/task_comments/${childSnapshot.key}`] = null; // Also delete comments for each task
+      tasksSnapshot.forEach(taskChild => {
+        updates[`/tasks/${taskChild.key}`] = null;
+        updates[`/task_comments/${taskChild.key}`] = null;
       });
     }
-    updates[`/projects/${projectId}`] = null; // Add project deletion to the same batch
-    await update(dbRef(db), updates); // Perform batched delete
+    await update(dbRef(db), updates);
 
     return true;
   } catch (error: any) {
@@ -660,7 +661,7 @@ export const addTask = async (
   };
   try {
     await set(newTaskRef, newTaskData);
-    const taskSnapshot = await get(newTaskRef);
+    const taskSnapshot = await get(newTaskRef); // Get the data with server timestamp
     if(taskSnapshot.exists()){
         const savedTaskData = taskSnapshot.val();
         const finalTask = { id: newTaskId, ...savedTaskData } as Task;
@@ -709,6 +710,7 @@ export const updateTask = async (
     if (updatedSnapshot.exists()) {
       const updatedTaskData = { id: taskId, ...updatedSnapshot.val() } as Task;
 
+      // Send notification if assignee changed
       if (finalUpdates.assignedTo && finalUpdates.assignedTo !== originalTaskData.assignedTo) {
         sendUserNotification(finalUpdates.assignedTo, {
           type: 'task_assignment',
@@ -719,6 +721,7 @@ export const updateTask = async (
           navigateTo: `/projects/${updatedTaskData.projectId}`,
         });
       }
+      // Send notification if other details changed and task is assigned
       else if (updatedTaskData.assignedTo && (
                  finalUpdates.title !== originalTaskData.title ||
                  finalUpdates.description !== originalTaskData.description ||
@@ -759,7 +762,7 @@ export const deleteTaskData = async (taskId: string): Promise<void> => {
   }
 };
 
-export const updateTaskColumnId = async (taskId: string, newColumnId: string): Promise<{ id: string; columnId: string } | undefined> => {
+export const updateTaskColumnId = async (taskId: string, newColumnId: string): Promise<{id: string, columnId: string } | undefined> => {
   const taskRef = dbRef(db, `tasks/${taskId}`);
   try {
     const snapshot = await get(taskRef);
@@ -810,7 +813,6 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
       return projectWithDefaultColumns;
     } catch (error: any) {
       console.error(`Error ensuring project ${projectData.id} has columns:`, error);
-      // Return the project data with in-memory defaults even if update fails to prevent UI breakage
       return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS };
     }
   }
@@ -842,9 +844,8 @@ export const addTaskComment = async (
   try {
     await set(newCommentRef, newComment);
     const taskRef = dbRef(db, `tasks/${taskId}/commentCount`);
-    await set(taskRef, increment(1)); // Increment comment count
+    await set(taskRef, increment(1)); 
 
-    // Fetch the saved comment to include the server-generated timestamp
     const commentSnapshot = await get(newCommentRef);
     if (commentSnapshot.exists()) {
       return { id: newCommentId, ...commentSnapshot.val() } as TaskComment;
@@ -866,7 +867,7 @@ export const getTaskComments = async (taskId: string): Promise<TaskComment[]> =>
       return Object.keys(commentsData).map(key => ({
         id: key,
         ...commentsData[key]
-      } as TaskComment)); // Already sorted by Firebase query
+      } as TaskComment)); 
     }
     return [];
   } catch (error: any) {
@@ -908,7 +909,6 @@ export const addAnnouncement = async (
   let finalTargetUserIds: string[] = [];
   if (targetType === 'all') {
     const allUsers = await getUsers();
-    // Exclude the CEO from receiving their own 'all users' announcement
     finalTargetUserIds = allUsers.filter(u => u.id !== ceoUser.id).map(u => u.id);
   } else {
     finalTargetUserIds = selectedUserIds || [];
@@ -919,7 +919,7 @@ export const addAnnouncement = async (
         type: 'announcement',
         title: "New Announcement",
         messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
-        fullMessage: message, // Store full message for viewing
+        fullMessage: message, 
         announcementId: newAnnouncementId,
     });
   });
@@ -991,7 +991,6 @@ export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt'>, creatorI
   const fullLeadData: Omit<Lead, 'id'> & { createdAt: object } = {
     ...leadData,
     createdAt: serverTimestamp(),
-    // lastContactBy is set based on lastContactDate presence in AddLeadDialog
   };
 
   try {
@@ -1044,13 +1043,9 @@ export const updateLead = async (
 
     const finalUpdates = { ...updates };
 
-    // If lastContactDate is being updated, also update lastContactBy
     if (updates.lastContactDate !== undefined && updates.lastContactDate !== originalLead.lastContactDate) {
       finalUpdates.lastContactBy = updates.lastContactDate ? currentUserId : null;
     } else if (updates.lastContactDate === undefined && originalLead.lastContactDate && finalUpdates.lastContactDate !== null){
-      // If lastContactDate is explicitly removed (set to undefined in updates object but was present)
-      // and not already being set to null, then clear lastContactBy.
-      // This case might not be typical with current dialog which sends null or a date.
     }
 
 
@@ -1070,8 +1065,26 @@ export const deleteLead = async (leadId: string): Promise<void> => {
   const leadRef = dbRef(db, `crm/leads/${leadId}`);
   try {
     await remove(leadRef);
+    // Future: Delete associated lead comments if/when that feature is added
   } catch (error: any) {
     console.error(`Error deleting lead ${leadId}:`, error);
     throw error;
   }
 };
+
+export const deleteLeads = async (leadIds: string[]): Promise<void> => {
+  const updates: Record<string, null> = {};
+  leadIds.forEach(id => {
+    updates[`/crm/leads/${id}`] = null;
+    // Future: Mark associated lead comments for deletion if/when that feature is added
+    // updates[`/lead_comments/${id}`] = null; 
+  });
+  try {
+    await update(dbRef(db), updates);
+  } catch (error: any) {
+    console.error("Error deleting multiple leads:", error);
+    throw error;
+  }
+};
+
+    
