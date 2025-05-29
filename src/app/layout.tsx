@@ -1,15 +1,16 @@
 
 import type { Metadata } from "next";
-import { Inter } from "next/font/google"; // Using Inter as a clean, modern sans-serif font
+import { Inter } from "next/font/google"; 
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { SiteSettingsProvider } from "@/contexts/SiteSettingsContext"; // Added
 import { Toaster } from "@/components/ui/toaster";
 import { siteConfig } from "@/config/site";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const inter = Inter({
   subsets: ['latin'],
-  variable: '--font-sans', // Changed from Geist to Inter as per font guideline (modern sans-serif)
+  variable: '--font-sans', 
 });
 
 
@@ -19,7 +20,6 @@ export const metadata: Metadata = {
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
-  // Add icons later if needed
 };
 
 export default function RootLayout({
@@ -31,10 +31,12 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={`${inter.variable} font-sans antialiased`}>
         <AuthProvider>
-          <TooltipProvider>
-            {children}
-          </TooltipProvider>
-          <Toaster />
+          <SiteSettingsProvider> {/* Added SiteSettingsProvider */}
+            <TooltipProvider>
+              {children}
+            </TooltipProvider>
+            <Toaster />
+          </SiteSettingsProvider>
         </AuthProvider>
       </body>
     </html>

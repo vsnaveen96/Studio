@@ -51,6 +51,7 @@ const baseNavItems = [
 
 const ceoOnlyNavItems = [
   { href: "/admin/user-management", label: "User Management", icon: Users },
+  { href: "/admin/settings", label: "Site Settings", icon: Settings }, // Added settings
 ];
 
 const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon };
@@ -82,6 +83,7 @@ function UserNav() {
   if (!currentUser) return null;
 
   const canAccessCrm = currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
+  const isCEO = currentUser.email === CEO_EMAIL;
 
   return (
     <DropdownMenu>
@@ -113,11 +115,19 @@ function UserNav() {
             <span>Profile</span>
           </Link>
         </DropdownMenuItem>
-         {currentUser.email === CEO_EMAIL && (
+         {isCEO && (
            <DropdownMenuItem asChild>
             <Link href="/admin/user-management">
                 <Users className="mr-2 h-4 w-4" />
                 <span>User Management</span>
+            </Link>
+           </DropdownMenuItem>
+         )}
+         {isCEO && ( // Settings link only for CEO
+           <DropdownMenuItem asChild>
+            <Link href="/admin/settings">
+                <Settings className="mr-2 h-4 w-4" />
+                <span>Site Settings</span>
             </Link>
            </DropdownMenuItem>
          )}
@@ -172,7 +182,7 @@ export function AppHeader() {
                 title: "New User Registered",
                 messageSnippet: `${serverData.name || 'Unknown User'} (${serverData.email || 'No email'})`,
                 timestamp: serverData.timestamp,
-                isRead: false,
+                isRead: false, 
                 newUserId: serverData.userId,
                 newUserEmail: serverData.email,
                 newUserName: serverData.name,
@@ -211,8 +221,10 @@ export function AppHeader() {
     let currentUnreadCount = 0;
 
     if (isCEO) {
+      // For CEO, new_user_registration notifications are always considered "unread" visually until dismissed
+      // because they don't have an isRead flag in their source DB path.
       allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
-      currentUnreadCount += ceoNewUserRegNotifications.length;
+      currentUnreadCount += ceoNewUserRegNotifications.length; 
     }
 
     allNotifications = [...allNotifications, ...userSpecificNotifications];
@@ -228,10 +240,11 @@ export function AppHeader() {
   }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO]);
 
 
-  const handleDismissCeoNewUserReg = async (notificationId: string) => {
+  const handleDismissCeoNewUserReg = async (notificationIdOrUserId: string) => {
     if (!currentUser || !isCEO) return;
     try {
-      await dismissCeoNewUserRegistrationNotification(notificationId);
+      // new_user_registration notifications use the new user's ID as their own ID in the ceo_new_users path
+      await dismissCeoNewUserRegistrationNotification(notificationIdOrUserId);
       toast({ title: "Notification Dismissed" });
     } catch (error) {
       toast({ title: "Error", description: "Could not dismiss notification.", variant: "destructive"});
@@ -252,7 +265,7 @@ export function AppHeader() {
     if (!currentUser || notification.isRead || notification.type === 'new_user_registration') return;
     try {
       await markUserNotificationAsRead(currentUser.id, notification.id);
-      setCombinedNotifications(prev => prev.map(n => n.id === notification.id ? {...n, isRead: true} : n));
+      // Local state update will be handled by the onValue listener for userSpecificNotifications
     } catch (error) {
       toast({ title: "Error", description: "Could not mark as read.", variant: "destructive"});
     }
@@ -283,21 +296,15 @@ export function AppHeader() {
       if (!notification.isRead && currentUser ) {
         handleMarkUserNotificationRead(notification);
       }
-      setViewingNotification(notification);
-      setIsViewNotificationDialogOpen(true);
-    } else {
-       toast({
-        title: notification.title,
-        description: notification.messageSnippet,
-        duration: 5000,
-      });
     }
+    setViewingNotification(notification);
+    setIsViewNotificationDialogOpen(true);
   };
 
   const handleNotificationItemClick = (notification: AppUserNotification) => {
     handleViewNotification(notification);
 
-    if (notification.navigateTo && notification.navigateTo !== '#' && notification.type !== 'announcement' && notification.type !== 'new_user_registration') {
+    if (notification.navigateTo && notification.navigateTo !== '#' && notification.type !== 'new_user_registration') {
       router.push(notification.navigateTo);
     }
   };
@@ -306,7 +313,6 @@ export function AppHeader() {
   const getNavItems = () => {
     let items = [...baseNavItems];
     if (isCEO) {
-      // Add CEO specific items, ensuring no duplicates if CRM is also added generally
       const ceoItemsToAdd = ceoOnlyNavItems.filter(ceoItem => !items.some(item => item.href === ceoItem.href));
       items = [...items, ...ceoItemsToAdd];
     }
@@ -434,13 +440,13 @@ export function AppHeader() {
                   <DropdownMenuGroup className="max-h-72 overflow-y-auto">
                   {combinedNotifications.map(notification => (
                     <DropdownMenuItem
-                      key={notification.id + (notification.type === 'new_user_registration' ? notification.newUserId : '')} // Ensure unique key for CEO new user notifs
+                      key={notification.id + (notification.type === 'new_user_registration' ? notification.newUserId : '')} 
                       className={cn(
                         "flex justify-between items-start pr-2 cursor-pointer focus:bg-accent/50 data-[highlighted]:bg-accent/50",
                         !notification.isRead && notification.type !== 'new_user_registration' && "bg-primary/5 font-medium"
                       )}
                       onSelect={(e) => {
-                        e.preventDefault();
+                        e.preventDefault(); // Prevent menu from closing if it's just for viewing
                         handleNotificationItemClick(notification);
                       }}
                     >

@@ -147,3 +147,8 @@ export interface ProjectDocument {
   fileType?: string;    // MIME type of the file
   fileSize?: number;    // Size of the file in bytes
 }
+
+export interface SiteSettings {
+  logoUrl?: string | null;
+  // Add other site-wide settings here in the future
+}
