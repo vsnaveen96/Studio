@@ -29,6 +29,12 @@ const nextConfig: NextConfig = {
         port: '',
         pathname: '/**',
       },
+      {
+        protocol: 'https',
+        hostname: 'static.vecteezy.com', // Added for vecteezy images
+        port: '',
+        pathname: '/**',
+      },
       // Add any other image hostnames you expect to use here
       // For example, if users paste direct image links from common CDNs or image hosts:
       // {
