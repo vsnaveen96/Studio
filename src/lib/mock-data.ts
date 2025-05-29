@@ -59,9 +59,9 @@ export const getUsers = async (): Promise<User[]> => {
     }
     return [];
   } catch (error: any) {
-    console.error("Error fetching users:", error);
+    console.error("Error fetching users from RTDB:", error);
     if (error.code === 'PERMISSION_DENIED') {
-       console.error("Permission denied while fetching users. Ensure database rules allow access.");
+       console.error("RTDB Permission denied while fetching users. Ensure database rules allow access.");
     }
     // Allow UI to handle empty array if error occurs
     return [];
@@ -77,9 +77,9 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
       return { id: userId, ...userData, roles: userData.roles || [] } as User;
     }
   } catch (error: any) {
-    console.error(`Error fetching user ${userId}:`, error);
+    console.error(`Error fetching user ${userId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-       console.error(`Permission denied fetching user ${userId}.`);
+       console.error(`RTDB Permission denied fetching user ${userId}.`);
     }
   }
   return undefined;
@@ -104,7 +104,7 @@ export const updateUserRoles = async (userId: string, newRolesArray: User['roles
         return { id: userId, ...updatedData, roles: updatedData.roles || [] } as User;
     }
   } catch (error: any) {
-    console.error(`Error updating roles for user ${userId}:`, error);
+    console.error(`Error updating roles for user ${userId} in RTDB:`, error);
     throw error;
   }
   return undefined;
@@ -130,7 +130,7 @@ export const adminUpdateUser = async (adminUser: User, targetUserId: string, new
       return { id: targetUserId, ...updatedData, roles: updatedData.roles || [] } as User;
     }
   } catch (error: any) {
-    console.error(`Error admin updating user ${targetUserId}:`, error);
+    console.error(`Error admin updating user ${targetUserId} in RTDB:`, error);
     throw error;
   }
   return undefined;
@@ -196,7 +196,7 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
     await update(dbRef(db), updates);
     return true;
   } catch (error: any) {
-    console.error(`Error deleting user ${targetUserId}:`, error);
+    console.error(`Error deleting user ${targetUserId} from RTDB:`, error);
     throw error;
   }
 };
@@ -223,7 +223,6 @@ export const getGroups = async (currentUser: User | null): Promise<Group[]> => {
         if (!group.memberAccess || group.memberAccess === 'all') return true; 
         if (group.memberAccess === 'only_me') return group.createdBy === currentUser.id;
         if (group.memberAccess === 'selected') {
-            // Creator should always have access if they selected 'selected' or 'only_me'
             if (group.createdBy === currentUser.id) return true; 
             return Array.isArray(group.members) && group.members.includes(currentUser.id);
         }
@@ -232,9 +231,9 @@ export const getGroups = async (currentUser: User | null): Promise<Group[]> => {
     }
     return [];
   } catch (error: any) {
-    console.error("Error fetching groups:", error);
+    console.error("Error fetching groups from RTDB:", error);
     if (error.code === 'PERMISSION_DENIED') {
-        console.error("Permission denied while fetching groups.");
+        console.error("RTDB Permission denied while fetching groups.");
     }
     throw error;
   }
@@ -255,9 +254,9 @@ export const getGroupById = async (groupId: string): Promise<Group | undefined> 
     }
     return undefined;
   } catch (error: any) {
-    console.error(`Error fetching group ${groupId}:`, error);
+    console.error(`Error fetching group ${groupId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      console.error(`Permission denied fetching group ${groupId}.`);
+      console.error(`RTDB Permission denied fetching group ${groupId}.`);
     }
     throw error;
   }
@@ -286,7 +285,6 @@ export const addGroup = async (
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
   }
-  // If 'all', membersToStore remains undefined, so RTDB won't store an empty 'members' array.
 
   const newGroupData: Omit<Group, 'id'> = {
     name: groupName,
@@ -299,7 +297,7 @@ export const addGroup = async (
     await set(newGroupRef, newGroupData);
     return { id: newGroupId, ...newGroupData, members: membersToStore || [] }; 
   } catch (error: any) {
-    console.error(`Error adding group ${groupName}:`, error);
+    console.error(`Error adding group ${groupName} to RTDB:`, error);
     throw error;
   }
 };
@@ -341,11 +339,10 @@ export const editGroup = async (
       } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
       } else if (newMemberAccess === 'all') {
-        membersToStore = null; // Explicitly set to null to remove the field if it exists
+        membersToStore = null;
       }
       updates.members = membersToStore;
     }
-
 
     await update(groupRef, updates);
     
@@ -360,7 +357,7 @@ export const editGroup = async (
       } as Group;
     }
   } catch (error: any) {
-    console.error(`Error editing group ${groupId}:`, error);
+    console.error(`Error editing group ${groupId} in RTDB:`, error);
     throw error;
   }
   return undefined;
@@ -410,7 +407,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
 
     return true;
   } catch (error: any) {
-    console.error(`Error deleting group ${groupId}:`, error);
+    console.error(`Error deleting group ${groupId} from RTDB:`, error);
     throw error;
   }
 };
@@ -434,11 +431,10 @@ export const getAllProjects = async (): Promise<Project[]> => {
     }
     return [];
   } catch (error: any) {
-    console.error("Error fetching all projects:", error);
+    console.error("Error fetching all projects from RTDB:", error);
     if (error.code === 'PERMISSION_DENIED') {
-        console.error("Permission denied while fetching all projects.");
+        console.error("RTDB Permission denied while fetching all projects.");
     }
-    // Do not throw, allow UI to handle empty
     return [];
   }
 };
@@ -466,11 +462,11 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     }
     return undefined;
   } catch (error: any) {
-    console.error(`Error fetching project ${projectId}:`, error);
+    console.error(`Error fetching project ${projectId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-       console.error(`Permission denied fetching project ${projectId}.`);
+       console.error(`RTDB Permission denied fetching project ${projectId}.`);
     }
-    return undefined;
+    throw error; 
   }
 };
 
@@ -491,11 +487,11 @@ export const addProject = async (
   let finalMembers = new Set<string>(initialMembers);
   finalMembers.add(creatorUserId); 
 
-  if ((creatorRoles || []).includes('CTO')) {
+  if (creatorRoles?.includes('CTO')) {
     try {
       const allUsers = await getUsers();
-      const ceo = allUsers.find(u => u.email === CEO_EMAIL || (u.roles || []).includes('CEO'));
-      const cgoUsers = allUsers.filter(u => (u.roles || []).includes('CGO'));
+      const ceo = allUsers.find(u => u.email === CEO_EMAIL || u.roles?.includes('CEO'));
+      const cgoUsers = allUsers.filter(u => u.roles?.includes('CGO'));
       if (ceo) finalMembers.add(ceo.id);
       cgoUsers.forEach(cgo => finalMembers.add(cgo.id));
     } catch (e) {
@@ -543,7 +539,7 @@ export const addProject = async (
     throw new Error("Failed to confirm project creation.");
 
   } catch (error: any) {
-    console.error(`Error adding project ${projectName}:`, error);
+    console.error(`Error adding project ${projectName} to RTDB:`, error);
     throw error;
   }
 };
@@ -570,7 +566,7 @@ export const editProject = async (
     let canEdit = false;
     if (currentUser.email === CEO_EMAIL) {
       canEdit = true;
-    } else if ((currentUser.roles || []).includes('CTO')) {
+    } else if (currentUser.roles?.includes('CTO')) {
        if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) {
          canEdit = true;
        }
@@ -587,12 +583,12 @@ export const editProject = async (
 
     if (newMembersInput !== undefined) {
       let finalNewMembers = new Set<string>(newMembersInput);
-      if ((currentUser.roles || []).includes('CTO') && ( (parentGroup?.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id)  )) {
+      if (currentUser.roles?.includes('CTO') && ( (parentGroup?.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id)  )) {
         finalNewMembers.add(currentUser.id); 
         try {
             const allUsers = await getUsers(); 
-            const ceo = allUsers.find(u => u.email === CEO_EMAIL || (u.roles || []).includes('CEO'));
-            const cgoUsers = allUsers.filter(u => (u.roles || []).includes('CGO'));
+            const ceo = allUsers.find(u => u.email === CEO_EMAIL || u.roles?.includes('CEO'));
+            const cgoUsers = allUsers.filter(u => u.roles?.includes('CGO'));
             if (ceo && (projectData.members?.includes(ceo.id) || newMembersInput.includes(ceo.id)) ) finalNewMembers.add(ceo.id); 
             cgoUsers.forEach(cgo => {
               if (projectData.members?.includes(cgo.id) || newMembersInput.includes(cgo.id)) finalNewMembers.add(cgo.id); 
@@ -646,7 +642,7 @@ export const editProject = async (
       } as Project;
     }
   } catch (error: any) {
-    console.error(`Error editing project ${projectId}:`, error);
+    console.error(`Error editing project ${projectId} in RTDB:`, error);
     throw error;
   }
   return undefined;
@@ -664,7 +660,7 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     let canDelete = false;
     if (currentUser.email === CEO_EMAIL) {
       canDelete = true;
-    } else if ((currentUser.roles || []).includes('CTO')) {
+    } else if (currentUser.roles?.includes('CTO')) {
       if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) {
           canDelete = true;
       } 
@@ -689,7 +685,7 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
 
     return true;
   } catch (error: any) {
-    console.error(`Error deleting project ${projectId}:`, error);
+    console.error(`Error deleting project ${projectId} from RTDB:`, error);
     throw error;
   }
 };
@@ -759,7 +755,7 @@ export const addTask = async (
     }
     throw new Error("Failed to confirm task creation in DB.");
   } catch (error: any) {
-    console.error(`Error adding task "${title}":`, error);
+    console.error(`Error adding task "${title}" to RTDB:`, error);
     throw error;
   }
 };
@@ -817,7 +813,7 @@ export const updateTask = async (
       return updatedTaskData;
     }
   } catch (error:any) {
-    console.error(`Error updating task ${taskId}:`, error);
+    console.error(`Error updating task ${taskId} in RTDB:`, error);
     throw error;
   }
   return undefined;
@@ -832,7 +828,7 @@ export const deleteTaskData = async (taskId: string): Promise<void> => {
     updates[`/task_comments/${taskId}`] = null;
     await update(dbRef(db), updates);
   } catch (error: any) {
-    console.error(`Error deleting task ${taskId} and its comments:`, error);
+    console.error(`Error deleting task ${taskId} and its comments from RTDB:`, error);
     throw error;
   }
 };
@@ -858,7 +854,7 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
     }
     return { id: taskId, columnId: newColumnId }; 
   } catch (error: any) {
-    console.error(`Error updating task ${taskId} columnId to ${newColumnId}:`, error);
+    console.error(`Error updating task ${taskId} columnId to ${newColumnId} in RTDB:`, error);
     throw error;
   }
 };
@@ -872,11 +868,11 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
     }
     return undefined;
   } catch (error: any) {
-    console.error(`Error fetching task ${taskId}:`, error);
+    console.error(`Error fetching task ${taskId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-        console.error(`Permission denied fetching task ${taskId}.`);
+        console.error(`RTDB Permission denied fetching task ${taskId}.`);
     }
-    return undefined;
+    throw error;
   }
 };
 
@@ -892,11 +888,11 @@ export const getTasksByProjectId = async (projectId: string): Promise<Task[]> =>
     }
     return [];
   } catch (error: any) {
-    console.error(`Error fetching tasks for project ${projectId}:`, error);
+    console.error(`Error fetching tasks for project ${projectId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      console.error(`Permission denied fetching tasks for project ${projectId}.`);
+      console.error(`RTDB Permission denied fetching tasks for project ${projectId}.`);
     }
-    return []; 
+    throw error;
   }
 };
 
@@ -912,11 +908,11 @@ export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
     }
     return [];
   } catch (error: any) {
-    console.error(`Error fetching tasks for user ${userId}:`, error);
+    console.error(`Error fetching tasks for user ${userId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      console.error(`Permission denied fetching tasks for user ${userId}.`);
+      console.error(`RTDB Permission denied fetching tasks for user ${userId}.`);
     }
-    return []; 
+    throw error;
   }
 };
 
@@ -927,7 +923,7 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
       await update(dbRef(db, `projects/${projectData.id}`), { columns: DEFAULT_PROJECT_COLUMNS });
       return projectWithDefaultColumns;
     } catch (error: any) {
-      console.error(`Error ensuring project ${projectData.id} has columns:`, error);
+      console.error(`Error ensuring project ${projectData.id} has columns in RTDB:`, error);
       return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS }; 
     }
   }
@@ -967,7 +963,7 @@ export const addTaskComment = async (
     }
     throw new Error("Failed to confirm comment creation in DB");
   } catch (error: any) {
-    console.error(`Error adding comment to task ${taskId}:`, error);
+    console.error(`Error adding comment to task ${taskId} in RTDB:`, error);
     throw error;
   }
 };
@@ -985,11 +981,11 @@ export const getTaskComments = async (taskId: string): Promise<TaskComment[]> =>
     }
     return [];
   } catch (error: any) {
-    console.error(`Error fetching comments for task ${taskId}:`, error);
+    console.error(`Error fetching comments for task ${taskId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      console.error(`Permission denied fetching comments for task ${taskId}.`);
+      console.error(`RTDB Permission denied fetching comments for task ${taskId}.`);
     }
-    return []; 
+    throw error;
   }
 };
 
@@ -1071,8 +1067,6 @@ export const dismissAllUserNotifications = async (userId: string): Promise<void>
     if (snapshot.exists()) {
         const updates: Record<string, null> = {};
         snapshot.forEach(childSnapshot => {
-            // Do not clear 'new_user_registration' type notifications from here,
-            // as they are under a different path and handled by CEO-specific functions.
             if (childSnapshot.val().type !== 'new_user_registration') { 
                  updates[childSnapshot.key!] = null;
             }
@@ -1130,7 +1124,7 @@ export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt'>, creatorI
     }
     throw new Error("Failed to confirm lead creation in DB.");
   } catch (error: any) {
-    console.error(`Error adding lead "${leadData.clientName}":`, error);
+    console.error(`Error adding lead "${leadData.clientName}" to RTDB:`, error);
     throw error;
   }
 };
@@ -1150,11 +1144,10 @@ export const getLeads = async (): Promise<Lead[]> => {
     }
     return [];
   } catch (error: any) {
-    console.error("Error fetching leads:", error);
+    console.error("Error fetching leads from RTDB:", error);
     if (error.code === 'PERMISSION_DENIED') {
-      console.error("Permission denied while fetching leads.");
+      console.error("RTDB Permission denied while fetching leads.");
     }
-    // Do not throw, allow UI to handle empty
     return [];
   }
 };
@@ -1191,7 +1184,7 @@ export const updateLead = async (
       return { id: leadId, ...updatedSnapshot.val(), projectIds: updatedSnapshot.val().projectIds || [] } as Lead;
     }
   } catch (error:any) {
-    console.error(`Error updating lead ${leadId}:`, error);
+    console.error(`Error updating lead ${leadId} in RTDB:`, error);
     throw error;
   }
   return undefined;
@@ -1204,7 +1197,7 @@ export const deleteLead = async (leadId: string): Promise<void> => {
   try {
     await update(dbRef(db), updates);
   } catch (error: any) {
-    console.error(`Error deleting lead ${leadId} and its comments:`, error);
+    console.error(`Error deleting lead ${leadId} and its comments from RTDB:`, error);
     throw error;
   }
 };
@@ -1218,7 +1211,7 @@ export const deleteMultipleLeadsFromDB = async (leadIds: string[]): Promise<void
   try {
     await update(dbRef(db), updates);
   } catch (error: any) {
-    console.error("Error deleting multiple leads and their comments:", error);
+    console.error("Error deleting multiple leads and their comments from RTDB:", error);
     throw error;
   }
 };
@@ -1231,12 +1224,11 @@ export const updateMultipleLeadsStatus = async (
   const updates: Record<string, any> = {};
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}/status`] = newStatus;
-    // Note: Bulk status update currently does not update lastContactDate/By
   });
   try {
     await update(dbRef(db), updates);
   } catch (error: any) {
-    console.error("Error performing bulk status update for leads:", error);
+    console.error("Error performing bulk status update for leads in RTDB:", error);
     throw error;
   }
 };
@@ -1281,7 +1273,7 @@ export const addLeadComment = async (
     }
     throw new Error("Failed to confirm lead comment creation in DB");
   } catch (error: any) {
-    console.error(`Error adding comment to lead ${leadId}:`, error);
+    console.error(`Error adding comment to lead ${leadId} in RTDB:`, error);
     throw error;
   }
 };
@@ -1299,11 +1291,11 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
     }
     return [];
   } catch (error: any) {
-    console.error(`Error fetching comments for lead ${leadId}:`, error);
+    console.error(`Error fetching comments for lead ${leadId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
-      console.error(`Permission denied fetching comments for lead ${leadId}.`);
+      console.error(`RTDB Permission denied fetching comments for lead ${leadId}.`);
     }
-    return []; 
+    throw error;
   }
 };
 
@@ -1318,13 +1310,13 @@ export const addProjectDocumentMetadata = async (
   const newDocId = newDocRef.key;
   if (!newDocId) throw new Error("Failed to generate document ID for metadata.");
 
-  const initialDocPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'gDriveFileId'> & { uploadedAt: object, status: string, downloadURL?: string } = {
+  const initialDocPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'gDriveFileId' | 'downloadURL'> & { uploadedAt: object, status: string, downloadURL?: string } = {
     fileName: documentData.fileName,
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: serverTimestamp(),
     status: "processing", 
-    downloadURL: "pending_gdrive_creation", // Placeholder
+    downloadURL: "pending_gdrive_creation", 
   };
   if (documentData.description && documentData.description.trim()) {
     initialDocPayload.description = documentData.description.trim();
@@ -1351,7 +1343,7 @@ export const addProjectDocumentMetadata = async (
 
 
     if (appsScriptUrl) {
-      console.log("[addProjectDocumentMetadata] Attempting to call Apps Script...");
+      console.log("[addProjectDocumentMetadata] Attempting to call Apps Script. URL:", appsScriptUrl);
       
       const response = await fetch(appsScriptUrl, {
         method: 'POST',
@@ -1376,18 +1368,13 @@ export const addProjectDocumentMetadata = async (
             console.error(`[addProjectDocumentMetadata] Apps Script reported an error: ${appsScriptResponse.message}`);
             await update(newDocRef, { status: "failed_gdrive_creation", error: `Apps Script Internal Error: ${String(appsScriptResponse.message).substring(0,200)}` });
         }
-        // If successful, Apps Script itself should update the Firebase record with downloadURL and status: "completed".
       }
     } else {
       console.warn("[addProjectDocumentMetadata] Apps Script Web App URL not configured in site settings. Document creation in Drive will not be triggered.");
       await update(newDocRef, { status: "pending_configuration", downloadURL: "apps_script_url_not_set" });
     }
   } catch (error: any) {
-    // This console.error will show the raw error object from the 'fetch' call if it fails at a network level
-    console.error("[addProjectDocumentMetadata] CRITICAL: Error during Apps Script call or processing: ", error); 
-    
     let errorDetails = `Client-side error before/during Apps Script call: ${String(error.message || error).substring(0,200)}`;
-    // The detailed "Failed to fetch" advice block
     if (error.name === 'TypeError' && error.message.toLowerCase().includes('failed to fetch')) {
         errorDetails = "[addProjectDocumentMetadata] 'Failed to fetch' error. This is a NETWORK or CORS issue. \n" +
             "IMPERATIVE: CHECK THESE ON YOUR GOOGLE APPS SCRIPT:\n" +
@@ -1396,10 +1383,14 @@ export const addProjectDocumentMetadata = async (
             "3. DEPLOYMENT: After ANY Code.gs change, you MUST deploy a NEW VERSION of the web app.\n" +
             "4. EXECUTION LOGS: Check Google Apps Script Execution Logs for server-side errors when called from your website.\n" +
             "5. URL: Verify the Web App URL in Site Settings is the correct '/exec' URL from the LATEST deployment.";
-        // Log this detailed message for the user to see in their browser console.
         console.error(errorDetails);
+    } else {
+      console.error("[addProjectDocumentMetadata] CRITICAL: Error during Apps Script call or processing: ", error); 
     }
     await update(newDocRef, { status: "failed_gdrive_creation", error: errorDetails });
+    // Re-throw the error so the UI can display a generic failure message,
+    // but the detailed error is logged to the console.
+    throw new Error("Failed to trigger document creation. Check console for details.");
   }
   
   const snapshot = await get(newDocRef);
@@ -1429,11 +1420,11 @@ export const getProjectDocuments = async (projectId: string, categoryId: string)
     }
     return [];
   } catch (error: any) {
-    console.error(`Error fetching documents for project ${projectId}, category ${categoryId}:`, error);
+    console.error(`Error fetching documents for project ${projectId}, category ${categoryId} from RTDB:`, error);
      if (error.code === 'PERMISSION_DENIED') {
-       console.error(`Permission denied fetching documents for project ${projectId}, category ${categoryId}.`);
+       console.error(`RTDB Permission denied fetching documents for project ${projectId}, category ${categoryId}.`);
     }
-    return []; 
+    throw error;
   }
 };
 
@@ -1446,7 +1437,7 @@ export const deleteProjectDocumentMetadata = async (
   try {
     await remove(docRef);
   } catch (error: any) {
-    console.error(`Error deleting document metadata ${documentId} for project ${projectId}, category ${categoryId}:`, error);
+    console.error(`Error deleting document metadata ${documentId} for project ${projectId}, category ${categoryId} from RTDB:`, error);
     throw error;
   }
 };
@@ -1460,8 +1451,8 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
     }
     return null; 
   } catch (error: any) {
-    console.error("Error fetching site settings:", error);
-    return null; 
+    console.error("Error fetching site settings from RTDB:", error);
+    throw error;
   }
 };
 
@@ -1485,9 +1476,7 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
         await update(dbRef(db, 'site_settings'), updates);
     }
   } catch (error: any) {
-    console.error("Error updating site settings:", error);
+    console.error("Error updating site settings in RTDB:", error);
     throw error;
   }
 };
-
-    
