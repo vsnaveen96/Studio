@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { AppLogo } from "@/components/AppLogo";
+import { AppLogo } from "@/components/AppLogo"; // Import AppLogo
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, Image as ImageIcon } from "lucide-react";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -101,7 +101,7 @@ export default function LoginPage() {
           email: firebaseUser.email!,
           avatarUrl: photoBase64 || `https://placehold.co/100x100.png?text=${name[0]?.toUpperCase() || 'U'}`,
           dataAiHint: photoBase64 ? 'custom portrait' : 'person letter',
-          role: null,
+          roles: [],
         };
 
         await set(dbRef(db, `users/${firebaseUser.uid}`), newAppUser);
@@ -113,6 +113,9 @@ export default function LoginPage() {
           email: newAppUser.email,
           timestamp: serverTimestamp(),
           userId: firebaseUser.uid,
+          newUserId: firebaseUser.uid, // Ensure newUserId is present for notification type
+          newUserEmail: newAppUser.email,
+          newUserName: newAppUser.name,
         });
         console.log(`Notification sent (from login/page) for new user: ${newAppUser.name}`);
 
@@ -145,7 +148,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
       <div className="mb-8">
-        <AppLogo className="text-2xl" />
+        <AppLogo className="text-2xl" /> {/* Use AppLogo component here */}
       </div>
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full max-w-md">
         <TabsList className="grid w-full grid-cols-2">
@@ -196,19 +199,19 @@ export default function LoginPage() {
                 <PasswordInput id="password-signup" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} placeholder="Choose a password (min 6 chars)"/>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="confirm-password-signup">Confirm Password</Label>
+                <Label htmlFor="confirm-password-signup">Confirm New Password</Label>
                 <PasswordInput id="confirm-password-signup" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={isLoading} placeholder="Re-enter your password"/>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="photo-signup">Profile Photo (Optional)</Label>
                 <div className="flex items-center gap-4">
                     <Avatar className="h-16 w-16">
-                        <AvatarImage src={photoPreview || undefined} alt="Photo Preview" />
+                        <AvatarImage src={photoPreview || undefined} alt="Photo Preview" data-ai-hint="person portrait" />
                         <AvatarFallback><ImageIcon className="h-8 w-8 text-muted-foreground" /></AvatarFallback>
                     </Avatar>
                     <Input id="photo-signup" type="file" accept="image/*" onChange={handlePhotoChange} className="text-sm" disabled={isLoading}/>
                 </div>
-                <p className="text-xs text-muted-foreground">Max {Math.round(MAX_PHOTO_SIZE_CHARS * 3/4 / 1024)}KB (base64). Small images recommended.</p>
+                <p className="text-xs text-muted-foreground">Max {Math.round(MAX_PHOTO_SIZE_CHARS * 3/4 / 1024)}KB (base64). Aim for &lt;7KB: use <a href="https://image.pi7.org/reduce-image-size-in-kb" target="_blank" rel="noopener noreferrer" className="underline">image.pi7.org</a></p>
               </div>
             </CardContent>
             <CardFooter>
@@ -223,3 +226,5 @@ export default function LoginPage() {
     </div>
   );
 }
+
+    
