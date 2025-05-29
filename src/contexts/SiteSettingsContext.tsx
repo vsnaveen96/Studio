@@ -21,28 +21,23 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [loadingSettings, setLoadingSettings] = useState(true);
   const { toast } = useToast();
-  const { loading: authLoading, currentUser } = useAuth(); // Get auth state
+  const { loading: authLoading } = useAuth(); // Only need authLoading here for initial setup
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
 
     if (authLoading) {
-      // Still waiting for authentication state to resolve
+      // Still waiting for authentication state to potentially resolve,
+      // but we might be able to fetch public settings sooner if rules allow.
+      // However, to keep it simple and avoid attaching listener multiple times,
+      // we wait for authLoading to be false.
       setLoadingSettings(true);
       return;
     }
 
-    if (!currentUser) {
-      // No authenticated user, and Firebase rules likely require auth for read.
-      // So, don't attempt to fetch settings.
-      setSettings({ logoUrl: null }); // Assume default/no settings
-      setLoadingSettings(false);
-      // console.log("SiteSettingsContext: No current user, not attaching listener.");
-      return;
-    }
-
-    // At this point, authLoading is false and currentUser is present.
-    // console.log("SiteSettingsContext: Auth resolved and user present. Attaching listener for site_settings.");
+    // At this point, authLoading is false. Attempt to fetch settings.
+    // The Firebase rule for /site_settings/.read needs to be `true` for this to work for unauthenticated users.
+    // console.log("SiteSettingsContext: Auth resolved. Attaching listener for site_settings.");
     const settingsRef = dbRef(db, 'site_settings');
     unsubscribe = onValue(settingsRef, (snapshot) => {
       if (snapshot.exists()) {
@@ -54,19 +49,16 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
       setLoadingSettings(false);
     }, (error: any) => {
       console.error("SiteSettingsContext: Error fetching site settings:", error);
-      if (error.code === 'PERMISSION_DENIED') {
-        toast({
-          title: "Access Denied to Site Settings",
-          description: "You do not have permission to access site settings. Please check Firebase rules.",
-          variant: "destructive",
-          duration: Infinity,
-        });
-      } else {
+      // Do not show permission denied toast here if it's for an unauthenticated user trying to read public settings
+      // as it might be expected if rules are not public for some reason.
+      if (error.code !== 'PERMISSION_DENIED') { // Only show toast for unexpected errors
         toast({
           title: "Error Loading Site Settings",
           description: `Could not load site settings: ${error.message || 'Unknown error'}.`,
           variant: "destructive"
         });
+      } else {
+        console.warn("SiteSettingsContext: Permission denied fetching site settings. Ensure rules allow public read for login page logo.");
       }
       setSettings({ logoUrl: null }); // Fallback on error
       setLoadingSettings(false);
@@ -78,7 +70,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         unsubscribe();
       }
     };
-  }, [authLoading, currentUser, toast]); // Depend on authLoading and currentUser
+  }, [authLoading, toast]); // Depend only on authLoading
 
   const updateLogoUrl = useCallback(async (newLogoUrl: string) => {
     // The check for CEO authorization is performed in the Page component before this is called.
