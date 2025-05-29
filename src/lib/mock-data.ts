@@ -54,7 +54,7 @@ export const getUsers = async (): Promise<User[]> => {
       return Object.keys(usersData).map(key => ({
         id: key,
         ...usersData[key],
-        roles: usersData[key].roles || [], // Ensure roles is always an array
+        roles: usersData[key].roles || [],
       } as User));
     }
     return [];
@@ -62,8 +62,8 @@ export const getUsers = async (): Promise<User[]> => {
     console.error("Error fetching users:", error);
     if (error.code === 'PERMISSION_DENIED') {
        console.error("Permission denied while fetching users. Ensure database rules allow access.");
+       throw error;
     }
-    if (error.code === 'PERMISSION_DENIED') throw error;
     return [];
   }
 };
@@ -78,12 +78,14 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
     }
   } catch (error: any) {
     console.error(`Error fetching user ${userId}:`, error);
-     if (error.code === 'PERMISSION_DENIED') {
+    if (error.code === 'PERMISSION_DENIED') {
        console.error(`Permission denied fetching user ${userId}.`);
+       throw error;
     }
   }
   return undefined;
 };
+
 
 export const updateUserRoles = async (userId: string, newRolesArray: User['roles']): Promise<User | undefined> => {
   const userToUpdateRef = dbRef(db, `users/${userId}`);
@@ -213,7 +215,7 @@ export const getGroups = async (currentUser: User | null): Promise<Group[]> => {
       }
       
       return allGroups.filter(group => {
-        if (group.memberAccess === 'all') return true; 
+        if (!group.memberAccess || group.memberAccess === 'all') return true; 
         if (group.memberAccess === 'only_me') return group.createdBy === currentUser.id;
         if (group.memberAccess === 'selected') {
             if (group.createdBy === currentUser.id) return true; 
@@ -274,7 +276,7 @@ export const addGroup = async (
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
   } else if (memberAccess === 'all') {
-    membersToStore = null; 
+    membersToStore = null; // Store null to indicate 'all' access, implying members array is not restrictive
   }
 
   const newGroupData: Omit<Group, 'id'> = {
@@ -282,7 +284,7 @@ export const addGroup = async (
     description: description || "",
     createdBy: creatorUserId,
     memberAccess: memberAccess,
-    members: membersToStore === null ? undefined : membersToStore, 
+    members: membersToStore === null ? undefined : membersToStore, // Store undefined if membersToStore is null
   };
   try {
     await set(newGroupRef, newGroupData);
@@ -332,8 +334,9 @@ export const editGroup = async (
       } else if (newMemberAccess === 'all') {
         membersToStore = null; 
       }
-      updates.members = membersToStore; 
+      updates.members = membersToStore === null ? undefined : membersToStore; // Store undefined if membersToStore is null
     }
+
 
     await update(groupRef, updates);
     
@@ -362,11 +365,8 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
     }
     const groupData = {id: groupId, ...groupSnapshot.val()} as Group;
 
-
-     if (currentUser.email !== CEO_EMAIL && !(currentUser.roles || []).includes('CEO')) {
-       if (!currentUser.roles?.includes('CTO') || groupData.createdBy !== currentUser.id) {
-        throw new Error("Unauthorized: Only CEO or the CTO who created the group can delete it.");
-       }
+    if (currentUser.email !== CEO_EMAIL && !(currentUser.roles || []).includes('CEO')) {
+      throw new Error("Unauthorized: Only CEO can delete groups.");
     }
 
     const projectsInGroupSnapshot = await get(query(dbRef(db, 'projects'), orderByChild('groupId'), equalTo(groupId)));
@@ -459,8 +459,9 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     console.error(`Error fetching project ${projectId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`Permission denied fetching project ${projectId}.`);
+       throw error;
     }
-    throw error;
+    return undefined;
   }
 };
 
@@ -509,7 +510,7 @@ export const addProject = async (
     const projectSnapshot = await get(newProjectRef); 
     if (projectSnapshot.exists()) {
         const savedProjectData = projectSnapshot.val();
-        const finalProject = { id: newProjectId, ...savedProjectData } as Project;
+        const finalProject = { id: newProjectId, ...savedProjectData, members: savedProjectData.members || [] } as Project; // ensure members is array
 
         for (const memberId of finalMembers) {
           if (memberId !== creatorUserId) {
@@ -558,9 +559,11 @@ export const editProject = async (
     } else if ((currentUser.roles || []).includes('CTO')) {
        if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) {
          canEdit = true;
-       } else if (projectData.createdBy === currentUser.id) { 
-         canEdit = true;
        }
+       // CTO can also edit projects they created, irrespective of group (this might be too broad, adjust if needed)
+       // else if (projectData.createdBy === currentUser.id) { 
+       //   canEdit = true;
+       // }
     }
 
     if (!canEdit) {
@@ -574,15 +577,16 @@ export const editProject = async (
 
     if (newMembersInput !== undefined) {
       let finalNewMembers = new Set<string>(newMembersInput);
-      if ((currentUser.roles || []).includes('CTO') && ( (parentGroup?.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) || projectData.createdBy === currentUser.id)) {
+      if ((currentUser.roles || []).includes('CTO') && ( (parentGroup?.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) /*|| projectData.createdBy === currentUser.id*/ )) {
         finalNewMembers.add(currentUser.id); 
         try {
             const allUsers = await getUsers(); 
             const ceo = allUsers.find(u => u.email === CEO_EMAIL || (u.roles || []).includes('CEO'));
             const cgoUsers = allUsers.filter(u => (u.roles || []).includes('CGO'));
-            if (ceo && projectData.members?.includes(ceo.id)) finalNewMembers.add(ceo.id); 
+            // Only add CEO/CGO if they were part of the original auto-assignment or are explicitly added now
+            if (ceo && (projectData.members?.includes(ceo.id) || newMembersInput.includes(ceo.id)) ) finalNewMembers.add(ceo.id); 
             cgoUsers.forEach(cgo => {
-              if (projectData.members?.includes(cgo.id)) finalNewMembers.add(cgo.id); 
+              if (projectData.members?.includes(cgo.id) || newMembersInput.includes(cgo.id)) finalNewMembers.add(cgo.id); 
             });
         } catch (e) {
             console.error("Error fetching users to ensure CEO/CGO in CTO edited project:", e);
@@ -654,9 +658,10 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     } else if ((currentUser.roles || []).includes('CTO')) {
       if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) {
           canDelete = true;
-      } else if (projectData.createdBy === currentUser.id) { 
-          canDelete = true;
-      }
+      } 
+      // else if (projectData.createdBy === currentUser.id) { 
+      //     canDelete = true;
+      // }
     }
     if (!canDelete) {
         throw new Error("Unauthorized: You do not have permission to delete this project.");
@@ -864,6 +869,7 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
     console.error(`Error fetching task ${taskId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
         console.error(`Permission denied fetching task ${taskId}.`);
+        throw error;
     }
     return undefined;
   }
@@ -884,8 +890,9 @@ export const getTasksByProjectId = async (projectId: string): Promise<Task[]> =>
     console.error(`Error fetching tasks for project ${projectId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`Permission denied fetching tasks for project ${projectId}.`);
+      throw error;
     }
-    throw error;
+    throw error; // Re-throw other errors
   }
 };
 
@@ -904,8 +911,9 @@ export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
     console.error(`Error fetching tasks for user ${userId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`Permission denied fetching tasks for user ${userId}.`);
+      throw error;
     }
-    throw error;
+    throw error; // Re-throw other errors
   }
 };
 
@@ -917,7 +925,7 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
       return projectWithDefaultColumns;
     } catch (error: any) {
       console.error(`Error ensuring project ${projectData.id} has columns:`, error);
-      return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS }; 
+      return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS }; // Return with defaults even if update fails
     }
   }
   return projectData;
@@ -977,8 +985,9 @@ export const getTaskComments = async (taskId: string): Promise<TaskComment[]> =>
     console.error(`Error fetching comments for task ${taskId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`Permission denied fetching comments for task ${taskId}.`);
+      throw error;
     }
-    throw error;
+    throw error; // Re-throw other errors
   }
 };
 
@@ -1214,6 +1223,7 @@ export const updateMultipleLeadsStatus = async (
   const updates: Record<string, any> = {};
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}/status`] = newStatus;
+    // Note: Bulk status update does not update lastContactDate/By to keep it simple
   });
   try {
     await update(dbRef(db), updates);
@@ -1284,8 +1294,9 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
     console.error(`Error fetching comments for lead ${leadId}:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`Permission denied fetching comments for lead ${leadId}.`);
+      throw error;
     }
-    throw error;
+    throw error; // Re-throw other errors
   }
 };
 
@@ -1298,23 +1309,23 @@ export const addProjectDocumentMetadata = async (
   const categoryDocsRef = dbRef(db, `project_documents/${projectId}/${categoryId}`);
   const newDocRef = push(categoryDocsRef);
   const newDocId = newDocRef.key;
-  if (!newDocId) throw new Error("Failed to generate document ID");
+  if (!newDocId) throw new Error("Failed to generate document ID for metadata.");
 
   const initialDocPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'> & { uploadedAt: object } = {
     fileName: documentData.fileName,
-    downloadURL: `https://docs.google.com/document/d/SIMULATED_FILE_ID_FOR_${encodeURIComponent(documentData.fileName)}/edit`, // Initial placeholder
+    downloadURL: "pending_gdrive_creation", // Placeholder, will be updated by Apps Script
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: serverTimestamp(),
-    status: "processing", // Initial status
+    status: "processing", 
   };
-  // Only include description if it's not empty, to avoid storing empty strings or undefined
   if (documentData.description && documentData.description.trim()) {
     initialDocPayload.description = documentData.description.trim();
   }
   
-  await set(newDocRef, initialDocPayload);
+  await set(newDocRef, initialDocPayload); // Save initial metadata
 
+  // Now try to call Apps Script
   try {
     const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
     const siteSettings = siteSettingsSnapshot.exists() ? siteSettingsSnapshot.val() as SiteSettings : null;
@@ -1324,17 +1335,20 @@ export const addProjectDocumentMetadata = async (
       const payloadToAppsScript = {
         projectId: projectId,
         categoryId: categoryId,
-        documentId: newDocId, 
+        documentId: newDocId, // This is the Firebase key of the metadata entry
         fileName: documentData.fileName,
-        description: documentData.description || "", // Send empty string if no description
+        description: documentData.description || "",
       };
       
+      // This console.log is for debugging the payload being sent to Apps Script
+      console.log("[addProjectDocumentMetadata] Calling Apps Script. URL:", appsScriptUrl, "Payload:", JSON.stringify(payloadToAppsScript));
+      
       // IMPORTANT: Client-side fetch to Google Apps Script.
-      // This requires the Apps Script to be deployed as a web app,
-      // with "Execute as: Me" and "Who has access: Anyone" (or "Anyone, even anonymous"),
-      // AND the Apps Script doPost(e) function must return ContentService with CORS headers
+      // This requires the Apps Script to be deployed as a web app that allows anonymous access
+      // AND for the Apps Script doPost(e) function to return ContentService with CORS headers
       // (e.g., output.setHeader('Access-Control-Allow-Origin', '*');)
       // to avoid "Failed to fetch" errors.
+      // Also, the Apps Script must be re-deployed after any code changes to take effect.
       const response = await fetch(appsScriptUrl, {
         method: 'POST',
         mode: 'cors', 
@@ -1342,14 +1356,14 @@ export const addProjectDocumentMetadata = async (
         headers: {
           'Content-Type': 'application/json',
         },
-        redirect: 'follow', 
         body: JSON.stringify(payloadToAppsScript),
       });
 
       if (!response.ok) {
         const errorText = await response.text();
         console.error(`[addProjectDocumentMetadata] Apps Script call failed: ${response.status} ${response.statusText}`, errorText);
-        await update(newDocRef, { status: "failed_gdrive_creation", error: `Apps Script Error: ${response.status} ${errorText.substring(0,200)}` });
+        // Update status in Firebase to reflect the error
+        await update(newDocRef, { status: "failed_gdrive_creation", error: `Apps Script HTTP Error: ${response.status} ${errorText.substring(0,200)}` });
       } else {
         const appsScriptResponse = await response.json();
         console.log("[addProjectDocumentMetadata] Response from Apps Script:", appsScriptResponse);
@@ -1357,6 +1371,8 @@ export const addProjectDocumentMetadata = async (
             console.error(`[addProjectDocumentMetadata] Apps Script reported an error: ${appsScriptResponse.message}`);
             await update(newDocRef, { status: "failed_gdrive_creation", error: `Apps Script Internal Error: ${String(appsScriptResponse.message).substring(0,200)}` });
         }
+        // If Apps Script is successful, it should update the 'downloadURL' and 'status' in Firebase itself.
+        // No explicit success update here from client, rely on Apps Script.
       }
     } else {
       console.warn("[addProjectDocumentMetadata] Apps Script Web App URL not configured in site settings. Document creation in Drive will not be triggered.");
@@ -1364,7 +1380,7 @@ export const addProjectDocumentMetadata = async (
     }
   } catch (error: any) {
     console.error("[addProjectDocumentMetadata] Error calling Apps Script or updating status:", error);
-     // More detailed error logging for "Failed to fetch"
+    // More detailed error logging for "Failed to fetch"
     if (error.name === 'TypeError' && error.message.toLowerCase().includes('failed to fetch')) {
         console.error(
             "[addProjectDocumentMetadata] 'Failed to fetch' error. This often indicates a CORS (Cross-Origin Resource Sharing) issue or a network problem. \n" +
@@ -1376,9 +1392,10 @@ export const addProjectDocumentMetadata = async (
             "5. The Web App URL in Site Settings is correct."
         );
     }
-    await update(newDocRef, { status: "failed_gdrive_creation", error: `Client-side error: ${String(error).substring(0,200)}` });
+    await update(newDocRef, { status: "failed_gdrive_creation", error: `Client-side error calling Apps Script: ${String(error).substring(0,200)}` });
   }
   
+  // Return the initially saved metadata. The UI should listen for real-time updates on this path.
   const snapshot = await get(newDocRef);
   if (snapshot.exists()) {
     return { 
@@ -1409,8 +1426,9 @@ export const getProjectDocuments = async (projectId: string, categoryId: string)
     console.error(`Error fetching documents for project ${projectId}, category ${categoryId}:`, error);
      if (error.code === 'PERMISSION_DENIED') {
        console.error(`Permission denied fetching documents for project ${projectId}, category ${categoryId}.`);
+       throw error;
     }
-    throw error;
+    throw error; // Re-throw other errors
   }
 };
 
@@ -1419,6 +1437,7 @@ export const deleteProjectDocumentMetadata = async (
   categoryId: string,
   documentId: string
 ): Promise<void> => {
+  // TODO: Future - Trigger Apps Script to delete the actual file from Google Drive
   const docRef = dbRef(db, `project_documents/${projectId}/${categoryId}/${documentId}`);
   try {
     await remove(docRef);
