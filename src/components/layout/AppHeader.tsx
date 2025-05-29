@@ -49,9 +49,9 @@ const baseNavItems = [
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban },
 ];
 
-const ceoOnlyNavItems = [
-  { href: "/admin/user-management", label: "User Management", icon: Users },
-  { href: "/admin/settings", label: "Site Settings", icon: Settings }, // Added settings
+// CEO only items for main navigation (if any, besides what's in dropdown)
+const ceoMainOnlyNavItems = [
+    // Site Settings is now only in dropdown, not here
 ];
 
 const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon };
@@ -123,7 +123,7 @@ function UserNav() {
             </Link>
            </DropdownMenuItem>
          )}
-         {isCEO && ( // Settings link only for CEO
+         {isCEO && ( 
            <DropdownMenuItem asChild>
             <Link href="/admin/settings">
                 <Settings className="mr-2 h-4 w-4" />
@@ -221,8 +221,6 @@ export function AppHeader() {
     let currentUnreadCount = 0;
 
     if (isCEO) {
-      // For CEO, new_user_registration notifications are always considered "unread" visually until dismissed
-      // because they don't have an isRead flag in their source DB path.
       allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
       currentUnreadCount += ceoNewUserRegNotifications.length; 
     }
@@ -243,7 +241,6 @@ export function AppHeader() {
   const handleDismissCeoNewUserReg = async (notificationIdOrUserId: string) => {
     if (!currentUser || !isCEO) return;
     try {
-      // new_user_registration notifications use the new user's ID as their own ID in the ceo_new_users path
       await dismissCeoNewUserRegistrationNotification(notificationIdOrUserId);
       toast({ title: "Notification Dismissed" });
     } catch (error) {
@@ -265,7 +262,6 @@ export function AppHeader() {
     if (!currentUser || notification.isRead || notification.type === 'new_user_registration') return;
     try {
       await markUserNotificationAsRead(currentUser.id, notification.id);
-      // Local state update will be handled by the onValue listener for userSpecificNotifications
     } catch (error) {
       toast({ title: "Error", description: "Could not mark as read.", variant: "destructive"});
     }
@@ -313,8 +309,10 @@ export function AppHeader() {
   const getNavItems = () => {
     let items = [...baseNavItems];
     if (isCEO) {
-      const ceoItemsToAdd = ceoOnlyNavItems.filter(ceoItem => !items.some(item => item.href === ceoItem.href));
-      items = [...items, ...ceoItemsToAdd];
+      // Add main nav items specific to CEO (User Management)
+      if (!items.some(item => item.href === "/admin/user-management")) {
+        items.push({ href: "/admin/user-management", label: "User Management", icon: Users });
+      }
     }
     if (canAccessCrm) {
         if (!items.some(item => item.href === crmNavItem.href)) {
@@ -377,7 +375,7 @@ export function AppHeader() {
           </Button>
         </SheetTrigger>
         <SheetContent side="left" className="md:hidden p-0">
-          <SheetHeader className="p-4 border-b">
+           <SheetHeader className="p-4 border-b">
              <SheetTitle>
                 <AppLogo />
              </SheetTitle>
@@ -446,7 +444,7 @@ export function AppHeader() {
                         !notification.isRead && notification.type !== 'new_user_registration' && "bg-primary/5 font-medium"
                       )}
                       onSelect={(e) => {
-                        e.preventDefault(); // Prevent menu from closing if it's just for viewing
+                        e.preventDefault(); 
                         handleNotificationItemClick(notification);
                       }}
                     >
@@ -555,3 +553,5 @@ export function AppHeader() {
     </>
   );
 }
+
+    
