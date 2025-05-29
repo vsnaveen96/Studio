@@ -18,11 +18,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import {
   addProjectDocumentMetadata,
-  // getProjectDocuments, // We will use RTDB listener instead
   deleteProjectDocumentMetadata,
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
-import { Loader2, UploadCloud, FileText, Trash2, Download, Link as LinkIcon } from "lucide-react"; // Added LinkIcon
+import { Loader2, UploadCloud, FileText, Trash2, Download, Link as LinkIcon } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -30,14 +29,14 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
+  AlertDialogDescription as AlertDialogDesc, // Alias to avoid confusion
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
-import { useSiteSettings } from "@/contexts/SiteSettingsContext"; // Import useSiteSettings
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 
 interface DocCategory {
   id: string;
@@ -64,22 +63,27 @@ export function ProjectDocumentsDialog({
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
   const [isLoadingDocs, setIsLoadingDocs] = useState(false);
   
-  const [fileName, setFileName] = useState(""); // For manually entered file name
-  const [googleDriveLink, setGoogleDriveLink] = useState(""); // For Google Drive link
+  const [fileName, setFileName] = useState("");
+  const [googleDriveLink, setGoogleDriveLink] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmittingLink, setIsSubmittingLink] = useState(false);
   
   const { toast } = useToast();
-  const { settings: siteSettings } = useSiteSettings(); // Get site settings
+  const { settings: siteSettings } = useSiteSettings();
 
   const [docToDelete, setDocToDelete] = useState<ProjectDocument | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const documentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
 
   useEffect(() => {
     if (!isOpen || !project || !category) {
       setDocuments([]);
+      if (documentsListenerUnsubscribeRef.current) {
+        documentsListenerUnsubscribeRef.current();
+        documentsListenerUnsubscribeRef.current = null;
+      }
       return;
     }
 
@@ -87,14 +91,14 @@ export function ProjectDocumentsDialog({
     const documentsPath = `project_documents/${project.id}/${category.id}`;
     const documentsQuery = query(dbRef(db, documentsPath), orderByChild('uploadedAt'));
 
-    const unsubscribe = onValue(documentsQuery, (snapshot) => {
+    documentsListenerUnsubscribeRef.current = onValue(documentsQuery, (snapshot) => {
       const fetchedDocs: ProjectDocument[] = [];
       if (snapshot.exists()) {
         snapshot.forEach(childSnapshot => {
           fetchedDocs.push({ 
             id: childSnapshot.key!, 
-            projectId: project.id, // Add projectId
-            categoryId: category.id, // Add categoryId
+            projectId: project.id,
+            categoryId: category.id,
             ...childSnapshot.val() 
           });
         });
@@ -103,13 +107,20 @@ export function ProjectDocumentsDialog({
       setIsLoadingDocs(false);
     }, (error) => {
       console.error(`Error fetching documents for ${project.id}/${category.id}:`, error);
-      toast({ title: "Error Loading Documents", description: "Could not load documents for this category.", variant: "destructive" });
+      if (error.code === 'PERMISSION_DENIED') {
+         toast({ title: "Access Denied", description: "You don't have permission to view documents in this category.", variant: "destructive" });
+      } else {
+         toast({ title: "Error Loading Documents", description: "Could not load documents for this category.", variant: "destructive" });
+      }
       setDocuments([]);
       setIsLoadingDocs(false);
     });
 
     return () => {
-      off(dbRef(db, documentsPath), 'value', unsubscribe);
+      if (documentsListenerUnsubscribeRef.current) {
+        documentsListenerUnsubscribeRef.current();
+        documentsListenerUnsubscribeRef.current = null;
+      }
     };
   }, [isOpen, project?.id, category?.id, toast]);
 
@@ -126,31 +137,29 @@ export function ProjectDocumentsDialog({
 
     setIsSubmittingLink(true);
 
+    const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>> = {
+      fileName: fileName.trim(),
+      downloadURL: googleDriveLink.trim(),
+      uploadedBy: currentUser.id,
+      uploadedByName: currentUser.name,
+      uploadedAt: Date.now(),
+    };
+
+    const trimmedDescription = description.trim();
+    if (trimmedDescription) {
+      docPayload.description = trimmedDescription;
+    }
+
     try {
-      const docPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'> = {
-        fileName: fileName.trim(),
-        downloadURL: googleDriveLink.trim(), // This is the Google Drive link
-        uploadedBy: currentUser.id,
-        uploadedByName: currentUser.name,
-        uploadedAt: Date.now(),
-        // fileType and fileSize are omitted as we don't have the actual file
-      };
-
-      const trimmedDescription = description.trim();
-      if (trimmedDescription) {
-        (docPayload as any).description = trimmedDescription;
-      }
-
-      await addProjectDocumentMetadata(project.id, category.id, docPayload);
+      await addProjectDocumentMetadata(project.id, category.id, docPayload as Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>);
       toast({ title: "Document Link Added", description: `${fileName.trim()} has been linked.` });
       
       setFileName("");
       setGoogleDriveLink("");
       setDescription("");
-      // Real-time listener will update the list
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error saving document link:", error);
-      toast({ title: "Error", description: "Could not save document link.", variant: "destructive" });
+      toast({ title: "Error", description: error.message || "Could not save document link.", variant: "destructive" });
     } finally {
       setIsSubmittingLink(false);
     }
@@ -167,7 +176,6 @@ export function ProjectDocumentsDialog({
     try {
       await deleteProjectDocumentMetadata(project.id, category.id, docToDelete.id);
       toast({ title: "Document Link Deleted", description: `${docToDelete.fileName} link has been removed.` });
-      // Real-time listener will update the list
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete document link.", variant: "destructive" });
     } finally {
@@ -179,15 +187,19 @@ export function ProjectDocumentsDialog({
 
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
 
+  const resetFormAndClose = () => {
+    setFileName("");
+    setGoogleDriveLink("");
+    setDescription("");
+    onClose();
+  };
+
 
   return (
     <>
     <Dialog open={isOpen} onOpenChange={(open) => {
       if (!open) {
-        setFileName("");
-        setGoogleDriveLink("");
-        setDescription("");
-        onClose();
+        resetFormAndClose();
       }
     }}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col">
@@ -197,12 +209,12 @@ export function ProjectDocumentsDialog({
           </DialogTitle>
           <DialogDescription>
             {category.description}
-            {siteSettings?.googleDriveDocFolderUrl && (
-                 <div className="mt-2 text-xs">
-                    Upload files to: <a href={siteSettings.googleDriveDocFolderUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{siteSettings.googleDriveDocFolderUrl}</a>
-                 </div>
-            )}
           </DialogDescription>
+          {siteSettings?.googleDriveDocFolderUrl && (
+               <div className="mt-2 text-xs">
+                  Upload files to: <a href={siteSettings.googleDriveDocFolderUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{siteSettings.googleDriveDocFolderUrl}</a>
+               </div>
+          )}
         </DialogHeader>
 
         {canManageDocs && (
@@ -270,7 +282,7 @@ export function ProjectDocumentsDialog({
                         <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
                         <div>
                         <a
-                            href={doc.downloadURL} // This is the Google Drive link
+                            href={doc.downloadURL}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-sm font-medium text-primary hover:underline"
@@ -308,12 +320,7 @@ export function ProjectDocumentsDialog({
         </div>
 
         <DialogFooter className="mt-auto pt-4 border-t">
-          <Button variant="outline" onClick={() => {
-             setFileName("");
-             setGoogleDriveLink("");
-             setDescription("");
-             onClose();
-          }}>
+          <Button variant="outline" onClick={resetFormAndClose}>
             Close
           </Button>
         </DialogFooter>
@@ -325,10 +332,10 @@ export function ProjectDocumentsDialog({
             <AlertDialogContent>
             <AlertDialogHeader>
                 <AlertDialogTitle>Delete Document Link?</AlertDialogTitle>
-                <AlertDialogDescription>
+                <AlertDialogDesc>
                 Are you sure you want to delete the link for <span className="font-semibold">{docToDelete.fileName}</span>?
                 This will only remove the link from this application, not the actual file from Google Drive.
-                </AlertDialogDescription>
+                </AlertDialogDesc>
             </AlertDialogHeader>
             <AlertDialogFooter>
                 <AlertDialogCancel onClick={() => setDocToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
@@ -343,3 +350,5 @@ export function ProjectDocumentsDialog({
     </>
   );
 }
+
+    
