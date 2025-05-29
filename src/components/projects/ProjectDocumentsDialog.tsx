@@ -21,7 +21,7 @@ import {
   deleteProjectDocumentMetadata,
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
-import { Loader2, UploadCloud, FileText, Trash2, Download, Link as LinkIcon } from "lucide-react";
+import { Loader2, UploadCloud, FileText, Trash2, Download, Link as LinkIcon, FilePlus2 } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -29,14 +29,14 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription as AlertDialogDesc, // Alias to avoid confusion
+  AlertDialogDescription as AlertDialogDesc, 
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
-import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+// SiteSettingsContext is not used here anymore to display the folder URL.
 
 interface DocCategory {
   id: string;
@@ -63,13 +63,11 @@ export function ProjectDocumentsDialog({
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
   const [isLoadingDocs, setIsLoadingDocs] = useState(false);
   
-  const [fileName, setFileName] = useState("");
-  const [googleDriveLink, setGoogleDriveLink] = useState("");
-  const [description, setDescription] = useState("");
-  const [isSubmittingLink, setIsSubmittingLink] = useState(false);
+  const [newDocumentName, setNewDocumentName] = useState("");
+  const [newDocumentDescription, setNewDocumentDescription] = useState("");
+  const [isSubmittingDoc, setIsSubmittingDoc] = useState(false);
   
   const { toast } = useToast();
-  const { settings: siteSettings } = useSiteSettings();
 
   const [docToDelete, setDocToDelete] = useState<ProjectDocument | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
@@ -103,7 +101,7 @@ export function ProjectDocumentsDialog({
           });
         });
       }
-      setDocuments(fetchedDocs.sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0)));
+      setDocuments(fetchedDocs.sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0))); // Sort newest first
       setIsLoadingDocs(false);
     }, (error) => {
       console.error(`Error fetching documents for ${project.id}/${category.id}:`, error);
@@ -125,43 +123,41 @@ export function ProjectDocumentsDialog({
   }, [isOpen, project?.id, category?.id, toast]);
 
 
-  const handleAddDocumentLink = async () => {
-    if (!fileName.trim() || !googleDriveLink.trim()) {
-      toast({ title: "Missing Information", description: "Please provide a file name and a Google Drive link.", variant: "destructive" });
+  const handleCreateAndLinkDocument = async () => {
+    if (!newDocumentName.trim()) {
+      toast({ title: "Missing Information", description: "Please provide a file name.", variant: "destructive" });
       return;
     }
-    if (!googleDriveLink.startsWith('https://drive.google.com/')) {
-        toast({ title: "Invalid Link", description: "Please enter a valid Google Drive file link.", variant: "destructive" });
-        return;
-    }
 
-    setIsSubmittingLink(true);
+    setIsSubmittingDoc(true);
 
-    const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>> = {
-      fileName: fileName.trim(),
-      downloadURL: googleDriveLink.trim(),
+    // The actual Google Drive file creation & link generation would happen on a backend/Apps Script.
+    // Here, we are just preparing the metadata for it.
+    const docPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'downloadURL'> & { downloadURL?: string } = {
+      fileName: newDocumentName.trim(),
+      // downloadURL will be set by addProjectDocumentMetadata (simulated for now)
       uploadedBy: currentUser.id,
       uploadedByName: currentUser.name,
-      uploadedAt: Date.now(),
+      uploadedAt: Date.now(), // Client-side timestamp, serverTimestamp preferred in backend
     };
 
-    const trimmedDescription = description.trim();
+    const trimmedDescription = newDocumentDescription.trim();
     if (trimmedDescription) {
       docPayload.description = trimmedDescription;
     }
 
     try {
+      // addProjectDocumentMetadata will now simulate the link generation.
       await addProjectDocumentMetadata(project.id, category.id, docPayload as Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>);
-      toast({ title: "Document Link Added", description: `${fileName.trim()} has been linked.` });
+      toast({ title: "Document Link Prepared", description: `${newDocumentName.trim()} metadata saved. Backend would create file.` });
       
-      setFileName("");
-      setGoogleDriveLink("");
-      setDescription("");
+      setNewDocumentName("");
+      setNewDocumentDescription("");
     } catch (error: any) {
-      console.error("Error saving document link:", error);
-      toast({ title: "Error", description: error.message || "Could not save document link.", variant: "destructive" });
+      console.error("Error saving document metadata:", error);
+      toast({ title: "Error", description: error.message || "Could not save document metadata.", variant: "destructive" });
     } finally {
-      setIsSubmittingLink(false);
+      setIsSubmittingDoc(false);
     }
   };
 
@@ -174,6 +170,8 @@ export function ProjectDocumentsDialog({
     if (!docToDelete) return;
     setIsDeleting(true);
     try {
+      // This only deletes the metadata from RTDB.
+      // Actual file deletion from Drive would need a backend/Apps Script.
       await deleteProjectDocumentMetadata(project.id, category.id, docToDelete.id);
       toast({ title: "Document Link Deleted", description: `${docToDelete.fileName} link has been removed.` });
     } catch (error: any) {
@@ -188,9 +186,8 @@ export function ProjectDocumentsDialog({
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
 
   const resetFormAndClose = () => {
-    setFileName("");
-    setGoogleDriveLink("");
-    setDescription("");
+    setNewDocumentName("");
+    setNewDocumentDescription("");
     onClose();
   };
 
@@ -210,54 +207,39 @@ export function ProjectDocumentsDialog({
           <DialogDescription>
             {category.description}
           </DialogDescription>
-          {siteSettings?.googleDriveDocFolderUrl && (
-               <div className="mt-2 text-xs">
-                  Upload files to: <a href={siteSettings.googleDriveDocFolderUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{siteSettings.googleDriveDocFolderUrl}</a>
-               </div>
-          )}
+          {/* Removed the display of siteSettings.googleDriveDocFolderUrl */}
         </DialogHeader>
 
         {canManageDocs && (
             <div className="mt-4 p-4 border rounded-md bg-muted/30">
             <h3 className="text-lg font-semibold mb-3 flex items-center">
-                <LinkIcon className="mr-2 h-5 w-5 text-primary" /> Add New Document Link
+                <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Create and Link New Document
             </h3>
             <div className="space-y-3">
                 <div>
-                    <Label htmlFor="docFileName">File Name *</Label>
+                    <Label htmlFor="newDocFileName">Document Name *</Label>
                     <Input 
-                        id="docFileName" 
-                        value={fileName} 
-                        onChange={(e) => setFileName(e.target.value)}
-                        placeholder="e.g., Project Proposal Q1.pdf" 
-                        disabled={isSubmittingLink} 
+                        id="newDocFileName" 
+                        value={newDocumentName} 
+                        onChange={(e) => setNewDocumentName(e.target.value)}
+                        placeholder="e.g., Q1 Project Proposal" 
+                        disabled={isSubmittingDoc} 
                     />
                 </div>
                 <div>
-                    <Label htmlFor="docGoogleDriveLink">Google Drive File Link *</Label>
-                    <Input 
-                        id="docGoogleDriveLink" 
-                        type="url" 
-                        value={googleDriveLink} 
-                        onChange={(e) => setGoogleDriveLink(e.target.value)}
-                        placeholder="https://drive.google.com/file/d/your-file-id/view?usp=sharing" 
-                        disabled={isSubmittingLink} 
-                    />
-                </div>
-                <div>
-                    <Label htmlFor="docDescription">Description (Optional)</Label>
+                    <Label htmlFor="newDocDescription">Description (Optional)</Label>
                     <Textarea
-                        id="docDescription"
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
+                        id="newDocDescription"
+                        value={newDocumentDescription}
+                        onChange={(e) => setNewDocumentDescription(e.target.value)}
                         placeholder="Briefly describe the document..."
                         rows={2}
-                        disabled={isSubmittingLink}
+                        disabled={isSubmittingDoc}
                     />
                 </div>
-                <Button onClick={handleAddDocumentLink} disabled={isSubmittingLink || !fileName.trim() || !googleDriveLink.trim()}>
-                {isSubmittingLink && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {isSubmittingLink ? "Adding..." : "Add Document Link"}
+                <Button onClick={handleCreateAndLinkDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
+                {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {isSubmittingDoc ? "Processing..." : "Create and Link Document"}
                 </Button>
             </div>
             </div>
@@ -282,7 +264,7 @@ export function ProjectDocumentsDialog({
                         <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
                         <div>
                         <a
-                            href={doc.downloadURL}
+                            href={doc.downloadURL} // This will be the simulated Google Drive link
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-sm font-medium text-primary hover:underline"
@@ -350,5 +332,3 @@ export function ProjectDocumentsDialog({
     </>
   );
 }
-
-    

@@ -109,7 +109,7 @@ export const updateUserRoles = async (userId: string, newRolesArray: User['roles
 };
 
 export const adminUpdateUser = async (adminUser: User, targetUserId: string, newName: string): Promise<User | undefined> => {
-  if (adminUser.email !== CEO_EMAIL) {
+  if (adminUser.email !== CEO_EMAIL && !adminUser.roles?.includes('CEO')) {
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
 
@@ -135,7 +135,7 @@ export const adminUpdateUser = async (adminUser: User, targetUserId: string, new
 };
 
 export const deleteUser = async (adminUser: User, targetUserId: string): Promise<boolean> => {
-  if (adminUser.email !== CEO_EMAIL) {
+  if (adminUser.email !== CEO_EMAIL && !adminUser.roles?.includes('CEO')) {
     throw new Error("Unauthorized: Only CEO can perform this action.");
   }
 
@@ -181,7 +181,7 @@ export const getGroups = async (currentUser: User | null): Promise<Group[]> => {
         ...groupsData[key]
       } as Group));
 
-      if (!currentUser || currentUser.email === CEO_EMAIL) {
+      if (!currentUser || currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CEO')) {
         return allGroups.sort((a, b) => a.name.localeCompare(b.name));
       }
       
@@ -232,7 +232,7 @@ export const addGroup = async (
   const newGroupId = newGroupRef.key;
   if (!newGroupId) throw new Error("Failed to generate group ID");
 
-  let membersToStore: string[] | undefined = undefined; // Store undefined to remove the field if not 'selected' or 'only_me' with members
+  let membersToStore: string[] | undefined = undefined;
   if (memberAccess === 'selected' && selectedMemberIds && selectedMemberIds.length > 0) {
     membersToStore = [...new Set([...selectedMemberIds, creatorUserId])]; 
   } else if (memberAccess === 'only_me') {
@@ -274,7 +274,7 @@ export const editGroup = async (
     }
     const groupData = groupSnapshot.val() as Group;
 
-    if (currentUser.email !== CEO_EMAIL) {
+    if (currentUser.email !== CEO_EMAIL && !currentUser.roles?.includes('CEO')) {
       throw new Error("Unauthorized: Only CEO can edit groups.");
     }
 
@@ -295,7 +295,7 @@ export const editGroup = async (
       } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
       } else if (newMemberAccess === 'all') {
-        membersToStore = null; // Set to null to remove the field from DB
+        membersToStore = null; 
       }
       updates.members = membersToStore;
     }
@@ -322,7 +322,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
       throw new Error("Group not found.");
     }
 
-     if (currentUser.email !== CEO_EMAIL) {
+     if (currentUser.email !== CEO_EMAIL && !currentUser.roles?.includes('CEO')) {
       throw new Error("Unauthorized: Only CEO can delete groups.");
     }
 
@@ -431,7 +431,7 @@ export const addProject = async (
   if (creatorRoles?.includes('CTO')) {
     try {
       const allUsers = await getUsers();
-      const ceo = allUsers.find(u => u.email === CEO_EMAIL);
+      const ceo = allUsers.find(u => u.email === CEO_EMAIL || u.roles?.includes('CEO'));
       const cgoUsers = allUsers.filter(u => u.roles?.includes('CGO'));
       if (ceo) finalMembers.add(ceo.id);
       cgoUsers.forEach(cgo => finalMembers.add(cgo.id));
@@ -500,7 +500,7 @@ export const editProject = async (
     const parentGroup = projectData.groupId ? await getGroupById(projectData.groupId) : null;
 
     let canEdit = false;
-    if (currentUser.email === CEO_EMAIL) {
+    if (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CEO')) {
       canEdit = true;
     } else if (currentUser.roles?.includes('CTO')) {
        if (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) {
@@ -523,7 +523,7 @@ export const editProject = async (
         finalNewMembers.add(currentUser.id); 
         try {
             const allUsers = await getUsers();
-            const ceo = allUsers.find(u => u.email === CEO_EMAIL);
+            const ceo = allUsers.find(u => u.email === CEO_EMAIL || u.roles?.includes('CEO'));
             const cgoUsers = allUsers.filter(u => u.roles?.includes('CGO'));
             if (ceo && projectData.members?.includes(ceo.id)) finalNewMembers.add(ceo.id); 
             cgoUsers.forEach(cgo => {
@@ -553,7 +553,7 @@ export const editProject = async (
       updates.columns = newColumns;
     }
 
-    if (newDocCategoryAccess !== undefined && currentUser.email === CEO_EMAIL) { 
+    if (newDocCategoryAccess !== undefined && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CEO'))) { 
       updates.docCategoryAccess = newDocCategoryAccess;
     }
     
@@ -594,7 +594,7 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     const parentGroup = projectData.groupId ? await getGroupById(projectData.groupId) : null;
 
     let canDelete = false;
-    if (currentUser.email === CEO_EMAIL) {
+    if (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CEO')) {
       canDelete = true;
     } else if (currentUser.roles?.includes('CTO')) {
       if ((parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME)) {
@@ -793,7 +793,7 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
     console.error(`Error updating task ${taskId} columnId to ${newColumnId}:`, error);
     throw error;
   }
-  return undefined;
+  // return undefined; // This line was causing a "not all code paths return a value" error.
 };
 
 export const getTaskById = async (taskId: string): Promise<Task | undefined> => {
@@ -894,7 +894,7 @@ export const addAnnouncement = async (
   targetType: 'all' | 'selected',
   selectedUserIds?: string[]
 ): Promise<void> => {
-  if (ceoUser.email !== CEO_EMAIL) {
+  if (ceoUser.email !== CEO_EMAIL && !ceoUser.roles?.includes('CEO')) {
     throw new Error("Unauthorized: Only CEO can send announcements.");
   }
 
@@ -1199,36 +1199,46 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
 export const addProjectDocumentMetadata = async (
   projectId: string,
   categoryId: string,
-  documentData: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>
+  documentData: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'downloadURL'>
 ): Promise<ProjectDocument> => {
   const categoryDocsRef = dbRef(db, `project_documents/${projectId}/${categoryId}`);
   const newDocRef = push(categoryDocsRef);
   const newDocId = newDocRef.key;
   if (!newDocId) throw new Error("Failed to generate document ID");
 
-  const fullDocumentData: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'> & {projectId: string, categoryId: string} = {
-    projectId, // Ensure these are part of the object being set
+  // Simulate Google Drive link creation for now
+  const simulatedDownloadURL = `https://docs.google.com/document/d/SIMULATED_${Date.now()}_${encodeURIComponent(documentData.fileName.replace(/\s+/g, '_'))}/edit?usp=sharing`;
+
+  const fullDocumentData: ProjectDocument = {
+    id: newDocId,
+    projectId, 
     categoryId,
     fileName: documentData.fileName,
-    downloadURL: documentData.downloadURL,
-    description: documentData.description || undefined, // Store undefined if empty, Firebase removes undefined fields
+    downloadURL: simulatedDownloadURL, // Using simulated URL
+    description: documentData.description || undefined, 
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
-    uploadedAt: documentData.uploadedAt || serverTimestamp() as unknown as number,
+    uploadedAt: documentData.uploadedAt || (serverTimestamp() as unknown as number),
     fileType: documentData.fileType || undefined,
     fileSize: documentData.fileSize || undefined,
   };
-  // Remove undefined properties explicitly if Firebase version requires it, or ensure schema allows optional fields
-  Object.keys(fullDocumentData).forEach(key => {
-    if ((fullDocumentData as any)[key] === undefined) {
-      delete (fullDocumentData as any)[key];
+  
+  const dataToSave: any = { ...fullDocumentData };
+  delete dataToSave.id; // Don't save the ID as a property, it's the key
+  delete dataToSave.projectId; // projectId is part of the path
+  delete dataToSave.categoryId; // categoryId is part of the path
+
+  // Remove undefined properties explicitly
+  Object.keys(dataToSave).forEach(key => {
+    if (dataToSave[key] === undefined) {
+      delete dataToSave[key];
     }
   });
 
 
   try {
-    await set(newDocRef, fullDocumentData);
-    return { id: newDocId, ...fullDocumentData } as ProjectDocument;
+    await set(newDocRef, dataToSave);
+    return fullDocumentData; // Return the full object including the generated ID and path components
   } catch (error: any) {
     console.error(`Error adding document metadata for project ${projectId}, category ${categoryId}:`, error);
     throw error;
@@ -1243,8 +1253,8 @@ export const getProjectDocuments = async (projectId: string, categoryId: string)
       const docsData = snapshot.val();
       return Object.keys(docsData).map(key => ({
         id: key, 
-        projectId, // Add projectId
-        categoryId, // Add categoryId
+        projectId, 
+        categoryId, 
         ...docsData[key]
       } as ProjectDocument)).sort((a,b) => (b.uploadedAt || 0) - (a.uploadedAt || 0)); 
     }
@@ -1288,7 +1298,7 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
 
 
 export const updateSiteSettings = async (adminUser: User, newSettings: Partial<SiteSettings>): Promise<void> => {
-  if (adminUser.email !== CEO_EMAIL) {
+  if (adminUser.email !== CEO_EMAIL && !adminUser.roles?.includes('CEO')) {
     throw new Error("Unauthorized: Only CEO can update site settings.");
   }
   try {
@@ -1299,7 +1309,9 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
     if (newSettings.hasOwnProperty('googleDriveDocFolderUrl')) {
         updates['googleDriveDocFolderUrl'] = newSettings.googleDriveDocFolderUrl === "" ? null : newSettings.googleDriveDocFolderUrl;
     }
-    await update(dbRef(db, 'site_settings'), updates);
+    if (Object.keys(updates).length > 0) {
+        await update(dbRef(db, 'site_settings'), updates);
+    }
   } catch (error: any) {
     console.error("Error updating site settings:", error);
     throw error;
