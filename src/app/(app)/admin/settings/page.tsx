@@ -1,18 +1,20 @@
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ChangeEvent, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { useAuth } from "@/hooks/useAuth";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings as SettingsIcon, ImageUp } from "lucide-react";
+import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud } from "lucide-react";
 
 const CEO_EMAIL = "ceo@saraswate.com";
+const MAX_LOGO_SIZE_CHARS = 15000; // Approx 11KB for base64 logo
 
 export default function SiteSettingsPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -20,8 +22,10 @@ export default function SiteSettingsPage() {
   const router = useRouter();
   const { toast } = useToast();
 
-  const [logoUrlInput, setLogoUrlInput] = useState("");
+  const [stagedLogoBase64, setStagedLogoBase64] = useState<string | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!authLoading && (!currentUser || currentUser.email !== CEO_EMAIL)) {
@@ -31,38 +35,107 @@ export default function SiteSettingsPage() {
   }, [currentUser, authLoading, router, toast]);
 
   useEffect(() => {
-    if (settings && settings.logoUrl) {
-      setLogoUrlInput(settings.logoUrl);
-    } else if (!loadingSettings && settings && settings.logoUrl === null) {
-      setLogoUrlInput(""); // Handle case where logoUrl is explicitly null (cleared)
+    if (settings?.logoUrl) {
+      setLogoPreview(settings.logoUrl);
+    } else {
+      setLogoPreview(null);
+    }
+    // Clear any staged logo when settings load/change initially
+    setStagedLogoBase64(null); 
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
     }
   }, [settings, loadingSettings]);
+
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64String = reader.result as string;
+        if (base64String.length > MAX_LOGO_SIZE_CHARS) {
+          toast({
+            title: "Logo Too Large",
+            description: (
+              <>
+                Please use an image around {Math.round(MAX_LOGO_SIZE_CHARS * 3/4 / 1024)}KB. Logo size exceeds the limit.
+                <br />
+                You can reduce image size at:{" "}
+                <a
+                  href="https://image.pi7.org/reduce-image-size-in-kb"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline text-primary hover:text-primary/80"
+                >
+                  image.pi7.org
+                </a>
+              </>
+            ),
+            variant: "destructive",
+            duration: Infinity, 
+          });
+          setStagedLogoBase64(null);
+          // Revert preview to current site settings logo if upload fails or is too large
+          setLogoPreview(settings?.logoUrl || null); 
+          if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+          }
+        } else {
+          setStagedLogoBase64(base64String);
+          setLogoPreview(base64String); // Update preview with the new staged logo
+        }
+      };
+      reader.readAsDataURL(file);
+    } else {
+        // If file selection is cancelled, reset staged logo and revert preview
+        setStagedLogoBase64(null);
+        setLogoPreview(settings?.logoUrl || null);
+    }
+  };
+
 
   const handleSaveLogo = async () => {
     if (!currentUser || currentUser.email !== CEO_EMAIL) {
       toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
       return;
     }
-    if (!logoUrlInput.trim() && settings?.logoUrl === null) { // If input is empty and DB is already null, no change
-        toast({ title: "No Change", description: "Logo URL is already cleared." });
+    if (!stagedLogoBase64 && settings?.logoUrl === null) {
+        toast({ title: "No Change", description: "No new logo selected and no logo is currently set." });
         return;
     }
-    if (logoUrlInput.trim() === settings?.logoUrl) {
-        toast({ title: "No Change", description: "The new logo URL is the same as the current one." });
+    if (stagedLogoBase64 === settings?.logoUrl) {
+        toast({ title: "No Change", description: "The new logo is the same as the current one." });
         return;
+    }
+    // If stagedLogoBase64 is null, it means user hasn't picked a new file,
+    // so we are not saving anything unless they are clearing an existing logo.
+    // That case is handled by handleClearLogo or if they picked a file then cleared it.
+    if (!stagedLogoBase64 && settings?.logoUrl) {
+         toast({ title: "No New Logo", description: "Please select a new logo file to upload or clear the existing one.", variant: "default" });
+         return;
     }
 
-
-    // Basic URL validation (can be improved)
-    if (logoUrlInput.trim() && !logoUrlInput.trim().match(/^(ftp|http|https):\/\/[^ "]+$/)) {
-        toast({ title: "Invalid URL", description: "Please enter a valid URL for the logo.", variant: "destructive" });
-        return;
-    }
     
     setIsSubmitting(true);
     try {
-      await updateLogoUrl(logoUrlInput);
+      // If stagedLogoBase64 is null here, it means the user cleared the file input after selecting one,
+      // but we still want to save if the original state was different.
+      // However, save should primarily be for uploading a *new* base64.
+      // If stagedLogoBase64 is null, and they want to save it as null (clear), that's handleClearLogo.
+      // This button is really "Save Staged Logo".
+      if (!stagedLogoBase64) {
+        toast({ title: "No Logo Selected", description: "Please select a logo file to save.", variant: "destructive" });
+        setIsSubmitting(false);
+        return;
+      }
+      await updateLogoUrl(stagedLogoBase64);
       // Settings context will auto-update, no need to manually set here
+      toast({ title: "Logo Updated", description: "The site logo has been changed." });
+      setStagedLogoBase64(null); // Clear staged after successful save
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ""; // Reset file input
+      }
     } catch (error) {
       // Error toast is handled within updateLogoUrl
     } finally {
@@ -81,8 +154,13 @@ export default function SiteSettingsPage() {
     }
     setIsSubmitting(true);
     try {
-      await updateLogoUrl(""); // Pass empty string to clear, context/DB function handles setting to null
-      setLogoUrlInput(""); 
+      await updateLogoUrl(""); // Pass empty string to signal clearing
+      toast({ title: "Logo Cleared", description: "The site logo has been removed." });
+      setLogoPreview(null); 
+      setStagedLogoBase64(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     } catch (error) {
       // Error handling in updateLogoUrl
     } finally {
@@ -108,36 +186,54 @@ export default function SiteSettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center">
-            <ImageUp className="mr-2 h-5 w-5 text-primary" />
+            <UploadCloud className="mr-2 h-5 w-5 text-primary" />
             Website Logo
           </CardTitle>
           <CardDescription>
-            Update the logo that appears in the application header. Enter a valid image URL.
+            Upload a new logo for the application header. Max file size approx {Math.round(MAX_LOGO_SIZE_CHARS * 3/4 / 1024)}KB.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-6">
           <div className="space-y-2">
-            <Label htmlFor="logoUrl">Logo Image URL</Label>
+            <Label htmlFor="logoFile">Upload Logo Image</Label>
             <Input
-              id="logoUrl"
-              type="url"
-              value={logoUrlInput}
-              onChange={(e) => setLogoUrlInput(e.target.value)}
-              placeholder="https://example.com/logo.png"
+              id="logoFile"
+              type="file"
+              accept="image/*"
+              ref={fileInputRef}
+              onChange={handleFileChange}
               disabled={isSubmitting}
+              className="text-sm"
             />
              <p className="text-xs text-muted-foreground">
-              Current logo: {settings?.logoUrl ? <a href={settings.logoUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:text-primary/80 truncate max-w-xs inline-block">{settings.logoUrl}</a> : "None set"}
+                Current logo: 
+                {logoPreview ? (
+                    <span className="ml-2 inline-block p-1 border rounded-md bg-muted align-middle">
+                        <Image src={logoPreview} alt="Current Logo Preview" width={40} height={40} className="h-10 w-auto object-contain"/>
+                    </span>
+                ) : (
+                    <span className="ml-2 text-muted-foreground italic">None set</span>
+                )}
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
-            <Button onClick={handleSaveLogo} disabled={isSubmitting || logoUrlInput === (settings?.logoUrl || "")} className="w-full sm:w-auto">
+            <Button 
+                onClick={handleSaveLogo} 
+                disabled={isSubmitting || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl} 
+                className="w-full sm:w-auto"
+            >
               {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save Logo URL
+              Save New Logo
             </Button>
-             <Button onClick={handleClearLogo} variant="outline" disabled={isSubmitting || !settings?.logoUrl} className="w-full sm:w-auto">
+             <Button 
+                onClick={handleClearLogo} 
+                variant="outline" 
+                disabled={isSubmitting || !settings?.logoUrl} 
+                className="w-full sm:w-auto text-destructive hover:text-destructive"
+            >
               {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Clear Logo
+              <Trash2 className="mr-2 h-4 w-4"/>
+              Clear Current Logo
             </Button>
           </div>
         </CardContent>
