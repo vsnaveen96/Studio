@@ -11,21 +11,24 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud } from "lucide-react";
+import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2 } from "lucide-react";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const MAX_LOGO_SIZE_CHARS = 15000; // Approx 11KB for base64 logo
 
 export default function SiteSettingsPage() {
   const { currentUser, loading: authLoading } = useAuth();
-  const { settings, loadingSettings, updateLogoUrl } = useSiteSettings();
+  const { settings, loadingSettings, updateLogoUrl, updateGoogleDriveDocFolderUrl } = useSiteSettings();
   const router = useRouter();
   const { toast } = useToast();
 
   const [stagedLogoBase64, setStagedLogoBase64] = useState<string | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmittingLogo, setIsSubmittingLogo] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [googleDriveUrl, setGoogleDriveUrl] = useState<string>("");
+  const [isSubmittingDriveUrl, setIsSubmittingDriveUrl] = useState(false);
 
   useEffect(() => {
     if (!authLoading && (!currentUser || currentUser.email !== CEO_EMAIL)) {
@@ -35,12 +38,13 @@ export default function SiteSettingsPage() {
   }, [currentUser, authLoading, router, toast]);
 
   useEffect(() => {
-    if (settings?.logoUrl) {
-      setLogoPreview(settings.logoUrl);
+    if (settings) {
+      setLogoPreview(settings.logoUrl || null);
+      setGoogleDriveUrl(settings.googleDriveDocFolderUrl || "");
     } else {
       setLogoPreview(null);
+      setGoogleDriveUrl("");
     }
-    // Clear any staged logo when settings load/change initially
     setStagedLogoBase64(null); 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -76,19 +80,17 @@ export default function SiteSettingsPage() {
             duration: Infinity, 
           });
           setStagedLogoBase64(null);
-          // Revert preview to current site settings logo if upload fails or is too large
           setLogoPreview(settings?.logoUrl || null); 
           if (fileInputRef.current) {
             fileInputRef.current.value = "";
           }
         } else {
           setStagedLogoBase64(base64String);
-          setLogoPreview(base64String); // Update preview with the new staged logo
+          setLogoPreview(base64String);
         }
       };
       reader.readAsDataURL(file);
     } else {
-        // If file selection is cancelled, reset staged logo and revert preview
         setStagedLogoBase64(null);
         setLogoPreview(settings?.logoUrl || null);
     }
@@ -108,38 +110,28 @@ export default function SiteSettingsPage() {
         toast({ title: "No Change", description: "The new logo is the same as the current one." });
         return;
     }
-    // If stagedLogoBase64 is null, it means user hasn't picked a new file,
-    // so we are not saving anything unless they are clearing an existing logo.
-    // That case is handled by handleClearLogo or if they picked a file then cleared it.
     if (!stagedLogoBase64 && settings?.logoUrl) {
          toast({ title: "No New Logo", description: "Please select a new logo file to upload or clear the existing one.", variant: "default" });
          return;
     }
 
-    
-    setIsSubmitting(true);
+    setIsSubmittingLogo(true);
     try {
-      // If stagedLogoBase64 is null here, it means the user cleared the file input after selecting one,
-      // but we still want to save if the original state was different.
-      // However, save should primarily be for uploading a *new* base64.
-      // If stagedLogoBase64 is null, and they want to save it as null (clear), that's handleClearLogo.
-      // This button is really "Save Staged Logo".
       if (!stagedLogoBase64) {
         toast({ title: "No Logo Selected", description: "Please select a logo file to save.", variant: "destructive" });
-        setIsSubmitting(false);
+        setIsSubmittingLogo(false);
         return;
       }
       await updateLogoUrl(stagedLogoBase64);
-      // Settings context will auto-update, no need to manually set here
       toast({ title: "Logo Updated", description: "The site logo has been changed." });
-      setStagedLogoBase64(null); // Clear staged after successful save
+      setStagedLogoBase64(null); 
       if (fileInputRef.current) {
-        fileInputRef.current.value = ""; // Reset file input
+        fileInputRef.current.value = ""; 
       }
     } catch (error) {
       // Error toast is handled within updateLogoUrl
     } finally {
-      setIsSubmitting(false);
+      setIsSubmittingLogo(false);
     }
   };
   
@@ -152,9 +144,9 @@ export default function SiteSettingsPage() {
       toast({ title: "No Logo Set", description: "There is no logo currently set to clear." });
       return;
     }
-    setIsSubmitting(true);
+    setIsSubmittingLogo(true);
     try {
-      await updateLogoUrl(""); // Pass empty string to signal clearing
+      await updateLogoUrl(""); 
       toast({ title: "Logo Cleared", description: "The site logo has been removed." });
       setLogoPreview(null); 
       setStagedLogoBase64(null);
@@ -164,7 +156,54 @@ export default function SiteSettingsPage() {
     } catch (error) {
       // Error handling in updateLogoUrl
     } finally {
-      setIsSubmitting(false);
+      setIsSubmittingLogo(false);
+    }
+  };
+
+  const handleSaveDriveUrl = async () => {
+    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+      toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
+      return;
+    }
+    // Basic URL validation (optional, can be more robust)
+    if (googleDriveUrl.trim() && !googleDriveUrl.startsWith('https://')) {
+        toast({ title: "Invalid URL", description: "Please enter a valid Google Drive folder URL (starting with https://).", variant: "destructive" });
+        return;
+    }
+    if (googleDriveUrl.trim() === (settings?.googleDriveDocFolderUrl || "").trim()) {
+        toast({ title: "No Change", description: "The Google Drive URL is the same as the current one." });
+        return;
+    }
+
+    setIsSubmittingDriveUrl(true);
+    try {
+        await updateGoogleDriveDocFolderUrl(googleDriveUrl.trim());
+        toast({ title: "Google Drive URL Updated", description: "The Google Drive folder URL has been saved." });
+    } catch (error) {
+        // Error toast is handled within updateGoogleDriveDocFolderUrl
+    } finally {
+        setIsSubmittingDriveUrl(false);
+    }
+  };
+
+  const handleClearDriveUrl = async () => {
+    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+      toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
+      return;
+    }
+    if (!settings?.googleDriveDocFolderUrl) {
+      toast({ title: "No URL Set", description: "There is no Google Drive URL currently set to clear." });
+      return;
+    }
+    setIsSubmittingDriveUrl(true);
+    try {
+      await updateGoogleDriveDocFolderUrl("");
+      toast({ title: "Google Drive URL Cleared", description: "The Google Drive folder URL has been removed." });
+      setGoogleDriveUrl("");
+    } catch (error) {
+      // Error handling
+    } finally {
+      setIsSubmittingDriveUrl(false);
     }
   };
 
@@ -183,7 +222,7 @@ export default function SiteSettingsPage() {
         <SettingsIcon className="h-8 w-8 text-primary" />
         <h1 className="text-3xl font-bold tracking-tight">Site Settings</h1>
       </div>
-      <Card>
+      <Card className="mb-8">
         <CardHeader>
           <CardTitle className="flex items-center">
             <UploadCloud className="mr-2 h-5 w-5 text-primary" />
@@ -202,7 +241,7 @@ export default function SiteSettingsPage() {
               accept="image/*"
               ref={fileInputRef}
               onChange={handleFileChange}
-              disabled={isSubmitting}
+              disabled={isSubmittingLogo}
               className="text-sm"
             />
              <p className="text-xs text-muted-foreground">
@@ -219,26 +258,80 @@ export default function SiteSettingsPage() {
           <div className="flex flex-col sm:flex-row gap-2">
             <Button 
                 onClick={handleSaveLogo} 
-                disabled={isSubmitting || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl} 
+                disabled={isSubmittingLogo || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl} 
                 className="w-full sm:w-auto"
             >
-              {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save New Logo
             </Button>
              <Button 
                 onClick={handleClearLogo} 
                 variant="outline" 
-                disabled={isSubmitting || !settings?.logoUrl} 
+                disabled={isSubmittingLogo || !settings?.logoUrl} 
                 className="w-full sm:w-auto text-destructive hover:text-destructive"
             >
-              {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               <Trash2 className="mr-2 h-4 w-4"/>
               Clear Current Logo
             </Button>
           </div>
         </CardContent>
       </Card>
-      {/* Add more settings sections here in the future */}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center">
+            <Link2 className="mr-2 h-5 w-5 text-primary" />
+            Google Drive Document Folder
+          </CardTitle>
+          <CardDescription>
+            Set the main Google Drive folder URL where project documents will be stored.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="space-y-2">
+            <Label htmlFor="driveUrl">Google Drive Folder URL</Label>
+            <Input
+              id="driveUrl"
+              type="url"
+              value={googleDriveUrl}
+              onChange={(e) => setGoogleDriveUrl(e.target.value)}
+              placeholder="https://drive.google.com/drive/folders/your-folder-id"
+              disabled={isSubmittingDriveUrl}
+              className="text-sm"
+            />
+             <p className="text-xs text-muted-foreground">
+                Current URL: {settings?.googleDriveDocFolderUrl ? (
+                    <a href={settings.googleDriveDocFolderUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
+                        {settings.googleDriveDocFolderUrl}
+                    </a>
+                ) : (
+                    <span className="ml-1 text-muted-foreground italic">None set</span>
+                )}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button 
+                onClick={handleSaveDriveUrl} 
+                disabled={isSubmittingDriveUrl || googleDriveUrl.trim() === (settings?.googleDriveDocFolderUrl || "").trim()} 
+                className="w-full sm:w-auto"
+            >
+              {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Drive URL
+            </Button>
+            <Button 
+                onClick={handleClearDriveUrl} 
+                variant="outline" 
+                disabled={isSubmittingDriveUrl || !settings?.googleDriveDocFolderUrl} 
+                className="w-full sm:w-auto text-destructive hover:text-destructive"
+            >
+              {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              <Trash2 className="mr-2 h-4 w-4"/>
+              Clear Drive URL
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
