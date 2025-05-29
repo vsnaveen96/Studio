@@ -18,7 +18,6 @@ export const DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS: Project['docCategoryA
   'dev_meetings': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'testing': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'closure': ['CGO'],
-  // 'invoices' is CEO only by UI logic
 };
 
 
@@ -54,7 +53,7 @@ export const getUsers = async (): Promise<User[]> => {
       return Object.keys(usersData).map(key => ({
         id: key,
         ...usersData[key],
-        roles: usersData[key].roles || [], // Ensure roles is always an array
+        roles: usersData[key].roles || [], 
       } as User));
     }
     return [];
@@ -62,7 +61,7 @@ export const getUsers = async (): Promise<User[]> => {
     console.error("Error fetching users from RTDB:", error);
     if (error.code === 'PERMISSION_DENIED') {
        console.error("RTDB Permission denied while fetching users. Ensure database rules allow access.");
-       throw error; // Re-throw so UI can potentially handle it
+       throw error; 
     }
     return [];
   }
@@ -80,7 +79,7 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
     console.error(`Error fetching user ${userId} from RTDB:`, error);
      if (error.code === 'PERMISSION_DENIED') {
        console.error(`RTDB Permission denied fetching user ${userId}.`);
-       throw error; // Re-throw
+       throw error; 
     }
   }
   return undefined;
@@ -151,14 +150,11 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
     const targetUser = { id: targetUserId, ...snapshot.val() } as User;
 
     if (targetUser.email === CEO_EMAIL && targetUser.roles?.includes('CEO')) {
-      // If we allow CEO to change their role, we still need to protect the main admin account
-      // This check might need adjustment based on how "primary CEO" is defined if roles are mutable
       throw new Error("Primary CEO account (identified by email and CEO role) cannot be deleted from here.");
     }
 
     const updates: Record<string, any> = {};
     
-    // Unassign tasks
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(targetUserId));
     const tasksSnapshot = await get(tasksQuery);
     if (tasksSnapshot.exists()) {
@@ -167,7 +163,6 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
       });
     }
     
-    // Remove from groups members and update createdBy
     const groupsSnapshot = await get(dbRef(db, 'groups'));
     if (groupsSnapshot.exists()) {
         groupsSnapshot.forEach(groupSnapshot => {
@@ -182,7 +177,6 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
         });
     }
 
-    // Remove from projects members and update createdBy
     const projectsSnapshot = await get(dbRef(db, 'projects'));
     if (projectsSnapshot.exists()) {
         projectsSnapshot.forEach(projectSnapshot => {
@@ -197,7 +191,6 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
         });
     }
     
-    // Delete user record
     updates[`/users/${targetUserId}`] = null; 
 
     await update(dbRef(db), updates);
@@ -230,11 +223,10 @@ export const getGroups = async (currentUser: User | null): Promise<Group[]> => {
         if (!group.memberAccess || group.memberAccess === 'all') return true; 
         if (group.memberAccess === 'only_me') return group.createdBy === currentUser.id;
         if (group.memberAccess === 'selected') {
-            // Creator should always have access if it's 'selected' type, even if not in members array explicitly (though they should be)
             if (group.createdBy === currentUser.id) return true; 
             return Array.isArray(group.members) && group.members.includes(currentUser.id);
         }
-        return false; // Should not happen if memberAccess is one of the defined types
+        return false; 
       }).sort((a, b) => a.name.localeCompare(b.name));
     }
     return [];
@@ -292,8 +284,8 @@ export const addGroup = async (
     membersToStore = finalSelectedIds.length > 0 ? [...new Set(finalSelectedIds)] : null;
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
-  } else { // 'all'
-    membersToStore = null; // Explicitly null for 'all' to remove the members field if it existed
+  } else { 
+    membersToStore = null; 
   }
 
   const newGroupData: Omit<Group, 'id'> = {
@@ -301,14 +293,14 @@ export const addGroup = async (
     description: description || "",
     createdBy: creatorUserId,
     memberAccess: memberAccess,
-    members: membersToStore === null ? undefined : membersToStore, // Store undefined if null, RTDB deletes field
+    members: membersToStore === null ? undefined : membersToStore, 
   };
   try {
     await set(newGroupRef, newGroupData);
     return { 
         id: newGroupId, 
         ...newGroupData, 
-        members: membersToStore || [], // Return with empty array for consistency in app type if null was stored
+        members: membersToStore || [], 
     }; 
   } catch (error: any) {
     console.error(`Error adding group ${groupName} to RTDB:`, error);
@@ -355,7 +347,7 @@ export const editGroup = async (
       } else if (newMemberAccess === 'all') {
         membersToStore = null; 
       }
-      updates.members = membersToStore === null ? undefined : membersToStore; // Store undefined to delete field if null
+      updates.members = membersToStore === null ? null : membersToStore; 
     }
 
 
@@ -461,14 +453,12 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     if (projectSnapshot.exists()) {
       let projectData = projectSnapshot.val();
       
-      // Ensure columns exist, default if not (and update DB if they were missing)
       projectData = await ensureProjectHasColumns({ id: projectId, ...projectData } as Project);
 
       return {
         id: projectId,
         ...projectData,
         members: projectData.members || [],
-        // columns are now ensured by ensureProjectHasColumns
         docCategoryAccess: projectData.docCategoryAccess || DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS,
         createdBy: projectData.createdBy,
         createdAt: projectData.createdAt || 0,
@@ -582,7 +572,7 @@ export const editProject = async (
     if (currentUser.email === CEO_EMAIL) {
       canEdit = true;
     } else if (currentUser.roles?.includes('CTO')) {
-       if (projectData.createdBy === currentUser.id || (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) ) {
+       if ( (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) ) { // CTO can edit projects in Saraswate Projects group
          canEdit = true;
        }
     }
@@ -676,7 +666,7 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     if (currentUser.email === CEO_EMAIL) {
       canDelete = true;
     } else if (currentUser.roles?.includes('CTO')) {
-      if (projectData.createdBy === currentUser.id || (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) ) {
+      if ( (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) ) {
           canDelete = true;
       } 
     }
@@ -899,7 +889,7 @@ export const getTasksByProjectId = async (projectId: string): Promise<Task[]> =>
       const tasksData = snapshot.val();
       return Object.keys(tasksData)
         .map(key => ({ id: key, ...tasksData[key] } as Task))
-        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); // Sort oldest first for Kanban display order
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
     }
     return [];
   } catch (error: any) {
@@ -1038,7 +1028,7 @@ export const addAnnouncement = async (
     finalTargetUserIds = selectedUserIds || [];
   }
 
-  const notificationPayloadBase: Partial<UserNotification> = { // Made partial to satisfy Omit
+  const notificationPayloadBase: Partial<UserNotification> = { 
     type: 'announcement',
     title: "New Announcement",
     messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
@@ -1320,27 +1310,31 @@ export const addProjectDocumentMetadata = async (
   categoryId: string,
   documentData: Pick<ProjectDocument, 'fileName' | 'description' | 'uploadedBy' | 'uploadedByName'>
 ): Promise<ProjectDocument> => {
-  const categoryDocsRef = dbRef(db, `project_documents/${projectId}/${categoryId}`);
-  const newDocRef = push(categoryDocsRef);
+  const docsMetadataPath = `project_documents/${projectId}/${categoryId}`;
+  const newDocRef = push(dbRef(db, docsMetadataPath));
   const newDocId = newDocRef.key;
-  if (!newDocId) throw new Error("Failed to generate document ID for metadata.");
 
-  const initialDocPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'downloadURL' | 'gDriveFileId'> & { uploadedAt: object, status?: string, downloadURL?: string } = {
+  if (!newDocId) {
+    throw new Error("Failed to generate document ID for metadata.");
+  }
+
+  const initialDocPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'downloadURL' | 'gDriveFileId'> & { uploadedAt: object, status: string, downloadURL: string } = {
     fileName: documentData.fileName,
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: serverTimestamp(),
     status: "processing", 
-    downloadURL: "pending_gdrive_creation", 
+    downloadURL: "placeholder_link_pending_gdrive_creation", 
   };
   if (documentData.description && documentData.description.trim()) {
     initialDocPayload.description = documentData.description.trim();
   }
   
   await set(newDocRef, initialDocPayload); 
+  console.log(`[addProjectDocumentMetadata] Initial metadata saved to RTDB for docId: ${newDocId}`);
+
 
   try {
-    console.log("[addProjectDocumentMetadata] Fetching site settings for Apps Script URL...");
     const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
     const siteSettings = siteSettingsSnapshot.exists() ? siteSettingsSnapshot.val() as SiteSettings : null;
     const appsScriptUrl = siteSettings?.appsScriptWebAppUrl;
@@ -1374,36 +1368,51 @@ export const addProjectDocumentMetadata = async (
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error(`[addProjectDocumentMetadata] Apps Script call failed: ${response.status} ${response.statusText}. Response text: ${errorText}`);
-        await update(newDocRef, { status: "failed_gdrive_creation", error: `Apps Script HTTP Error: ${response.status} ${errorText.substring(0,200)}` });
+        const errorMessage = `Apps Script HTTP Error: ${response.status} ${errorText.substring(0,200)}`;
+        console.error(`[addProjectDocumentMetadata] Apps Script call failed: ${errorMessage}`);
+        await update(newDocRef, { status: "failed_gdrive_creation", error: errorMessage });
+        throw new Error("Failed to trigger document creation in Google Drive. Response not OK.");
       } else {
         const appsScriptResponse = await response.json();
         console.log("[addProjectDocumentMetadata] Response from Apps Script:", appsScriptResponse);
         if (appsScriptResponse.status === 'error') {
-            console.error(`[addProjectDocumentMetadata] Apps Script reported an error: ${appsScriptResponse.message}`);
-            await update(newDocRef, { status: "failed_gdrive_creation", error: `Apps Script Internal Error: ${String(appsScriptResponse.message).substring(0,200)}` });
+            const scriptErrorMessage = `Apps Script Internal Error: ${String(appsScriptResponse.message).substring(0,200)}`;
+            console.error(`[addProjectDocumentMetadata] Apps Script reported an error: ${scriptErrorMessage}`);
+            await update(newDocRef, { status: "failed_gdrive_creation", error: scriptErrorMessage });
+            throw new Error("Google Apps Script reported an error during document creation.");
         }
+        // Success - Apps Script will update Firebase directly with the real downloadURL and status: "completed"
+        console.log("[addProjectDocumentMetadata] Apps Script call successful. Script should update Firebase with the real link.");
       }
     } else {
-      console.warn("[addProjectDocumentMetadata] Apps Script Web App URL not configured in site settings. Document creation in Drive will not be triggered.");
-      await update(newDocRef, { status: "pending_configuration", downloadURL: "apps_script_url_not_set" });
+      const noUrlMessage = "Apps Script Web App URL not configured in site settings. Document creation in Drive not triggered.";
+      console.warn(`[addProjectDocumentMetadata] ${noUrlMessage}`);
+      await update(newDocRef, { status: "pending_configuration", downloadURL: "apps_script_url_not_set", error: noUrlMessage });
+      // Depending on desired behavior, you might throw an error here or let it proceed with a placeholder link.
+      // For now, we'll let it proceed so metadata is saved, but it's not ideal.
     }
   } catch (error: any) {
-    let errorDetails = `Client-side error during Apps Script call: ${String(error.message || error).substring(0,200)}`;
+    let errorDetails: string;
     if (error.name === 'TypeError' && error.message.toLowerCase().includes('failed to fetch')) {
         errorDetails = "[addProjectDocumentMetadata] 'Failed to fetch' error. This is a NETWORK or CORS issue. \n" +
             "IMPERATIVE: CHECK THESE ON YOUR GOOGLE APPS SCRIPT:\n" +
             "1. Web App DEPLOYMENT -> 'Who has access': MUST BE 'Anyone' or 'Anyone, even anonymous'.\n" +
             "2. Code.gs -> 'doPost(e)' function: MUST RETURN 'Access-Control-Allow-Origin' header. Example: output.setHeader('Access-Control-Allow-Origin', '*');\n" +
             "3. DEPLOYMENT: After ANY Code.gs change, you MUST deploy a NEW VERSION of the web app.\n" +
-            "4. EXECUTION LOGS: Check Google Apps Script Execution Logs for server-side errors when called from your website.\n" +
+            "4. EXECUTION LOGS: Check Google Apps Script Execution Logs for server-side errors (like 'No POST data received').\n" +
             "5. URL: Verify the Web App URL in Site Settings is the correct '/exec' URL from the LATEST deployment.";
-        console.error(errorDetails);
+        console.error(errorDetails); // This detailed message will be logged to the browser console.
     } else {
+      errorDetails = `Client-side error during Apps Script call: ${String(error.message || error).substring(0,200)}`;
       console.error("[addProjectDocumentMetadata] CRITICAL: Error during Apps Script call or processing: ", error); 
     }
-    await update(newDocRef, { status: "failed_gdrive_creation", error: errorDetails });
-    throw new Error("Failed to trigger document creation. Check browser console for details.");
+    // Attempt to update the status in Firebase even if the fetch call fails
+    try {
+      await update(newDocRef, { status: "failed_gdrive_creation", error: errorDetails });
+    } catch (updateError) {
+      console.error("[addProjectDocumentMetadata] Failed to update error status in Firebase after fetch error:", updateError);
+    }
+    throw new Error(`Failed to trigger document creation due to: ${error.message || "Unknown fetch error"}. Check browser console for details.`);
   }
   
   const snapshot = await get(newDocRef);
@@ -1446,6 +1455,9 @@ export const deleteProjectDocumentMetadata = async (
   categoryId: string,
   documentId: string
 ): Promise<void> => {
+  // Note: This only deletes the metadata from RTDB.
+  // Actual file deletion from Drive would need a backend/Apps Script call,
+  // potentially using the gDriveFileId stored in the metadata.
   const docRef = dbRef(db, `project_documents/${projectId}/${categoryId}/${documentId}`);
   try {
     await remove(docRef);
