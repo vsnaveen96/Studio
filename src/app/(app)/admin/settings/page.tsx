@@ -11,14 +11,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2 } from "lucide-react";
+import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2 } from "lucide-react";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const MAX_LOGO_SIZE_CHARS = 15000; // Approx 11KB for base64 logo
 
 export default function SiteSettingsPage() {
   const { currentUser, loading: authLoading } = useAuth();
-  const { settings, loadingSettings, updateLogoUrl, updateGoogleDriveDocFolderUrl } = useSiteSettings();
+  const { settings, loadingSettings, updateLogoUrl, updateGoogleDriveDocFolderUrl, updateAppsScriptWebAppUrl } = useSiteSettings();
   const router = useRouter();
   const { toast } = useToast();
 
@@ -29,6 +29,10 @@ export default function SiteSettingsPage() {
 
   const [googleDriveUrl, setGoogleDriveUrl] = useState<string>("");
   const [isSubmittingDriveUrl, setIsSubmittingDriveUrl] = useState(false);
+
+  const [appsScriptUrl, setAppsScriptUrl] = useState<string>("");
+  const [isSubmittingAppsScriptUrl, setIsSubmittingAppsScriptUrl] = useState(false);
+
 
   useEffect(() => {
     if (!authLoading && (!currentUser || currentUser.email !== CEO_EMAIL)) {
@@ -41,9 +45,11 @@ export default function SiteSettingsPage() {
     if (settings) {
       setLogoPreview(settings.logoUrl || null);
       setGoogleDriveUrl(settings.googleDriveDocFolderUrl || "");
+      setAppsScriptUrl(settings.appsScriptWebAppUrl || "");
     } else {
       setLogoPreview(null);
       setGoogleDriveUrl("");
+      setAppsScriptUrl("");
     }
     setStagedLogoBase64(null); 
     if (fileInputRef.current) {
@@ -165,7 +171,6 @@ export default function SiteSettingsPage() {
       toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
       return;
     }
-    // Basic URL validation (optional, can be more robust)
     if (googleDriveUrl.trim() && !googleDriveUrl.startsWith('https://')) {
         toast({ title: "Invalid URL", description: "Please enter a valid Google Drive folder URL (starting with https://).", variant: "destructive" });
         return;
@@ -204,6 +209,52 @@ export default function SiteSettingsPage() {
       // Error handling
     } finally {
       setIsSubmittingDriveUrl(false);
+    }
+  };
+
+  const handleSaveAppsScriptUrl = async () => {
+    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+      toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
+      return;
+    }
+    if (appsScriptUrl.trim() && !appsScriptUrl.startsWith('https://script.google.com/macros/s/')) {
+        toast({ title: "Invalid URL", description: "Please enter a valid Google Apps Script Web App URL.", variant: "destructive" });
+        return;
+    }
+    if (appsScriptUrl.trim() === (settings?.appsScriptWebAppUrl || "").trim()) {
+        toast({ title: "No Change", description: "The Web App URL is the same as the current one." });
+        return;
+    }
+
+    setIsSubmittingAppsScriptUrl(true);
+    try {
+        await updateAppsScriptWebAppUrl(appsScriptUrl.trim());
+        toast({ title: "Apps Script URL Updated", description: "The Google Apps Script Web App URL has been saved." });
+    } catch (error) {
+        // Error toast is handled within updateAppsScriptWebAppUrl
+    } finally {
+        setIsSubmittingAppsScriptUrl(false);
+    }
+  };
+
+  const handleClearAppsScriptUrl = async () => {
+    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+      toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
+      return;
+    }
+    if (!settings?.appsScriptWebAppUrl) {
+      toast({ title: "No URL Set", description: "There is no Web App URL currently set to clear." });
+      return;
+    }
+    setIsSubmittingAppsScriptUrl(true);
+    try {
+      await updateAppsScriptWebAppUrl("");
+      toast({ title: "Apps Script URL Cleared", description: "The Google Apps Script Web App URL has been removed." });
+      setAppsScriptUrl("");
+    } catch (error) {
+      // Error handling
+    } finally {
+      setIsSubmittingAppsScriptUrl(false);
     }
   };
 
@@ -278,7 +329,7 @@ export default function SiteSettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="mb-8">
         <CardHeader>
           <CardTitle className="flex items-center">
             <Link2 className="mr-2 h-5 w-5 text-primary" />
@@ -328,6 +379,61 @@ export default function SiteSettingsPage() {
               {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               <Trash2 className="mr-2 h-4 w-4"/>
               Clear Drive URL
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center">
+            <Tv2 className="mr-2 h-5 w-5 text-primary" />
+            Google Apps Script Web App
+          </CardTitle>
+          <CardDescription>
+            Set the URL for the Google Apps Script Web App that handles document creation in Drive.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="space-y-2">
+            <Label htmlFor="appsScriptUrl">Web App URL</Label>
+            <Input
+              id="appsScriptUrl"
+              type="url"
+              value={appsScriptUrl}
+              onChange={(e) => setAppsScriptUrl(e.target.value)}
+              placeholder="https://script.google.com/macros/s/your-deployment-id/exec"
+              disabled={isSubmittingAppsScriptUrl}
+              className="text-sm"
+            />
+             <p className="text-xs text-muted-foreground">
+                Current URL: {settings?.appsScriptWebAppUrl ? (
+                    <a href={settings.appsScriptWebAppUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
+                        {settings.appsScriptWebAppUrl}
+                    </a>
+                ) : (
+                    <span className="ml-1 text-muted-foreground italic">None set</span>
+                )}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button 
+                onClick={handleSaveAppsScriptUrl} 
+                disabled={isSubmittingAppsScriptUrl || appsScriptUrl.trim() === (settings?.appsScriptWebAppUrl || "").trim()} 
+                className="w-full sm:w-auto"
+            >
+              {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Web App URL
+            </Button>
+            <Button 
+                onClick={handleClearAppsScriptUrl} 
+                variant="outline" 
+                disabled={isSubmittingAppsScriptUrl || !settings?.appsScriptWebAppUrl} 
+                className="w-full sm:w-auto text-destructive hover:text-destructive"
+            >
+              {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              <Trash2 className="mr-2 h-4 w-4"/>
+              Clear Web App URL
             </Button>
           </div>
         </CardContent>

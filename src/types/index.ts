@@ -138,16 +138,18 @@ export interface ProjectDocument {
   projectId: string;
   categoryId: string; 
   fileName: string;   
-  downloadURL: string;  // This will now store the Google Drive file link
+  downloadURL: string;  // This will store the Google Drive file link or a placeholder
   description?: string;
   uploadedBy: string;   
   uploadedByName: string; 
   uploadedAt: number;   
-  fileType?: string;    // Optional: user might specify or it could be inferred
-  fileSize?: number;    // Optional: user might specify
+  fileType?: string;    // Optional
+  fileSize?: number;    // Optional
+  gDriveFileId?: string; // Optional: To store the actual Google Drive file ID
 }
 
 export interface SiteSettings {
   logoUrl?: string | null;
-  googleDriveDocFolderUrl?: string | null; // Added for Google Drive folder URL
+  googleDriveDocFolderUrl?: string | null;
+  appsScriptWebAppUrl?: string | null; // Added for Apps Script Web App URL
 }

@@ -13,7 +13,8 @@ interface SiteSettingsContextType {
   settings: SiteSettings | null;
   loadingSettings: boolean;
   updateLogoUrl: (newLogoUrl: string) => Promise<void>;
-  updateGoogleDriveDocFolderUrl: (newFolderUrl: string) => Promise<void>; // Added
+  updateGoogleDriveDocFolderUrl: (newFolderUrl: string) => Promise<void>;
+  updateAppsScriptWebAppUrl: (newUrl: string) => Promise<void>; // Added
 }
 
 export const SiteSettingsContext = createContext<SiteSettingsContextType | undefined>(undefined);
@@ -21,18 +22,19 @@ export const SiteSettingsContext = createContext<SiteSettingsContextType | undef
 const DEFAULT_SITE_SETTINGS: SiteSettings = {
   logoUrl: null,
   googleDriveDocFolderUrl: null,
+  appsScriptWebAppUrl: null, // Added
 };
 
 export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
   const [settings, setSettings] = useState<SiteSettings | null>(DEFAULT_SITE_SETTINGS);
   const [loadingSettings, setLoadingSettings] = useState(true);
   const { toast } = useToast();
-  const { loading: authLoading, currentUser } = useAuth();
+  const { loading: authLoading } = useAuth(); // Removed currentUser as direct dependency for fetching
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
 
-    if (authLoading) {
+    if (authLoading) { // Wait for auth to resolve, but don't require currentUser for this listener
       setLoadingSettings(true);
       return;
     }
@@ -47,12 +49,12 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
       setLoadingSettings(false);
     }, (error: any) => {
       console.error("SiteSettingsContext: Error fetching site settings:", error);
-      if (error.code === 'PERMISSION_DENIED' && !currentUser) { 
-        console.warn("SiteSettingsContext: Permission denied for public read of site_settings. Logo might not appear on login page.");
-      } else if (error.code === 'PERMISSION_DENIED' && currentUser) {
-        toast({
-          title: "Access Denied",
-          description: "You don't have permission to read site settings.",
+      if (error.code === 'PERMISSION_DENIED') { 
+        // This might happen if rules are not yet public or if there's a temporary issue
+        console.warn("SiteSettingsContext: Permission denied for read of site_settings. Ensure rules allow public read if needed for login page logo.");
+         toast({
+          title: "Settings Access Issue",
+          description: "Could not load site settings due to permissions. Default settings will be used.",
           variant: "destructive"
         });
       } else {
@@ -71,7 +73,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         unsubscribe();
       }
     };
-  }, [authLoading, currentUser, toast]);
+  }, [authLoading, toast]); // Removed currentUser from dependency array
 
   const updateLogoUrl = useCallback(async (newLogoUrl: string) => {
     const updates: Partial<SiteSettings> = { logoUrl: newLogoUrl.trim() === "" ? null : newLogoUrl.trim() };
@@ -95,8 +97,25 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [toast]);
 
+  const updateAppsScriptWebAppUrl = useCallback(async (newUrl: string) => {
+    const updates: Partial<SiteSettings> = { appsScriptWebAppUrl: newUrl.trim() === "" ? null : newUrl.trim() };
+    try {
+      await update(dbRef(db, 'site_settings'), updates);
+    } catch (error: any) {
+      console.error("SiteSettingsContext: Error updating Apps Script Web App URL:", error);
+      toast({ title: "Error Updating Web App URL", description: `Failed to update Apps Script Web App URL: ${error.message}`, variant: "destructive" });
+      throw error;
+    }
+  }, [toast]);
+
   return (
-    <SiteSettingsContext.Provider value={{ settings, loadingSettings, updateLogoUrl, updateGoogleDriveDocFolderUrl }}>
+    <SiteSettingsContext.Provider value={{ 
+        settings, 
+        loadingSettings, 
+        updateLogoUrl, 
+        updateGoogleDriveDocFolderUrl,
+        updateAppsScriptWebAppUrl // Added
+    }}>
       {children}
     </SiteSettingsContext.Provider>
   );
