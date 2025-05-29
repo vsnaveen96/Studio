@@ -30,9 +30,22 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         setSettings({ logoUrl: null }); // Default if nothing in DB
       }
       setLoadingSettings(false);
-    }, (error) => {
+    }, (error: any) => {
       console.error("Error fetching site settings:", error);
-      toast({ title: "Error", description: "Could not load site settings.", variant: "destructive" });
+      if (error.code === 'PERMISSION_DENIED') {
+        toast({
+          title: "Access Denied",
+          description: "You do not have permission to access site settings. Please check Firebase rules.",
+          variant: "destructive",
+          duration: Infinity,
+        });
+      } else {
+        toast({
+          title: "Error Loading Settings",
+          description: "Could not load site settings.",
+          variant: "destructive"
+        });
+      }
       setSettings({ logoUrl: null });
       setLoadingSettings(false);
     });
@@ -45,11 +58,11 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     try {
       await update(dbRef(db, 'site_settings'), updates);
       // The onValue listener will update the local 'settings' state automatically.
-      toast({ title: "Success", description: "Site logo updated." });
+      // Toast moved to page level for more specific success/failure messages
     } catch (error: any) {
       console.error("Error updating site logo:", error);
-      toast({ title: "Error", description: `Failed to update logo: ${error.message}`, variant: "destructive" });
-      throw error; // Re-throw to allow calling component to handle UI state like loading
+      toast({ title: "Error Updating Logo", description: `Failed to update logo: ${error.message}`, variant: "destructive" });
+      throw error; 
     }
   }, [toast]);
 
