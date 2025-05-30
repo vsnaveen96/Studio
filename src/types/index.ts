@@ -3,7 +3,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  avatarUrl?: string | null; // Allow null for explicit clearing
+  avatarUrl?: string | null; 
   roles?: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[];
   dataAiHint?: string;
   createdBy?: string;
@@ -147,13 +147,13 @@ export interface ProjectDocument {
   projectId: string;
   categoryId: string;
   fileName: string;
-  downloadURL: string; // Google Drive file link or placeholder
+  downloadURL: string; 
   description?: string;
   uploadedBy: string;
   uploadedByName: string;
   uploadedAt: number;
-  fileType?: string;
-  fileSize?: number;
+  fileType?: string; // Optional: MIME type
+  fileSize?: number; // Optional: Size in bytes
   gDriveFileId?: string;
   status?: 'processing' | 'completed' | 'failed_gdrive_creation' | 'pending_configuration';
   error?: string;
@@ -163,7 +163,8 @@ export interface NotificationSetting {
   type: UserNotificationType;
   label: string;
   enabled: boolean;
-  // tone?: string; // Future: path to a tone file or identifier
+  toneDataUri?: string | null; // Base64 encoded audio data URI
+  toneFileName?: string; // Original filename of the tone
 }
 
 export interface SiteSettings {
