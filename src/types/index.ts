@@ -4,12 +4,12 @@ export interface User {
   name: string;
   email: string;
   avatarUrl?: string | null;
-  roles?: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[];
+  roles?: UserRole[]; // Changed from single role to array of roles
   dataAiHint?: string;
   createdBy?: string;
 }
 
-export type UserRole = (typeof ALL_AVAILABLE_ROLES)[number]; // Define UserRole from available roles
+export type UserRole = (typeof ALL_AVAILABLE_ROLES)[number]; 
 export const ALL_AVAILABLE_ROLES = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager'] as const;
 
 
@@ -49,7 +49,7 @@ export interface Task {
   description?: string;
   projectId: string;
   assignedTo?: string | null;
-  columnId: string;
+  columnId: string; // Changed from status
   dueDate?: string | null;
   createdAt?: number;
   commentCount?: number;
@@ -151,14 +151,14 @@ export interface ProjectDocument {
   projectId: string;
   categoryId: string;
   fileName: string;
-  downloadURL: string;
+  downloadURL: string; 
   description?: string | null;
   uploadedBy: string;
   uploadedByName: string;
   uploadedAt: number;
-  fileType?: string;
-  fileSize?: number;
-  gDriveFileId?: string;
+  fileType?: string;    // Optional
+  fileSize?: number;    // Optional
+  gDriveFileId?: string; // Optional: if you want to store the GDrive specific ID
   status?: 'processing' | 'completed' | 'failed_gdrive_creation' | 'pending_configuration';
   error?: string;
 }

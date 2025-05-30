@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users as UsersIcon, ShieldCheck, Edit3, Trash2, CalendarDays, Activity } from "lucide-react";
+import { Loader2, Users as UsersIcon, ShieldCheck, Edit3, Trash2, CalendarDays, Activity, ChevronLeft, ChevronRight, BarChart3 } from "lucide-react";
 import { EditUserDialog } from "@/components/admin/EditUserDialog";
 import {
   AlertDialog,
@@ -37,13 +37,21 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { format, parseISO } from "date-fns";
-import { siteConfig } from "@/config/site"; // Import siteConfig
+import { format, parseISO, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isSunday } from "date-fns";
+import { siteConfig } from "@/config/site";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { Badge } from "@/components/ui/badge";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
+
+interface DailyAttendanceSummary {
+  date: Date;
+  isSunday: boolean;
+  isPresent: boolean;
+  logCount: number;
+}
 
 export default function UserManagementPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -66,8 +74,8 @@ export default function UserManagementPage() {
 
   // Attendance States
   const [selectedUserIdForAttendance, setSelectedUserIdForAttendance] = useState<string>("");
-  const [selectedDateForAttendance, setSelectedDateForAttendance] = useState<Date | undefined>(new Date());
-  const [attendanceLogs, setAttendanceLogs] = useState<AttendanceLog[]>([]);
+  const [currentMonth, setCurrentMonth] = useState<Date>(startOfMonth(new Date()));
+  const [monthlyAttendanceData, setMonthlyAttendanceData] = useState<DailyAttendanceSummary[]>([]);
   const [isLoadingAttendance, setIsLoadingAttendance] = useState(false);
   const [activeTab, setActiveTab] = useState("userList");
 
@@ -79,11 +87,12 @@ export default function UserManagementPage() {
 
       const rolePriority = (userRoles: User['roles'] | undefined | null): number => {
         if (!userRoles || userRoles.length === 0) return 6; 
-        if (userRoles.includes('CEO')) return 0;
-        if (userRoles.includes('CGO')) return 1;
-        if (userRoles.includes('CTO')) return 2;
-        if (userRoles.includes('CRM Manager')) return 3;
-        if (userRoles.includes('Developer')) return 4;
+        const roles = Array.isArray(userRoles) ? userRoles : [userRoles];
+        if (roles.includes('CEO')) return 0;
+        if (roles.includes('CGO')) return 1;
+        if (roles.includes('CTO')) return 2;
+        if (roles.includes('CRM Manager')) return 3;
+        if (roles.includes('Developer')) return 4;
         return 5; 
       };
 
@@ -102,7 +111,7 @@ export default function UserManagementPage() {
 
       setUsers(allUsers);
       if (allUsers.length > 0 && !selectedUserIdForAttendance) {
-        setSelectedUserIdForAttendance(allUsers[0].id); // Default to first user for attendance
+        setSelectedUserIdForAttendance(allUsers[0].id); 
       }
     } catch (error) {
       console.error("Failed to fetch users:", error);
@@ -124,10 +133,10 @@ export default function UserManagementPage() {
   }, [currentUser, authLoading, router, toast, fetchUsers]);
 
 
-  const handleRolesChange = async (userId: string, newRoles: UserRole[] | null) => {
+  const handleRolesChange = async (userId: string, newRolesArray: UserRole[] | null) => {
     setUpdatingRolesForUserId(userId);
     try {
-      const updatedUser = await updateUserRoles(userId, newRoles || []); 
+      const updatedUser = await updateUserRoles(userId, newRolesArray || []); 
       if (updatedUser) {
         fetchUsers(); 
         toast({ title: "Roles Updated", description: `${updatedUser.name}'s roles updated.` });
@@ -211,26 +220,48 @@ export default function UserManagementPage() {
   };
 
   const handleFetchAttendance = async () => {
-    if (!selectedUserIdForAttendance || !selectedDateForAttendance) {
-      toast({ title: "Missing Selection", description: "Please select a user and a date.", variant: "destructive" });
+    if (!selectedUserIdForAttendance || !currentMonth) {
+      toast({ title: "Missing Selection", description: "Please select a user and a month.", variant: "destructive" });
       return;
     }
     setIsLoadingAttendance(true);
-    setAttendanceLogs([]); // Clear previous logs
-    try {
-      const dateString = format(selectedDateForAttendance, 'yyyy-MM-dd');
+    setMonthlyAttendanceData([]); 
+    
+    const daysInMonth = eachDayOfInterval({
+      start: startOfMonth(currentMonth),
+      end: endOfMonth(currentMonth)
+    });
+
+    const attendancePromises = daysInMonth.map(async (day) => {
+      const dateString = format(day, 'yyyy-MM-dd');
       const logs = await getAttendanceLogsForUserAndDate(selectedUserIdForAttendance, dateString);
-      setAttendanceLogs(logs);
-      if (logs.length === 0) {
-        toast({ title: "No Data", description: "No attendance logs found for the selected user and date." });
+      return {
+        date: day,
+        isSunday: isSunday(day),
+        isPresent: logs.length > 0,
+        logCount: logs.length,
+      };
+    });
+
+    try {
+      const results = await Promise.all(attendancePromises);
+      setMonthlyAttendanceData(results);
+      if (results.every(r => !r.isPresent && !r.isSunday)) {
+         toast({ title: "No Data", description: "No attendance activity found for the selected user and month." });
       }
     } catch (error) {
-      console.error("Failed to fetch attendance:", error);
-      toast({ title: "Error", description: "Failed to fetch attendance logs.", variant: "destructive" });
+      console.error("Failed to fetch monthly attendance:", error);
+      toast({ title: "Error", description: "Failed to fetch monthly attendance data.", variant: "destructive" });
     } finally {
       setIsLoadingAttendance(false);
     }
   };
+  
+  const chartData = monthlyAttendanceData.map(daySummary => ({
+    name: format(daySummary.date, 'd'), // Day of the month
+    Present: daySummary.isSunday ? 0 : (daySummary.isPresent ? 1 : 0), // 1 for present, 0 for absent (or Sunday)
+    // We could use logCount for a different type of chart if needed
+  }));
 
 
   if (authLoading || isLoading) {
@@ -360,15 +391,15 @@ export default function UserManagementPage() {
   const renderAttendanceTab = () => (
     <Card>
       <CardHeader>
-        <CardTitle>Attendance Report</CardTitle>
-        <CardDescription>View daily attendance logs for users.</CardDescription>
+        <CardTitle>Monthly Attendance Report</CardTitle>
+        <CardDescription>View monthly attendance logs for users. Sundays are holidays.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex flex-col sm:flex-row gap-4 items-end">
           <div className="flex-grow space-y-1.5">
             <Label htmlFor="attendanceUserSelect">Select User</Label>
             <Select value={selectedUserIdForAttendance} onValueChange={setSelectedUserIdForAttendance}>
-              <SelectTrigger id="attendanceUserSelect">
+              <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[300px]">
                 <SelectValue placeholder="Select a user" />
               </SelectTrigger>
               <SelectContent>
@@ -379,28 +410,43 @@ export default function UserManagementPage() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="attendanceDate">Select Date</Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant={"outline"}
-                  className="w-full sm:w-[280px] justify-start text-left font-normal"
-                >
-                  <CalendarDays className="mr-2 h-4 w-4" />
-                  {selectedDateForAttendance ? format(selectedDateForAttendance, "PPP") : <span>Pick a date</span>}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0">
-                <Calendar
-                  mode="single"
-                  selected={selectedDateForAttendance}
-                  onSelect={setSelectedDateForAttendance}
-                  initialFocus
-                />
-              </PopoverContent>
-            </Popover>
+            <Label>Select Month</Label>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant={"outline"}
+                    className="w-[200px] justify-start text-left font-normal"
+                  >
+                    <CalendarDays className="mr-2 h-4 w-4" />
+                    {format(currentMonth, "MMMM yyyy")}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0">
+                  <Calendar
+                    mode="single"
+                    selected={currentMonth}
+                    onSelect={(date) => {
+                      if (date) setCurrentMonth(startOfMonth(date));
+                    }}
+                    month={currentMonth}
+                    onMonthChange={setCurrentMonth}
+                    captionLayout="dropdown-buttons"
+                    fromYear={2020}
+                    toYear={new Date().getFullYear() + 1}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+              <Button variant="outline" size="icon" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
-          <Button onClick={handleFetchAttendance} disabled={isLoadingAttendance}>
+          <Button onClick={handleFetchAttendance} disabled={isLoadingAttendance} className="w-full sm:w-auto">
             {isLoadingAttendance && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             View Attendance
           </Button>
@@ -410,35 +456,78 @@ export default function UserManagementPage() {
           <div className="flex justify-center items-center py-10">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
-        ) : attendanceLogs.length > 0 ? (
-          <div className="space-y-3">
-            <h3 className="text-lg font-medium">
-              Logs for {users.find(u => u.id === selectedUserIdForAttendance)?.name} on {selectedDateForAttendance ? format(selectedDateForAttendance, "PPP") : ""}
+        ) : monthlyAttendanceData.length > 0 ? (
+          <div className="space-y-6">
+            <h3 className="text-xl font-semibold text-center">
+              Attendance for {users.find(u => u.id === selectedUserIdForAttendance)?.name} - {format(currentMonth, "MMMM yyyy")}
             </h3>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Event Type</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {attendanceLogs.map(log => (
-                  <TableRow key={log.id}>
-                    <TableCell>{format(new Date(log.timestamp), "p")}</TableCell>
-                    <TableCell className={log.type === 'login' ? 'text-green-600' : 'text-red-600'}>
-                      {log.type.charAt(0).toUpperCase() + log.type.slice(1)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            
+            {/* Graph Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center">
+                  <BarChart3 className="mr-2 h-5 w-5 text-primary"/> Presence Overview
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="h-[300px] p-2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} margin={{ top: 5, right: 20, left: -20, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                    <YAxis allowDecimals={false} tickFormatter={(value) => (value === 1 ? 'Present' : 'Absent')} ticks={[0,1]} domain={[0,1]}/>
+                    <Tooltip formatter={(value, name, props) => {
+                      const dayData = monthlyAttendanceData.find(d => format(d.date, 'd') === props.payload.name);
+                      if (dayData?.isSunday) return ["Holiday", name];
+                      return [value === 1 ? "Present" : "Absent", name];
+                    }}/>
+                    <Legend formatter={(value) => <span className="text-sm capitalize">{value}</span>} />
+                    <Bar dataKey="Present" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} barSize={20} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            {/* Daily Summary Table */}
+            <Card>
+              <CardHeader><CardTitle className="text-lg">Daily Log Summary</CardTitle></CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Day</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-center">Log Events</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {monthlyAttendanceData.map(summary => (
+                      <TableRow key={summary.date.toISOString()}>
+                        <TableCell>{format(summary.date, "MMM dd, yyyy")}</TableCell>
+                        <TableCell>{format(summary.date, "EEEE")}</TableCell>
+                        <TableCell>
+                          {summary.isSunday ? (
+                            <Badge variant="secondary" className="bg-gray-300 text-gray-700">Holiday</Badge>
+                          ) : summary.isPresent ? (
+                            <Badge variant="default" className="bg-green-500 hover:bg-green-600">Present</Badge>
+                          ) : (
+                            <Badge variant="destructive">Absent</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center">{summary.isSunday ? "-" : summary.logCount}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+            
           </div>
         ) : (
-          !isLoadingAttendance && <p className="text-center text-muted-foreground py-6">No attendance data found for the selected criteria, or click "View Attendance".</p>
+          !isLoadingAttendance && <p className="text-center text-muted-foreground py-6">No attendance data to display for the selected criteria. Click "View Attendance" to fetch.</p>
         )}
-        <p className="text-xs text-muted-foreground pt-4 border-t">
-          Note: This attendance system currently records manual login and logout events. Automatic session tracking and full/half day calculations are complex features ideally handled with server-side logic. This view provides a basic log of recorded events.
+         <p className="text-xs text-muted-foreground pt-4 border-t mt-6">
+          Note: This attendance system records manual login/logout events. Automatic session tracking, precise hour calculations, and full/half day determination are complex features ideally handled with server-side logic and are not fully implemented in this client-side view. The graph shows basic daily presence.
         </p>
       </CardContent>
     </Card>
@@ -503,3 +592,4 @@ export default function UserManagementPage() {
     </>
   );
 }
+
