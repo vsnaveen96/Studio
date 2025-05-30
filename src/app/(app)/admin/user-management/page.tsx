@@ -34,12 +34,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; // Added
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"; // Added
-import { Calendar } from "@/components/ui/calendar"; // Added
-import { Input } from "@/components/ui/input"; // Added
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"; // Added
-import { format, parseISO } from "date-fns"; // Added
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { format, parseISO } from "date-fns";
+import { siteConfig } from "@/config/site"; // Import siteConfig
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -248,7 +249,7 @@ export default function UserManagementPage() {
     <Card>
       <CardHeader>
         <CardTitle>Registered Users</CardTitle>
-        <CardDescription>Manage roles and accounts for users in {auth.app.name}.</CardDescription>
+        <CardDescription>Manage roles and accounts for users in {siteConfig.name}.</CardDescription>
       </CardHeader>
       <CardContent>
         <Table>
