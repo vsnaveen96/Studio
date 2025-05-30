@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetClose, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetClose, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"; // Added SheetTrigger
 import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -173,7 +173,7 @@ export function AppHeader() {
 
 
   const isCEO = currentUser?.email === CEO_EMAIL;
-  const canAccessCrm = currentUser?.email === CEO_EMAIL || currentUser?.roles?.includes('CRM Manager');
+  
 
   useEffect(() => {
     if (isCEO && currentUser) {
@@ -244,7 +244,7 @@ export function AppHeader() {
     
     const newBadgeUnreadCount = currentTotalUnread > 99 ? 99 : currentTotalUnread;
 
-    if (newBadgeUnreadCount > prevUnreadCountRef.current && siteSettings?.globalNotificationToneDataUri) {
+    if (newBadgeUnreadCount > prevUnreadCountRef.current && siteSettings?.globalNotificationToneDataUri && !loadingSettings) {
       try {
         const audio = new Audio(siteSettings.globalNotificationToneDataUri);
         audio.play().catch(e => console.warn("Failed to play notification tone:", e));
@@ -256,18 +256,17 @@ export function AppHeader() {
     setUnreadCount(newBadgeUnreadCount);
     prevUnreadCountRef.current = newBadgeUnreadCount;
 
-  }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings]);
+  }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings, loadingSettings]);
 
+  // Global Overdue Task Check
   useEffect(() => {
-    if (!currentUser || loadingSettings || isLoadingOverdueData || (!userTasksForOverdueCheck.length && !allProjectsForOverdueCheck.length)) {
-      return;
-    }
+    if (!currentUser || loadingSettings || siteSettings === null) return;
 
     const canReceiveOverdue = currentUser.roles?.includes('CEO') || currentUser.roles?.includes('CTO');
-    const canReceiveDueSoon = currentUser.roles?.includes('CTO');
+    const canReceiveDueSoon = currentUser.roles?.includes('CTO'); // Not implemented fully yet
 
     if (!canReceiveOverdue && !canReceiveDueSoon) {
-        return;
+      return;
     }
 
     const todayString = new Date().toDateString();
@@ -276,39 +275,51 @@ export function AppHeader() {
     if (sessionStorage.getItem(overdueCheckKey)) {
       return;
     }
+    
+    setIsLoadingOverdueData(true);
+    Promise.all([getTasksByUserId(currentUser.id), getAllProjects()])
+      .then(([tasks, projects]) => {
+        setUserTasksForOverdueCheck(tasks);
+        setAllProjectsForOverdueCheck(projects);
 
-    const today = startOfDay(new Date());
+        const today = startOfDay(new Date());
 
-    userTasksForOverdueCheck.forEach(task => {
-      const project = allProjectsForOverdueCheck.find(p => p.id === task.projectId);
-      if (!project || !project.columns) return;
+        tasks.forEach(task => {
+          const projectForTask = projects.find(p => p.id === task.projectId);
+          if (!projectForTask || !projectForTask.columns) return;
 
-      const completedColumn = project.columns.find(col => col.name.toLowerCase() === 'completed');
-      const completedColumnId = completedColumn ? completedColumn.id : null;
+          const completedColumn = projectForTask.columns.find(col => col.name.toLowerCase() === 'completed');
+          const completedColumnId = completedColumn ? completedColumn.id : null;
 
-      if (task.dueDate && task.columnId !== completedColumnId) {
-        try {
-          const taskDueDate = startOfDay(parseISO(task.dueDate));
-
-          if (canReceiveOverdue && isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
-            sendUserNotification(currentUser.id, {
-              type: 'task_overdue',
-              title: "Task Overdue",
-              messageSnippet: `Task '${task.title}' in project '${project.name || 'Unknown Project'}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
-              entityId: task.id,
-              entityName: task.title,
-              navigateTo: `/projects/${project.id}`,
-            }).catch(console.error);
+          if (task.dueDate && task.columnId !== completedColumnId) {
+            try {
+              const taskDueDate = startOfDay(parseISO(task.dueDate));
+              if (canReceiveOverdue && isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
+                sendUserNotification(currentUser.id, {
+                  type: 'task_overdue',
+                  title: "Task Overdue",
+                  messageSnippet: `Task '${task.title}' in project '${projectForTask.name || 'Unknown Project'}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
+                  entityId: task.id,
+                  entityName: task.title,
+                  navigateTo: `/projects/${projectForTask.id}`,
+                }).catch(console.error);
+              }
+              // Placeholder for due soon logic if needed
+            } catch (dateError) {
+              console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
+            }
           }
-        } catch (dateError) {
-          console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
-        }
-      }
-    });
+        });
+        sessionStorage.setItem(overdueCheckKey, 'true');
+      })
+      .catch(error => {
+        console.error("Error fetching data for overdue check:", error);
+      })
+      .finally(() => {
+        setIsLoadingOverdueData(false);
+      });
 
-    sessionStorage.setItem(overdueCheckKey, 'true');
-
-  }, [userTasksForOverdueCheck, allProjectsForOverdueCheck, currentUser, siteSettings, loadingSettings, isLoadingOverdueData, toast]);
+  }, [currentUser, siteSettings, loadingSettings, toast]);
 
 
   const handleDismissCeoNewUserReg = async (notificationIdOrUserId: string) => {
@@ -380,13 +391,15 @@ export function AppHeader() {
 
   const getNavItems = () => {
     let items = [...baseNavItems];
+    const canAccessCrmForNav = currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager'));
+    
     if (isCEO) {
       if (!items.some(item => item.href === "/admin/user-management")) {
         items.push({ href: "/admin/user-management", label: "User Management", icon: Users });
       }
       // Site settings link is only in the UserNav dropdown for CEO
     }
-    if (canAccessCrm) {
+    if (canAccessCrmForNav) {
         if (!items.some(item => item.href === crmNavItem.href)) {
             items.push(crmNavItem);
         }
