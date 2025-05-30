@@ -92,7 +92,7 @@ export default function UserManagementPage() {
 
       const rolePriority = (userRoles: User['roles'] | undefined | null): number => {
         if (!userRoles || userRoles.length === 0) return 6; 
-        const roles = Array.isArray(userRoles) ? userRoles : [userRoles];
+        const roles = Array.isArray(userRoles) ? userRoles : [userRoles]; // Ensure roles is an array
         if (roles.includes('CEO')) return 0;
         if (roles.includes('CGO')) return 1;
         if (roles.includes('CTO')) return 2;
@@ -375,16 +375,12 @@ export default function UserManagementPage() {
                         <DropdownMenuSeparator />
                           <DropdownMenuItem 
                             onSelect={() => {
-                                if (user.email === CEO_EMAIL && user.roles?.includes('CEO') && user.roles.length === 1) {
-                                     toast({title: "Action Restricted", description: "CEO role cannot be entirely removed for the primary CEO account if it's the only role.", variant: "destructive"});
-                                } else {
-                                    handleRolesChange(user.id, user.roles?.filter(r => r !== 'CEO') || []);
-                                }
+                                handleRolesChange(user.id, []); // Allow clearing all roles
                             }} 
                             className="text-destructive focus:text-destructive"
-                            disabled={(user.email === CEO_EMAIL && user.roles?.includes('CEO') && user.roles.length === 1) || updatingRolesForUserId === user.id}
+                            disabled={updatingRolesForUserId === user.id}
                            >
-                            Clear All Roles (Except CEO for self)
+                            Clear All Roles
                           </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -644,7 +640,7 @@ export default function UserManagementPage() {
           </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 gap-2 mb-4 print-hidden">
+          <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 gap-2 mb-4 print-hidden h-auto">
             <TabsTrigger value="userList">
               <UsersIcon className="mr-2 h-4 w-4" /> User List
             </TabsTrigger>
