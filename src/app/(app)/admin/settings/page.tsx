@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2 } from "lucide-react";
 
@@ -273,171 +274,192 @@ export default function SiteSettingsPage() {
         <SettingsIcon className="h-8 w-8 text-primary" />
         <h1 className="text-3xl font-bold tracking-tight">Site Settings</h1>
       </div>
-      <Card className="mb-8">
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <UploadCloud className="mr-2 h-5 w-5 text-primary" />
-            Website Logo
-          </CardTitle>
-          <CardDescription>
-            Upload a new logo for the application header. Max file size approx {Math.round(MAX_LOGO_SIZE_CHARS * 3/4 / 1024)}KB.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="logoFile">Upload Logo Image</Label>
-            <Input
-              id="logoFile"
-              type="file"
-              accept="image/*"
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              disabled={isSubmittingLogo}
-              className="text-sm"
-            />
-             <p className="text-xs text-muted-foreground">
-                Current logo: 
-                {logoPreview ? (
-                    <span className="ml-2 inline-block p-1 border rounded-md bg-muted align-middle">
-                        <Image src={logoPreview} alt="Current Logo Preview" width={40} height={40} className="h-10 w-auto object-contain"/>
-                    </span>
-                ) : (
-                    <span className="ml-2 text-muted-foreground italic">None set</span>
-                )}
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Button 
-                onClick={handleSaveLogo} 
-                disabled={isSubmittingLogo || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl} 
-                className="w-full sm:w-auto"
-            >
-              {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save New Logo
-            </Button>
-             <Button 
-                onClick={handleClearLogo} 
-                variant="outline" 
-                disabled={isSubmittingLogo || !settings?.logoUrl} 
-                className="w-full sm:w-auto text-destructive hover:text-destructive"
-            >
-              {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              <Trash2 className="mr-2 h-4 w-4"/>
-              Clear Current Logo
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
 
-      <Card className="mb-8">
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <Link2 className="mr-2 h-5 w-5 text-primary" />
-            Google Drive Document Folder
-          </CardTitle>
-          <CardDescription>
-            Set the main Google Drive folder URL where project documents will be stored.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="driveUrl">Google Drive Folder URL</Label>
-            <Input
-              id="driveUrl"
-              type="url"
-              value={googleDriveUrl}
-              onChange={(e) => setGoogleDriveUrl(e.target.value)}
-              placeholder="https://drive.google.com/drive/folders/your-folder-id"
-              disabled={isSubmittingDriveUrl}
-              className="text-sm"
-            />
-             <p className="text-xs text-muted-foreground">
-                Current URL: {settings?.googleDriveDocFolderUrl ? (
-                    <a href={settings.googleDriveDocFolderUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
-                        {settings.googleDriveDocFolderUrl}
-                    </a>
-                ) : (
-                    <span className="ml-1 text-muted-foreground italic">None set</span>
-                )}
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Button 
-                onClick={handleSaveDriveUrl} 
-                disabled={isSubmittingDriveUrl || googleDriveUrl.trim() === (settings?.googleDriveDocFolderUrl || "").trim()} 
-                className="w-full sm:w-auto"
-            >
-              {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save Drive URL
-            </Button>
-            <Button 
-                onClick={handleClearDriveUrl} 
-                variant="outline" 
-                disabled={isSubmittingDriveUrl || !settings?.googleDriveDocFolderUrl} 
-                className="w-full sm:w-auto text-destructive hover:text-destructive"
-            >
-              {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              <Trash2 className="mr-2 h-4 w-4"/>
-              Clear Drive URL
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <Accordion type="multiple" className="w-full space-y-4">
+        <AccordionItem value="item-1">
+          <Card>
+            <AccordionTrigger className="p-6">
+              <CardHeader className="p-0">
+                <CardTitle className="flex items-center text-xl">
+                  <UploadCloud className="mr-2 h-5 w-5 text-primary" />
+                  Website Logo
+                </CardTitle>
+                <CardDescription className="text-left pt-1">
+                  Upload a new logo for the application header. Max file size approx {Math.round(MAX_LOGO_SIZE_CHARS * 3/4 / 1024)}KB.
+                </CardDescription>
+              </CardHeader>
+            </AccordionTrigger>
+            <AccordionContent>
+              <CardContent className="space-y-6 pt-2">
+                <div className="space-y-2">
+                  <Label htmlFor="logoFile">Upload Logo Image</Label>
+                  <Input
+                    id="logoFile"
+                    type="file"
+                    accept="image/*"
+                    ref={fileInputRef}
+                    onChange={handleFileChange}
+                    disabled={isSubmittingLogo}
+                    className="text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                      Current logo: 
+                      {logoPreview ? (
+                          <span className="ml-2 inline-block p-1 border rounded-md bg-muted align-middle">
+                              <Image src={logoPreview} alt="Current Logo Preview" width={40} height={40} className="h-10 w-auto object-contain"/>
+                          </span>
+                      ) : (
+                          <span className="ml-2 text-muted-foreground italic">None set</span>
+                      )}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button 
+                      onClick={handleSaveLogo} 
+                      disabled={isSubmittingLogo || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl} 
+                      className="w-full sm:w-auto"
+                  >
+                    {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Save New Logo
+                  </Button>
+                  <Button 
+                      onClick={handleClearLogo} 
+                      variant="outline" 
+                      disabled={isSubmittingLogo || !settings?.logoUrl} 
+                      className="w-full sm:w-auto text-destructive hover:text-destructive"
+                  >
+                    {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    <Trash2 className="mr-2 h-4 w-4"/>
+                    Clear Current Logo
+                  </Button>
+                </div>
+              </CardContent>
+            </AccordionContent>
+          </Card>
+        </AccordionItem>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <Tv2 className="mr-2 h-5 w-5 text-primary" />
-            Google Apps Script Web App
-          </CardTitle>
-          <CardDescription>
-            Set the URL for the Google Apps Script Web App that handles document creation in Drive.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="appsScriptUrl">Web App URL</Label>
-            <Input
-              id="appsScriptUrl"
-              type="url"
-              value={appsScriptUrl}
-              onChange={(e) => setAppsScriptUrl(e.target.value)}
-              placeholder="https://script.google.com/macros/s/your-deployment-id/exec"
-              disabled={isSubmittingAppsScriptUrl}
-              className="text-sm"
-            />
-             <p className="text-xs text-muted-foreground">
-                Current URL: {settings?.appsScriptWebAppUrl ? (
-                    <a href={settings.appsScriptWebAppUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
-                        {settings.appsScriptWebAppUrl}
-                    </a>
-                ) : (
-                    <span className="ml-1 text-muted-foreground italic">None set</span>
-                )}
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Button 
-                onClick={handleSaveAppsScriptUrl} 
-                disabled={isSubmittingAppsScriptUrl || appsScriptUrl.trim() === (settings?.appsScriptWebAppUrl || "").trim()} 
-                className="w-full sm:w-auto"
-            >
-              {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save Web App URL
-            </Button>
-            <Button 
-                onClick={handleClearAppsScriptUrl} 
-                variant="outline" 
-                disabled={isSubmittingAppsScriptUrl || !settings?.appsScriptWebAppUrl} 
-                className="w-full sm:w-auto text-destructive hover:text-destructive"
-            >
-              {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              <Trash2 className="mr-2 h-4 w-4"/>
-              Clear Web App URL
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        <AccordionItem value="item-2">
+          <Card>
+            <AccordionTrigger className="p-6">
+              <CardHeader className="p-0">
+                <CardTitle className="flex items-center text-xl">
+                  <Link2 className="mr-2 h-5 w-5 text-primary" />
+                  Google Drive Document Folder
+                </CardTitle>
+                <CardDescription className="text-left pt-1">
+                  Set the main Google Drive folder URL where project documents will be stored.
+                </CardDescription>
+              </CardHeader>
+            </AccordionTrigger>
+            <AccordionContent>
+              <CardContent className="space-y-6 pt-2">
+                <div className="space-y-2">
+                  <Label htmlFor="driveUrl">Google Drive Folder URL</Label>
+                  <Input
+                    id="driveUrl"
+                    type="url"
+                    value={googleDriveUrl}
+                    onChange={(e) => setGoogleDriveUrl(e.target.value)}
+                    placeholder="https://drive.google.com/drive/folders/your-folder-id"
+                    disabled={isSubmittingDriveUrl}
+                    className="text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                      Current URL: {settings?.googleDriveDocFolderUrl ? (
+                          <a href={settings.googleDriveDocFolderUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
+                              {settings.googleDriveDocFolderUrl}
+                          </a>
+                      ) : (
+                          <span className="ml-1 text-muted-foreground italic">None set</span>
+                      )}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button 
+                      onClick={handleSaveDriveUrl} 
+                      disabled={isSubmittingDriveUrl || googleDriveUrl.trim() === (settings?.googleDriveDocFolderUrl || "").trim()} 
+                      className="w-full sm:w-auto"
+                  >
+                    {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Save Drive URL
+                  </Button>
+                  <Button 
+                      onClick={handleClearDriveUrl} 
+                      variant="outline" 
+                      disabled={isSubmittingDriveUrl || !settings?.googleDriveDocFolderUrl} 
+                      className="w-full sm:w-auto text-destructive hover:text-destructive"
+                  >
+                    {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    <Trash2 className="mr-2 h-4 w-4"/>
+                    Clear Drive URL
+                  </Button>
+                </div>
+              </CardContent>
+            </AccordionContent>
+          </Card>
+        </AccordionItem>
+
+        <AccordionItem value="item-3">
+          <Card>
+            <AccordionTrigger className="p-6">
+              <CardHeader className="p-0">
+                <CardTitle className="flex items-center text-xl">
+                  <Tv2 className="mr-2 h-5 w-5 text-primary" />
+                  Google Apps Script Web App
+                </CardTitle>
+                <CardDescription className="text-left pt-1">
+                  Set the URL for the Google Apps Script Web App that handles document creation in Drive.
+                </CardDescription>
+              </CardHeader>
+            </AccordionTrigger>
+            <AccordionContent>
+              <CardContent className="space-y-6 pt-2">
+                <div className="space-y-2">
+                  <Label htmlFor="appsScriptUrl">Web App URL</Label>
+                  <Input
+                    id="appsScriptUrl"
+                    type="url"
+                    value={appsScriptUrl}
+                    onChange={(e) => setAppsScriptUrl(e.target.value)}
+                    placeholder="https://script.google.com/macros/s/your-deployment-id/exec"
+                    disabled={isSubmittingAppsScriptUrl}
+                    className="text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                      Current URL: {settings?.appsScriptWebAppUrl ? (
+                          <a href={settings.appsScriptWebAppUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
+                              {settings.appsScriptWebAppUrl}
+                          </a>
+                      ) : (
+                          <span className="ml-1 text-muted-foreground italic">None set</span>
+                      )}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button 
+                      onClick={handleSaveAppsScriptUrl} 
+                      disabled={isSubmittingAppsScriptUrl || appsScriptUrl.trim() === (settings?.appsScriptWebAppUrl || "").trim()} 
+                      className="w-full sm:w-auto"
+                  >
+                    {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Save Web App URL
+                  </Button>
+                  <Button 
+                      onClick={handleClearAppsScriptUrl} 
+                      variant="outline" 
+                      disabled={isSubmittingAppsScriptUrl || !settings?.appsScriptWebAppUrl} 
+                      className="w-full sm:w-auto text-destructive hover:text-destructive"
+                  >
+                    {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    <Trash2 className="mr-2 h-4 w-4"/>
+                    Clear Web App URL
+                  </Button>
+                </div>
+              </CardContent>
+            </AccordionContent>
+          </Card>
+        </AccordionItem>
+      </Accordion>
     </div>
   );
 }
