@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { addProject, getUsers, getLeads, updateLead } from "@/lib/mock-data";
-import type { Project, Group, User, Lead } from "@/types";
+import type { Project, Group, User, Lead, UserRole } from "@/types";
 import { Loader2, PlusCircle, CalendarIcon } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -26,8 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
-
-const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
+import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 
 interface CreateProjectDialogProps {
   group: Group;
@@ -58,8 +57,8 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         setIsLoadingUsers(true);
         try {
           let users = await getUsers();
-          if (currentUser.roles?.includes('CTO')) {
-            users = users.filter(user => user.roles?.includes('Developer') || user.id === currentUser.id);
+          if (currentUser.roles?.includes('CTO' as UserRole)) {
+            users = users.filter(user => user.roles?.includes('Developer' as UserRole) || user.id === currentUser.id);
           }
           setAvailableUsers(users);
         } catch (error) {
@@ -159,139 +158,140 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           <PlusCircle className="mr-2 h-4 w-4" /> Add Project
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] p-0">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Create New Project in {group.name}</DialogTitle>
           <DialogDescription>
             Add a new project to this group to start organizing tasks.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          {/* Removed form tag, will use DialogFooter button's form prop */}
-          <div id="create-project-form-fields" className="space-y-4 py-1">
-            <div className="space-y-2">
-              <Label htmlFor="projectNameDialogCreateInGroup">Project Name</Label>
-              <Input
-                id="projectNameDialogCreateInGroup"
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                placeholder="e.g., Q3 Marketing Campaign"
-                disabled={isLoading}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="projectDescriptionDialogCreateInGroup">Description (Optional)</Label>
-              <Textarea
-                id="projectDescriptionDialogCreateInGroup"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="A brief overview of the project"
-                disabled={isLoading}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="projectDueDateDialogCreateInGroup">Due Date (Optional)</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant={"outline"}
-                    className={cn(
-                      "w-full justify-start text-left font-normal",
-                      !dueDate && "text-muted-foreground"
-                    )}
-                    disabled={isLoading}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {dueDate ? format(dueDate, "PPP") : <span>Pick a date</span>}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0">
-                  <Calendar
-                    mode="single"
-                    selected={dueDate}
-                    onSelect={setDueDate}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-            <div className="space-y-2">
-              <Label>Assign Team Members (Optional)</Label>
-              {isLoadingUsers ? (
-                <div className="flex items-center justify-center h-20">
-                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                </div>
-              ) : availableUsers.length === 0 ? (
-                  <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
-                    {currentUser?.roles?.includes('CTO') ? "No 'Developer' role users available for assignment." : "No users available for assignment."}
-                    {(currentUser?.roles?.includes('CTO')) && " (CEO, CGO, and yourself will be added automatically)"}
-                  </p>
-              ) : (
-                <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
-                  <div className="space-y-2">
-                  {availableUsers.map(user => (
-                      <div key={user.id} className="flex items-center space-x-2">
-                        <Checkbox
-                          id={`user-assign-create-ingroup-${user.id}`}
-                          checked={teamMembers.includes(user.id)}
-                          onCheckedChange={() => handleMemberToggle(user.id)}
-                          disabled={isLoading}
-                        />
-                        <Label htmlFor={`user-assign-create-ingroup-${user.id}`} className="font-normal cursor-pointer">
-                          {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
-                        </Label>
-                      </div>
-                  ))}
-                  </div>
-                </ScrollArea>
-              )}
-               {(currentUser?.roles?.includes('CTO')) && (
-                  <p className="text-xs text-muted-foreground">
-                      Note: CEO, CGO, and yourself (CTO) will be automatically added to this project.
-                  </p>
-              )}
-            </div>
-
-            {showLinkToCrmOption && (
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="p-6">
+            <form onSubmit={(e) => { e.preventDefault(); handleSubmit();}} id="create-project-form-fields" className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="linkToCrmContact">Link to CRM Customer (Optional)</Label>
-                {isLoadingLeads ? (
-                  <div className="flex items-center justify-center h-10 rounded-md border border-input">
-                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                  </div>
-                ) : (
-                  <Select
-                    value={selectedLeadIdForLinking}
-                    onValueChange={setSelectedLeadIdForLinking}
-                    disabled={isLoading || availableLeads.length === 0}
-                  >
-                    <SelectTrigger id="linkToCrmContact">
-                      <SelectValue placeholder={availableLeads.length > 0 ? "Select a customer to link" : "No customers available"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none_crm_link">Do not link</SelectItem>
-                      {availableLeads.map(lead => (
-                        <SelectItem key={lead.id} value={lead.id}>
-                          {lead.clientName} {lead.companyName ? `(${lead.companyName})` : ''}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                 {availableLeads.length === 0 && !isLoadingLeads && (
-                   <p className="text-xs text-muted-foreground italic mt-1">Only leads with status 'Customer' are shown here.</p>
-                 )}
+                <Label htmlFor="projectNameDialogCreateInGroup">Project Name</Label>
+                <Input
+                  id="projectNameDialogCreateInGroup"
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="e.g., Q3 Marketing Campaign"
+                  disabled={isLoading}
+                />
               </div>
-            )}
+              <div className="space-y-2">
+                <Label htmlFor="projectDescriptionDialogCreateInGroup">Description (Optional)</Label>
+                <Textarea
+                  id="projectDescriptionDialogCreateInGroup"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="A brief overview of the project"
+                  disabled={isLoading}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="projectDueDateDialogCreateInGroup">Due Date (Optional)</Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant={"outline"}
+                      className={cn(
+                        "w-full justify-start text-left font-normal",
+                        !dueDate && "text-muted-foreground"
+                      )}
+                      disabled={isLoading}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {dueDate ? format(dueDate, "PPP") : <span>Pick a date</span>}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={dueDate}
+                      onSelect={setDueDate}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
+              <div className="space-y-2">
+                <Label>Assign Team Members (Optional)</Label>
+                {isLoadingUsers ? (
+                  <div className="flex items-center justify-center h-20">
+                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                  </div>
+                ) : availableUsers.length === 0 ? (
+                    <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
+                      {currentUser?.roles?.includes('CTO' as UserRole) ? "No 'Developer' role users available for assignment." : "No users available for assignment."}
+                      {(currentUser?.roles?.includes('CTO' as UserRole)) && " (CEO, CGO, and yourself will be added automatically)"}
+                    </p>
+                ) : (
+                  <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
+                    <div className="space-y-2">
+                    {availableUsers.map(user => (
+                        <div key={user.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`user-assign-create-ingroup-${user.id}`}
+                            checked={teamMembers.includes(user.id)}
+                            onCheckedChange={() => handleMemberToggle(user.id)}
+                            disabled={isLoading}
+                          />
+                          <Label htmlFor={`user-assign-create-ingroup-${user.id}`} className="font-normal cursor-pointer">
+                            {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
+                          </Label>
+                        </div>
+                    ))}
+                    </div>
+                  </ScrollArea>
+                )}
+                {(currentUser?.roles?.includes('CTO' as UserRole)) && (
+                    <p className="text-xs text-muted-foreground">
+                        Note: CEO, CGO, and yourself (CTO) will be automatically added to this project.
+                    </p>
+                )}
+              </div>
+
+              {showLinkToCrmOption && (
+                <div className="space-y-2">
+                  <Label htmlFor="linkToCrmContact">Link to CRM Customer (Optional)</Label>
+                  {isLoadingLeads ? (
+                    <div className="flex items-center justify-center h-10 rounded-md border border-input">
+                      <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                    </div>
+                  ) : (
+                    <Select
+                      value={selectedLeadIdForLinking}
+                      onValueChange={setSelectedLeadIdForLinking}
+                      disabled={isLoading || availableLeads.length === 0}
+                    >
+                      <SelectTrigger id="linkToCrmContact">
+                        <SelectValue placeholder={availableLeads.length > 0 ? "Select a customer to link" : "No customers available"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none_crm_link">Do not link</SelectItem>
+                        {availableLeads.map(lead => (
+                          <SelectItem key={lead.id} value={lead.id}>
+                            {lead.clientName} {lead.companyName ? `(${lead.companyName})` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {availableLeads.length === 0 && !isLoadingLeads && (
+                    <p className="text-xs text-muted-foreground italic mt-1">Only leads with status 'Customer' are shown here.</p>
+                  )}
+                </div>
+              )}
+            </form>
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
             Cancel
           </Button>
           <Button 
-            type="button" // Changed from submit
-            onClick={handleSubmit} 
+            type="submit"
+            form="create-project-form-fields" 
             disabled={isLoading || isLoadingUsers || isLoadingLeads}
           >
             {(isLoading || isLoadingUsers || isLoadingLeads) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

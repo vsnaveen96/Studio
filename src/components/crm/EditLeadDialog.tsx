@@ -26,11 +26,10 @@ import { useToast } from "@/hooks/use-toast";
 import { updateLead, getGroups, getAllProjects } from "@/lib/mock-data";
 import type { Lead, User, LeadStatus, Project, Group } from "@/types";
 import { LEAD_STATUSES } from "@/types";
+import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 import { CalendarIcon, Loader2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
-
-const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
 
 interface EditLeadDialogProps {
   isOpen: boolean;
@@ -206,182 +205,184 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh] p-0">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Lead: {lead.clientName}</DialogTitle>
           <DialogDescription>
             Update the details for this lead or customer.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          <form onSubmit={handleSubmit(onSubmit)} id="edit-lead-form" className="space-y-4 py-1">
-            {/* Fields are similar to AddLeadDialog, pre-filled via react-hook-form's reset */}
-            <div className="grid md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="editClientName">Client Name *</Label>
-                <Controller
-                  name="clientName"
-                  control={control}
-                  render={({ field }) => <Input id="editClientName" {...field} />}
-                />
-                {errors.clientName && <p className="text-xs text-destructive">{errors.clientName.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="editCompanyName">Company Name</Label>
-                <Controller
-                  name="companyName"
-                  control={control}
-                  render={({ field }) => <Input id="editCompanyName" {...field} />}
-                />
-              </div>
-            </div>
-
-            <div className="grid md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="editRoleDesignation">Role/Designation</Label>
-                <Controller
-                  name="roleDesignation"
-                  control={control}
-                  render={({ field }) => <Input id="editRoleDesignation" {...field} />}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="editEmail">Email</Label>
-                <Controller
-                  name="email"
-                  control={control}
-                  render={({ field }) => <Input id="editEmail" type="email" {...field} />}
-                />
-                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
-              </div>
-            </div>
-            
-            <div className="grid md:grid-cols-2 gap-4">
-               <div className="space-y-1.5">
-                <Label htmlFor="editPhone">Phone</Label>
-                <Controller
-                  name="phone"
-                  control={control}
-                  render={({ field }) => <Input id="editPhone" {...field} />}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="editCountry">Country</Label>
-                <Controller
-                  name="country"
-                  control={control}
-                  render={({ field }) => <Input id="editCountry" {...field} />}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="editAddress">Address</Label>
-              <Controller
-                name="address"
-                control={control}
-                render={({ field }) => <Textarea id="editAddress" {...field} />}
-              />
-            </div>
-
-            {/* Link Projects */}
-            <div className="space-y-1.5">
-              <Label>Link Projects from "{SARASWATE_PROJECTS_GROUP_NAME}"</Label>
-              {isLoadingProjects ? (
-                <div className="flex items-center justify-center h-24 border rounded-md">
-                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="p-6">
+            <form onSubmit={handleSubmit(onSubmit)} id="edit-lead-form" className="space-y-4">
+              {/* Fields are similar to AddLeadDialog, pre-filled via react-hook-form's reset */}
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="editClientName">Client Name *</Label>
+                  <Controller
+                    name="clientName"
+                    control={control}
+                    render={({ field }) => <Input id="editClientName" {...field} />}
+                  />
+                  {errors.clientName && <p className="text-xs text-destructive">{errors.clientName.message}</p>}
                 </div>
-              ) : saraswateProjects.length === 0 ? (
-                <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
-                  No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
-                </p>
-              ) : (
-                <ScrollArea className="h-32 rounded-md border p-2">
-                  <div className="space-y-1">
-                    {saraswateProjects.map(project => (
-                      <div key={project.id} className="flex items-center space-x-2">
-                        <Checkbox
-                          id={`edit-project-link-${project.id}`}
-                          checked={selectedProjectIds.includes(project.id)}
-                          onCheckedChange={() => handleProjectSelection(project.id)}
-                          disabled={isSubmitting}
-                        />
-                        <Label htmlFor={`edit-project-link-${project.id}`} className="font-normal cursor-pointer">
-                          {project.name}
-                        </Label>
-                      </div>
-                    ))}
+                <div className="space-y-1.5">
+                  <Label htmlFor="editCompanyName">Company Name</Label>
+                  <Controller
+                    name="companyName"
+                    control={control}
+                    render={({ field }) => <Input id="editCompanyName" {...field} />}
+                  />
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="editRoleDesignation">Role/Designation</Label>
+                  <Controller
+                    name="roleDesignation"
+                    control={control}
+                    render={({ field }) => <Input id="editRoleDesignation" {...field} />}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="editEmail">Email</Label>
+                  <Controller
+                    name="email"
+                    control={control}
+                    render={({ field }) => <Input id="editEmail" type="email" {...field} />}
+                  />
+                  {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+                </div>
+              </div>
+              
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="editPhone">Phone</Label>
+                  <Controller
+                    name="phone"
+                    control={control}
+                    render={({ field }) => <Input id="editPhone" {...field} />}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="editCountry">Country</Label>
+                  <Controller
+                    name="country"
+                    control={control}
+                    render={({ field }) => <Input id="editCountry" {...field} />}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="editAddress">Address</Label>
+                <Controller
+                  name="address"
+                  control={control}
+                  render={({ field }) => <Textarea id="editAddress" {...field} />}
+                />
+              </div>
+
+              {/* Link Projects */}
+              <div className="space-y-1.5">
+                <Label>Link Projects from "{SARASWATE_PROJECTS_GROUP_NAME}"</Label>
+                {isLoadingProjects ? (
+                  <div className="flex items-center justify-center h-24 border rounded-md">
+                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
                   </div>
-                </ScrollArea>
-              )}
-               {errors.projectIds && <p className="text-xs text-destructive">{errors.projectIds.message}</p>}
-            </div>
-            
-            <div className="grid md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="editStatus">Status *</Label>
-                <Controller
-                  name="status"
-                  control={control}
-                  render={({ field }) => (
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <SelectTrigger id="editStatus">
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LEAD_STATUSES.map(statusVal => (
-                          <SelectItem key={statusVal} value={statusVal}>{statusVal}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                {errors.status && <p className="text-xs text-destructive">{errors.status.message}</p>}
+                ) : saraswateProjects.length === 0 ? (
+                  <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
+                    No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
+                  </p>
+                ) : (
+                  <ScrollArea className="h-32 rounded-md border p-2">
+                    <div className="space-y-1">
+                      {saraswateProjects.map(project => (
+                        <div key={project.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`edit-project-link-${project.id}`}
+                            checked={selectedProjectIds.includes(project.id)}
+                            onCheckedChange={() => handleProjectSelection(project.id)}
+                            disabled={isSubmitting}
+                          />
+                          <Label htmlFor={`edit-project-link-${project.id}`} className="font-normal cursor-pointer">
+                            {project.name}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+                {errors.projectIds && <p className="text-xs text-destructive">{errors.projectIds.message}</p>}
               </div>
+              
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="editStatus">Status *</Label>
+                  <Controller
+                    name="status"
+                    control={control}
+                    render={({ field }) => (
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <SelectTrigger id="editStatus">
+                          <SelectValue placeholder="Select status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {LEAD_STATUSES.map(statusVal => (
+                            <SelectItem key={statusVal} value={statusVal}>{statusVal}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {errors.status && <p className="text-xs text-destructive">{errors.status.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="editLastContactDate">Last Contact Date</Label>
+                  <Controller
+                    name="lastContactDate"
+                    control={control}
+                    render={({ field }) => (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant={"outline"}
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !field.value && "text-muted-foreground"
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {field.value ? format(field.value, "PPP") : <span>Pick a date</span>}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                          <Calendar
+                            mode="single"
+                            selected={field.value || undefined}
+                            onSelect={field.onChange}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    )}
+                  />
+                </div>
+              </div>
+              
               <div className="space-y-1.5">
-                <Label htmlFor="editLastContactDate">Last Contact Date</Label>
+                <Label htmlFor="editNotes">Notes</Label>
                 <Controller
-                  name="lastContactDate"
+                  name="notes"
                   control={control}
-                  render={({ field }) => (
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant={"outline"}
-                          className={cn(
-                            "w-full justify-start text-left font-normal",
-                            !field.value && "text-muted-foreground"
-                          )}
-                        >
-                          <CalendarIcon className="mr-2 h-4 w-4" />
-                          {field.value ? format(field.value, "PPP") : <span>Pick a date</span>}
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0">
-                        <Calendar
-                          mode="single"
-                          selected={field.value || undefined}
-                          onSelect={field.onChange}
-                          initialFocus
-                        />
-                      </PopoverContent>
-                    </Popover>
-                  )}
+                  render={({ field }) => <Textarea id="editNotes" rows={4} {...field} />}
                 />
               </div>
-            </div>
-            
-            <div className="space-y-1.5">
-              <Label htmlFor="editNotes">Notes</Label>
-              <Controller
-                name="notes"
-                control={control}
-                render={({ field }) => <Textarea id="editNotes" rows={4} {...field} />}
-              />
-            </div>
-          </form>
+            </form>
+          </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleClose} disabled={isSubmitting}>
             Cancel
           </Button>

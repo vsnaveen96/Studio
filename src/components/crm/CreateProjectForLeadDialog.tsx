@@ -21,10 +21,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { addProject, updateLead, getUsers, getGroups } from "@/lib/mock-data";
-import type { Lead, User, Project, Group } from "@/types";
+import type { Lead, User, Project, Group, UserRole } from "@/types";
 import { Loader2, FolderPlus } from "lucide-react";
-
-const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
+import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 
 interface CreateProjectForLeadDialogProps {
   isOpen: boolean;
@@ -88,8 +87,8 @@ export function CreateProjectForLeadDialog({
         try {
           const users = await getUsers();
           let assignableUsers = users;
-          if (currentUser.roles?.includes('CTO')) {
-            assignableUsers = users.filter(u => u.roles?.includes('Developer') || u.id === currentUser.id);
+          if (currentUser.roles?.includes('CTO' as UserRole)) {
+            assignableUsers = users.filter(u => u.roles?.includes('Developer' as UserRole) || u.id === currentUser.id);
           }
           setAvailableUsers(assignableUsers);
 
@@ -165,8 +164,8 @@ export function CreateProjectForLeadDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseDialog()}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] p-0">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle className="flex items-center">
             <FolderPlus className="mr-2 h-5 w-5 text-primary" />
             Create Project for {lead.clientName}
@@ -175,68 +174,70 @@ export function CreateProjectForLeadDialog({
             This project will be created under the "{SARASWATE_PROJECTS_GROUP_NAME}" group and linked to this lead.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          <form onSubmit={handleSubmit(onSubmit)} id="create-project-for-lead-form" className="space-y-4 py-1">
-            <div className="space-y-1.5">
-              <Label htmlFor="newProjectNameCrmDialog">Project Name *</Label>
-              <Controller
-                name="projectName"
-                control={control}
-                render={({ field }) => <Input id="newProjectNameCrmDialog" placeholder="e.g., Q1 Marketing Campaign" {...field} />}
-              />
-              {errors.projectName && <p className="text-xs text-destructive">{errors.projectName.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="newProjectDescriptionCrmDialog">Description (Optional)</Label>
-              <Controller
-                name="description"
-                control={control}
-                render={({ field }) => <Textarea id="newProjectDescriptionCrmDialog" placeholder="A brief overview of the project" {...field} />}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Assign Team Members (Optional)</Label>
-              {isLoadingUsers || isLoadingGroup ? (
-                <div className="flex items-center justify-center h-24 border rounded-md">
-                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                </div>
-              ) : !saraswateGroupId ? (
-                <p className="text-sm text-destructive italic p-2 border rounded-md">
-                    Cannot assign members: "{SARASWATE_PROJECTS_GROUP_NAME}" group ID not found.
-                </p>
-              ) : availableUsers.length === 0 ? (
-                <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
-                  {currentUser?.roles?.includes('CTO') ? "No 'Developer' role users available for assignment." : "No users available for assignment."}
-                  {(currentUser?.roles?.includes('CTO')) && " (CEO, CGO, and yourself will be added automatically)"}
-                </p>
-              ) : (
-                <ScrollArea className="h-32 rounded-md border p-2">
-                  <div className="space-y-1">
-                    {availableUsers.map(user => (
-                      <div key={user.id} className="flex items-center space-x-2">
-                        <Checkbox
-                          id={`crm-project-member-${user.id}`}
-                          checked={selectedTeamMembers.includes(user.id)}
-                          onCheckedChange={() => handleMemberToggle(user.id)}
-                          disabled={isSubmitting}
-                        />
-                        <Label htmlFor={`crm-project-member-${user.id}`} className="font-normal cursor-pointer">
-                          {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
-                        </Label>
-                      </div>
-                    ))}
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="p-6">
+            <form onSubmit={handleSubmit(onSubmit)} id="create-project-for-lead-form" className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="newProjectNameCrmDialog">Project Name *</Label>
+                <Controller
+                  name="projectName"
+                  control={control}
+                  render={({ field }) => <Input id="newProjectNameCrmDialog" placeholder="e.g., Q1 Marketing Campaign" {...field} />}
+                />
+                {errors.projectName && <p className="text-xs text-destructive">{errors.projectName.message}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="newProjectDescriptionCrmDialog">Description (Optional)</Label>
+                <Controller
+                  name="description"
+                  control={control}
+                  render={({ field }) => <Textarea id="newProjectDescriptionCrmDialog" placeholder="A brief overview of the project" {...field} />}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Assign Team Members (Optional)</Label>
+                {isLoadingUsers || isLoadingGroup ? (
+                  <div className="flex items-center justify-center h-24 border rounded-md">
+                      <Loader2 className="h-5 w-5 animate-spin text-primary" />
                   </div>
-                </ScrollArea>
-              )}
-              {(currentUser?.roles?.includes('CTO')) && (
-                <p className="text-xs text-muted-foreground">
-                    Note: CEO, CGO, and yourself (CTO) will be automatically added to this project.
-                </p>
-              )}
-            </div>
-          </form>
+                ) : !saraswateGroupId ? (
+                  <p className="text-sm text-destructive italic p-2 border rounded-md">
+                      Cannot assign members: "{SARASWATE_PROJECTS_GROUP_NAME}" group ID not found.
+                  </p>
+                ) : availableUsers.length === 0 ? (
+                  <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
+                    {currentUser?.roles?.includes('CTO' as UserRole) ? "No 'Developer' role users available for assignment." : "No users available for assignment."}
+                    {(currentUser?.roles?.includes('CTO' as UserRole)) && " (CEO, CGO, and yourself will be added automatically)"}
+                  </p>
+                ) : (
+                  <ScrollArea className="h-32 rounded-md border p-2">
+                    <div className="space-y-1">
+                      {availableUsers.map(user => (
+                        <div key={user.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`crm-project-member-${user.id}`}
+                            checked={selectedTeamMembers.includes(user.id)}
+                            onCheckedChange={() => handleMemberToggle(user.id)}
+                            disabled={isSubmitting}
+                          />
+                          <Label htmlFor={`crm-project-member-${user.id}`} className="font-normal cursor-pointer">
+                            {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+                {(currentUser?.roles?.includes('CTO' as UserRole)) && (
+                  <p className="text-xs text-muted-foreground">
+                      Note: CEO, CGO, and yourself (CTO) will be automatically added to this project.
+                  </p>
+                )}
+              </div>
+            </form>
+          </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSubmitting}>
             Cancel
           </Button>
