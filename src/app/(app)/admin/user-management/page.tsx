@@ -399,7 +399,7 @@ export default function UserManagementPage() {
           <div className="flex-grow space-y-1.5">
             <Label htmlFor="attendanceUserSelect">Select User</Label>
             <Select value={selectedUserIdForAttendance} onValueChange={setSelectedUserIdForAttendance}>
-              <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[300px]">
+              <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[280px]">
                 <SelectValue placeholder="Select a user" />
               </SelectTrigger>
               <SelectContent>
