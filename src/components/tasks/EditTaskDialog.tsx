@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { updateTask } from "@/lib/mock-data"; 
 import type { Task, Project, User, ProjectColumn, EnrichedTask } from "@/types";
@@ -124,101 +125,103 @@ export function EditTaskDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>Edit Task: {initialTask.title}</DialogTitle>
           <DialogDescription>
             Modify the task details below for project: {project.name}.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="editTaskTitle">Title</Label>
-            <Input
-              id="editTaskTitle"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Implement feature X"
-              disabled={isLoading}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="editTaskDescription">Description (Optional)</Label>
-            <Textarea
-              id="editTaskDescription"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Detailed description of the task"
-              disabled={isLoading}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
+        <ScrollArea className="max-h-[calc(80vh-200px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height */}
+          <div className="grid gap-4 py-4 pr-2">
             <div className="space-y-2">
-              <Label htmlFor="editAssignedTo">Assign To (Optional)</Label>
-              <Select value={assignedTo} onValueChange={setAssignedTo} disabled={isLoading}>
-                <SelectTrigger id="editAssignedTo">
-                  <SelectValue placeholder="Select user" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unassigned">Unassigned</SelectItem>
-                  {availableUsersForDropdown.map(user => (
-                    <SelectItem key={user.id} value={user.id}>{user.name || "Unnamed User"}</SelectItem>
-                  ))}
-                   {availableUsersForDropdown.length === 0 && (
-                     <div className="px-2 py-1.5 text-sm text-muted-foreground">No users available.</div>
-                   )}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="editTaskTitleDialog">Title</Label> {/* Unique ID */}
+              <Input
+                id="editTaskTitleDialog"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Implement feature X"
+                disabled={isLoading}
+              />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="editColumnSelect">Column</Label>
-              <Select 
-                value={selectedColumnId} 
-                onValueChange={(value) => setSelectedColumnId(value as string)}
-                disabled={isLoading || projectColumns.length === 0}
-              >
-                <SelectTrigger id="editColumnSelect">
-                  <SelectValue placeholder={projectColumns.length > 0 ? "Select column" : "No columns available"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {projectColumns.map(col => (
-                    <SelectItem key={col.id} value={col.id}>{col.name}</SelectItem>
-                  ))}
-                  {projectColumns.length === 0 && (
-                     <div className="px-2 py-1.5 text-sm text-muted-foreground">Project has no columns.</div>
-                  )}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="editTaskDescriptionDialog">Description (Optional)</Label> {/* Unique ID */}
+              <Textarea
+                id="editTaskDescriptionDialog"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Detailed description of the task"
+                disabled={isLoading}
+              />
             </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="editDueDate">Due Date (Optional)</Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant={"outline"}
-                  className={cn(
-                    "w-full justify-start text-left font-normal",
-                    !dueDate && "text-muted-foreground"
-                  )}
-                  disabled={isLoading}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="editAssignedToDialog">Assign To (Optional)</Label> {/* Unique ID */}
+                <Select value={assignedTo} onValueChange={setAssignedTo} disabled={isLoading}>
+                  <SelectTrigger id="editAssignedToDialog">
+                    <SelectValue placeholder="Select user" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                    {availableUsersForDropdown.map(user => (
+                      <SelectItem key={user.id} value={user.id}>{user.name || "Unnamed User"}</SelectItem>
+                    ))}
+                    {availableUsersForDropdown.length === 0 && (
+                      <div className="px-2 py-1.5 text-sm text-muted-foreground">No users available.</div>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="editColumnSelectDialog">Column</Label> {/* Unique ID */}
+                <Select 
+                  value={selectedColumnId} 
+                  onValueChange={(value) => setSelectedColumnId(value as string)}
+                  disabled={isLoading || projectColumns.length === 0}
                 >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {dueDate ? format(dueDate, "PPP") : <span>Pick a date</span>}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0">
-                <Calendar
-                  mode="single"
-                  selected={dueDate}
-                  onSelect={setDueDate}
-                  initialFocus
-                />
-              </PopoverContent>
-            </Popover>
+                  <SelectTrigger id="editColumnSelectDialog">
+                    <SelectValue placeholder={projectColumns.length > 0 ? "Select column" : "No columns available"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {projectColumns.map(col => (
+                      <SelectItem key={col.id} value={col.id}>{col.name}</SelectItem>
+                    ))}
+                    {projectColumns.length === 0 && (
+                      <div className="px-2 py-1.5 text-sm text-muted-foreground">Project has no columns.</div>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="editDueDateDialog">Due Date (Optional)</Label> {/* Unique ID */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant={"outline"}
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !dueDate && "text-muted-foreground"
+                    )}
+                    disabled={isLoading}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {dueDate ? format(dueDate, "PPP") : <span>Pick a date</span>}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0">
+                  <Calendar
+                    mode="single"
+                    selected={dueDate}
+                    onSelect={setDueDate}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
           </div>
-        </div>
-        <DialogFooter>
+        </ScrollArea>
+        <DialogFooter className="pt-4 border-t mt-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>

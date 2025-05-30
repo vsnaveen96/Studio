@@ -100,7 +100,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseDialog()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="flex items-center">
             <Megaphone className="mr-2 h-5 w-5 text-primary" /> Create Announcement
@@ -109,75 +109,76 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
             Compose and send an announcement to users.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="announcementMessage">Message</Label>
-            <Textarea
-              id="announcementMessage"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Type your announcement here..."
-              rows={5}
-              disabled={isSending}
-              className="min-h-[120px]"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Target Audience</Label>
-            <RadioGroup
-              value={targetType}
-              onValueChange={(value: string) => {
-                setTargetType(value as TargetType);
-                // setSelectedUserIds([]); // Reset handled in useEffect
-              }}
-              className="flex space-x-4"
-              disabled={isSending}
-            >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="all" id="targetAll" />
-                <Label htmlFor="targetAll" className="font-normal">All Users (excluding self)</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="selected" id="targetSelected" />
-                <Label htmlFor="targetSelected" className="font-normal">Select Users</Label>
-              </div>
-            </RadioGroup>
-          </div>
-
-          {targetType === "selected" && (
+        <ScrollArea className="max-h-[calc(80vh-250px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height, added padding */}
+          <div className="grid gap-4 py-4 pr-2">
             <div className="space-y-2">
-              <Label>Select Users ({selectedUserIds.length} selected)</Label>
-              {isLoadingUsers ? (
-                <div className="flex items-center justify-center h-32 border rounded-md">
-                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                </div>
-              ) : availableUsers.length === 0 ? (
-                 <div className="flex items-center justify-center h-32 border rounded-md">
-                    <p className="text-sm text-muted-foreground">No other users available to select.</p>
-                 </div>
-              ) : (
-                <ScrollArea className="h-48 rounded-md border p-3">
-                  <div className="space-y-2">
-                    {availableUsers.map(user => (
-                      <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
-                        <Checkbox
-                          id={`user-checkbox-${user.id}`}
-                          checked={selectedUserIds.includes(user.id)}
-                          onCheckedChange={() => handleUserSelection(user.id)}
-                          disabled={isSending}
-                        />
-                        <Label htmlFor={`user-checkbox-${user.id}`} className="font-normal cursor-pointer flex-grow">
-                          {user.name} <span className="text-xs text-muted-foreground">({user.email})</span>
-                        </Label>
-                      </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-              )}
+              <Label htmlFor="announcementMessage">Message</Label>
+              <Textarea
+                id="announcementMessage"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Type your announcement here..."
+                rows={5}
+                disabled={isSending}
+                className="min-h-[120px]"
+              />
             </div>
-          )}
-        </div>
-        <DialogFooter>
+            <div className="space-y-2">
+              <Label>Target Audience</Label>
+              <RadioGroup
+                value={targetType}
+                onValueChange={(value: string) => {
+                  setTargetType(value as TargetType);
+                }}
+                className="flex space-x-4"
+                disabled={isSending}
+              >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="all" id="targetAll" />
+                  <Label htmlFor="targetAll" className="font-normal">All Users (excluding self)</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="selected" id="targetSelected" />
+                  <Label htmlFor="targetSelected" className="font-normal">Select Users</Label>
+                </div>
+              </RadioGroup>
+            </div>
+
+            {targetType === "selected" && (
+              <div className="space-y-2">
+                <Label>Select Users ({selectedUserIds.length} selected)</Label>
+                {isLoadingUsers ? (
+                  <div className="flex items-center justify-center h-32 border rounded-md">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  </div>
+                ) : availableUsers.length === 0 ? (
+                  <div className="flex items-center justify-center h-32 border rounded-md">
+                      <p className="text-sm text-muted-foreground">No other users available to select.</p>
+                  </div>
+                ) : (
+                  <ScrollArea className="h-48 rounded-md border p-3">
+                    <div className="space-y-2">
+                      {availableUsers.map(user => (
+                        <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
+                          <Checkbox
+                            id={`user-checkbox-${user.id}`}
+                            checked={selectedUserIds.includes(user.id)}
+                            onCheckedChange={() => handleUserSelection(user.id)}
+                            disabled={isSending}
+                          />
+                          <Label htmlFor={`user-checkbox-${user.id}`} className="font-normal cursor-pointer flex-grow">
+                            {user.name} <span className="text-xs text-muted-foreground">({user.email})</span>
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+        <DialogFooter className="pt-4 border-t mt-2">
           <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSending}>
             Cancel
           </Button>

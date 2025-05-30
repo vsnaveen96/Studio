@@ -121,94 +121,95 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
           <PlusCircle className="mr-2 h-4 w-4" /> Create Group
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>Create New Group</DialogTitle>
           <DialogDescription>
             Organize your teams and projects by creating a new group. Define who can access this group.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="groupNameModal">Group Name</Label>
-            <Input
-              id="groupNameModal"
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              placeholder="e.g., Marketing Team, Q3 Project"
-              disabled={isLoading}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="groupDescriptionModal">Description (Optional)</Label>
-            <Textarea
-              id="groupDescriptionModal"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="A brief description of the group"
-              disabled={isLoading}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Member Access</Label>
-            <RadioGroup
-              value={memberAccess}
-              onValueChange={(value: string) => setMemberAccess(value as GroupMemberAccess)}
-              className="flex flex-col sm:flex-row sm:space-x-4 space-y-2 sm:space-y-0"
-              disabled={isLoading}
-            >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="all" id="accessAll" />
-                <Label htmlFor="accessAll" className="font-normal">All Users</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="selected" id="accessSelected" />
-                <Label htmlFor="accessSelected" className="font-normal">Selected Users</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="only_me" id="accessOnlyMe" />
-                <Label htmlFor="accessOnlyMe" className="font-normal">Only Me (Creator)</Label>
-              </div>
-            </RadioGroup>
-          </div>
-
-          {memberAccess === "selected" && (
+        <ScrollArea className="max-h-[calc(80vh-200px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height */}
+          <div className="grid gap-4 py-4 pr-2">
             <div className="space-y-2">
-              <Label>Select Members ({selectedMemberIds.length} selected)</Label>
-              {isLoadingUsers ? (
-                <div className="flex items-center justify-center h-32 border rounded-md">
-                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                </div>
-              ) : availableUsers.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-32 border rounded-md p-4 text-center">
-                  <UsersIcon className="h-8 w-8 text-muted-foreground mb-2" />
-                  <p className="text-sm text-muted-foreground">No other users available to select.</p>
-                   <p className="text-xs text-muted-foreground">(You will be added automatically as the creator)</p>
-                </div>
-              ) : (
-                <ScrollArea className="h-40 rounded-md border p-3">
-                  <div className="space-y-2">
-                    {availableUsers.map(user => (
-                      <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
-                        <Checkbox
-                          id={`group-member-checkbox-${user.id}`}
-                          checked={selectedMemberIds.includes(user.id)}
-                          onCheckedChange={() => handleMemberToggle(user.id)}
-                          disabled={isLoading}
-                        />
-                        <Label htmlFor={`group-member-checkbox-${user.id}`} className="font-normal cursor-pointer flex-grow">
-                          {user.name} <span className="text-xs text-muted-foreground">({user.email})</span>
-                        </Label>
-                      </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-              )}
+              <Label htmlFor="groupNameModal">Group Name</Label>
+              <Input
+                id="groupNameModal"
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+                placeholder="e.g., Marketing Team, Q3 Project"
+                disabled={isLoading}
+              />
             </div>
-          )}
+            <div className="space-y-2">
+              <Label htmlFor="groupDescriptionModal">Description (Optional)</Label>
+              <Textarea
+                id="groupDescriptionModal"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="A brief description of the group"
+                disabled={isLoading}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Member Access</Label>
+              <RadioGroup
+                value={memberAccess}
+                onValueChange={(value: string) => setMemberAccess(value as GroupMemberAccess)}
+                className="flex flex-col sm:flex-row sm:space-x-4 space-y-2 sm:space-y-0"
+                disabled={isLoading}
+              >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="all" id="accessAll" />
+                  <Label htmlFor="accessAll" className="font-normal">All Users</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="selected" id="accessSelected" />
+                  <Label htmlFor="accessSelected" className="font-normal">Selected Users</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="only_me" id="accessOnlyMe" />
+                  <Label htmlFor="accessOnlyMe" className="font-normal">Only Me (Creator)</Label>
+                </div>
+              </RadioGroup>
+            </div>
 
-        </div>
-        <DialogFooter>
+            {memberAccess === "selected" && (
+              <div className="space-y-2">
+                <Label>Select Members ({selectedMemberIds.length} selected)</Label>
+                {isLoadingUsers ? (
+                  <div className="flex items-center justify-center h-32 border rounded-md">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  </div>
+                ) : availableUsers.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-32 border rounded-md p-4 text-center">
+                    <UsersIcon className="h-8 w-8 text-muted-foreground mb-2" />
+                    <p className="text-sm text-muted-foreground">No other users available to select.</p>
+                    <p className="text-xs text-muted-foreground">(You will be added automatically as the creator)</p>
+                  </div>
+                ) : (
+                  <ScrollArea className="h-40 rounded-md border p-3">
+                    <div className="space-y-2">
+                      {availableUsers.map(user => (
+                        <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
+                          <Checkbox
+                            id={`group-member-checkbox-${user.id}`}
+                            checked={selectedMemberIds.includes(user.id)}
+                            onCheckedChange={() => handleMemberToggle(user.id)}
+                            disabled={isLoading}
+                          />
+                          <Label htmlFor={`group-member-checkbox-${user.id}`} className="font-normal cursor-pointer flex-grow">
+                            {user.name} <span className="text-xs text-muted-foreground">({user.email})</span>
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+        <DialogFooter className="pt-4 border-t mt-2">
           <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading}>
             Cancel
           </Button>

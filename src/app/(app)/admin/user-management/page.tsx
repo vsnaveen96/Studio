@@ -48,6 +48,8 @@ import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
+const ROLES_TO_ASSIGN: UserRole[] = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager'];
+
 
 interface DailyAttendanceSummary {
   date: Date;
@@ -92,7 +94,7 @@ export default function UserManagementPage() {
 
       const rolePriority = (userRoles: User['roles'] | undefined | null): number => {
         if (!userRoles || userRoles.length === 0) return 6; 
-        const roles = Array.isArray(userRoles) ? userRoles : [userRoles]; // Ensure roles is an array
+        const roles = Array.isArray(userRoles) ? userRoles : [userRoles];
         if (roles.includes('CEO')) return 0;
         if (roles.includes('CGO')) return 1;
         if (roles.includes('CTO')) return 2;
@@ -128,7 +130,7 @@ export default function UserManagementPage() {
 
   useEffect(() => {
     if (!authLoading) {
-      if (!currentUser || !currentUser.roles?.includes('CEO')) {
+      if (!currentUser || currentUser.email !== CEO_EMAIL) {
         toast({ title: "Access Denied", description: "You are not authorized to view this page.", variant: "destructive" });
         router.replace("/my-tasks");
         return;
@@ -154,6 +156,7 @@ export default function UserManagementPage() {
       fetchUsers(); 
     } finally {
       setUpdatingRolesForUserId(null);
+      setOpenDropdowns(prev => ({ ...prev, [userId]: false })); // Close dropdown after update
     }
   };
 
@@ -286,7 +289,7 @@ export default function UserManagementPage() {
     );
   }
 
-  if (!currentUser || !currentUser.roles?.includes('CEO')) {
+  if (!currentUser || currentUser.email !== CEO_EMAIL) {
     return null; 
   }
 
@@ -348,7 +351,7 @@ export default function UserManagementPage() {
                       <DropdownMenuContent className="w-56" align="start">
                         <DropdownMenuLabel>Assign Roles</DropdownMenuLabel>
                         <DropdownMenuSeparator />
-                        {ALL_AVAILABLE_ROLES.map((role) => (
+                        {ROLES_TO_ASSIGN.map((role) => (
                           <DropdownMenuItem key={role} onSelect={(e) => e.preventDefault()}>
                             <div className="flex items-center space-x-2 w-full">
                               <Checkbox

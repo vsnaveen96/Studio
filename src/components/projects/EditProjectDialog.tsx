@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { editProject as editProjectData, getUsers } from "@/lib/mock-data";
-import type { Project, User } from "@/types";
+import type { Project, User, UserRole } from "@/types";
 import { Loader2, User as UserIconLucide, Settings, CalendarIcon } from "lucide-react"; 
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
-const ASSIGNABLE_ROLES_FOR_DOCS: ('CGO' | 'CTO' | 'Developer' | 'CRM Manager')[] = ['CGO', 'CTO', 'Developer', 'CRM Manager'];
+const ASSIGNABLE_ROLES_FOR_DOCS: UserRole[] = ['CGO', 'CTO', 'Developer', 'CRM Manager'];
 
 
 interface EditProjectDialogProps {
@@ -42,10 +42,10 @@ interface EditProjectDialogProps {
 export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, currentUser }: EditProjectDialogProps) {
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
-  const [dueDate, setDueDate] = useState<Date | undefined | null>(undefined); // Added
+  const [dueDate, setDueDate] = useState<Date | undefined | null>(undefined);
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
-  const [docCategoryAccess, setDocCategoryAccess] = useState<Record<string, string[]>>({});
+  const [docCategoryAccess, setDocCategoryAccess] = useState<Record<string, UserRole[]>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const { toast } = useToast();
@@ -56,7 +56,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
       setDescription(project.description || "");
       setTeamMembers(project.members || []);
       setDocCategoryAccess(project.docCategoryAccess || {});
-      setDueDate(project.dueDate ? parseISO(project.dueDate) : null); // Added
+      setDueDate(project.dueDate ? parseISO(project.dueDate) : null);
     }
   }, [project]);
 
@@ -67,7 +67,12 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         try {
           let users = await getUsers();
            if (currentUser.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
-             users = users.filter(user => user.roles?.includes('Developer') || user.id === currentUser.id || project?.members.includes(user.id));
+             // For CTOs editing their own projects, filter to Developers or already selected members
+             users = users.filter(user => 
+                user.roles?.includes('Developer') || 
+                user.id === currentUser.id || 
+                project?.members.includes(user.id)
+             );
            }
           setAvailableUsers(users);
         } catch (error) {
@@ -89,7 +94,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     );
   };
 
-  const handleDocAccessToggle = (categoryId: string, role: string) => {
+  const handleDocAccessToggle = (categoryId: string, role: UserRole) => {
     setDocCategoryAccess(prev => {
       const currentRolesForCategory = prev[categoryId] || [];
       const newRolesForCategory = currentRolesForCategory.includes(role)
@@ -118,7 +123,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         teamMembers,
         project.columns, 
         docCategoryAccess,
-        dueDate ? dueDate.toISOString() : null // Pass dueDate
+        dueDate ? dueDate.toISOString() : null
       );
       if (updatedProject) {
         onProjectUpdated(updatedProject);
@@ -149,7 +154,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
             Modify the project's details below.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[calc(80vh-150px)] p-1 pr-3 -mr-1">
+        <ScrollArea className="max-h-[calc(80vh-200px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height */}
         <div className="grid gap-6 py-4 pr-2"> 
           <div className="space-y-2">
             <Label htmlFor="editProjectNameDialog">Project Name</Label>
@@ -158,6 +163,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="e.g., Q3 Marketing Campaign"
+              disabled={isLoading}
             />
           </div>
           <div className="space-y-2">
@@ -167,6 +173,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="A brief overview of the project"
+              disabled={isLoading}
             />
           </div>
           <div className="space-y-2">
@@ -208,11 +215,16 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
               <div className="space-y-2">
                 {availableUsers.map(user => {
                   const isUserCEO = user.email === CEO_EMAIL;
-                  const isUserCGO = user.roles?.includes('CGO');
-                  const isUnselectableByCTO = currentUser?.roles?.includes('CTO') &&
-                                             project?.createdBy === currentUser.id &&
-                                             (isUserCEO || isUserCGO) &&
-                                             project.members?.includes(user.id);
+                  const userIsCGO = user.roles?.includes('CGO'); // Renamed for clarity
+                  let isUnselectableByCTO = false;
+
+                  if (currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
+                     // If the current user is CTO and created the project
+                     if (isUserCEO || userIsCGO) {
+                        // CEO and CGO are unselectable if they were part of original members (auto-added or explicitly)
+                        isUnselectableByCTO = project.members?.includes(user.id) || false;
+                     }
+                  }
 
 
                   return (
@@ -257,7 +269,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
                       <div key={role} className="flex items-center space-x-2">
                         <Checkbox
                           id={`doc-access-${project.id}-${category.id}-${role}`}
-                          checked={docCategoryAccess[category.id]?.includes(role)}
+                          checked={(docCategoryAccess[category.id] || []).includes(role)}
                           onCheckedChange={() => handleDocAccessToggle(category.id, role)}
                           disabled={isLoading}
                         />
