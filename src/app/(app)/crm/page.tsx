@@ -160,24 +160,30 @@ export default function CrmPage() {
     }
   }, [toast]);
 
+  const canAccessCrm = useMemo(() => {
+    if (!currentUser) return false;
+    return currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
+  }, [currentUser]);
+
 
   useEffect(() => {
-    if (!authLoading && currentUser) {
-      const canAccess = currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
-      if (!canAccess) {
-        toast({
-          title: "Access Denied",
-          description: "You do not have permission to view the CRM page.",
-          variant: "destructive",
-        });
-        router.replace("/my-tasks");
-      } else {
-        fetchData();
-      }
-    } else if (!authLoading && !currentUser) {
+    if (!authLoading && !currentUser) {
       router.replace("/login");
+      return;
     }
-  }, [currentUser, authLoading, router, toast, fetchData]);
+    if (!authLoading && currentUser && !canAccessCrm) {
+      toast({
+        title: "Access Denied",
+        description: "You do not have permission to view the CRM page.",
+        variant: "destructive",
+      });
+      router.replace("/my-tasks");
+      return;
+    }
+    if (canAccessCrm) {
+      fetchData();
+    }
+  }, [currentUser, authLoading, router, toast, fetchData, canAccessCrm]);
 
   const handleLeadAddedOrUpdated = useCallback(() => {
     fetchData();
@@ -199,8 +205,8 @@ export default function CrmPage() {
     try {
       await deleteLead(leadToDelete.id);
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed. This also removes associated comments/follow-ups.` });
-      fetchData(); // Refetch all leads after deletion
       setSelectedLeadIds(prevIds => prevIds.filter(id => id !== leadToDelete.id));
+      fetchData(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
       fetchData();
@@ -211,32 +217,20 @@ export default function CrmPage() {
     }
   }, [leadToDelete, toast, fetchData]);
 
-  const handleStatusChange = useCallback(async (leadId: string, newStatus: LeadStatus) => {
+ const handleStatusChange = useCallback(async (leadId: string, newStatus: LeadStatus) => {
     if (!currentUser) return;
     setUpdatingStatusLeadId(leadId);
-    const originalLeads = [...allLeads];
-    const newTimestamp = new Date().toISOString();
-
-    // Optimistic UI update
-    setAllLeads(prevLeads =>
-      prevLeads.map(l =>
-        l.id === leadId
-          ? { ...l, status: newStatus, lastContactDate: newTimestamp, lastContactBy: currentUser.id }
-          : l
-      )
-    );
-
     try {
-      await updateLead(leadId, { status: newStatus, lastContactDate: newTimestamp, lastContactBy: currentUser.id }, currentUser.id);
+      await updateLead(leadId, { status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id }, currentUser.id);
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
+      fetchData(); // Re-fetch data to ensure correct tab placement
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      setAllLeads(originalLeads); // Revert on error
-      setSelectedLeadIds([]); 
+      fetchData(); // Re-fetch even on error
     } finally {
       setUpdatingStatusLeadId(null);
     }
-  }, [currentUser, toast, allLeads]);
+  }, [currentUser, toast, fetchData]);
   
   const handleMoveColumn = useCallback((colKeyToMove: string, direction: 'up' | 'down') => {
     setOrderedColumns(currentColumns => {
@@ -305,11 +299,11 @@ export default function CrmPage() {
     try {
       await deleteMultipleLeadsFromDB(selectedLeadIds);
       toast({ title: "Leads Deleted", description: `${selectedLeadIds.length} lead(s) have been removed. This also removes associated comments/follow-ups.`});
-      fetchData(); // Refetch all leads after deletion
       setSelectedLeadIds([]);
+      fetchData(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete selected leads.", variant: "destructive"});
-      fetchData(); // Refetch on error too
+      fetchData(); 
     } finally {
       setIsBulkDeleting(false);
       setIsBulkDeleteConfirmOpen(false);
@@ -324,29 +318,20 @@ export default function CrmPage() {
     if (!currentUser) return;
 
     setIsBulkUpdatingStatus(true);
-    const originalLeads = [...allLeads];
-    const newTimestamp = new Date().toISOString();
-
-    // Optimistic UI update
-    setAllLeads(prevLeads =>
-      prevLeads.map(lead =>
-        selectedLeadIds.includes(lead.id) ? { ...lead, status: newStatus, lastContactDate: newTimestamp, lastContactBy: currentUser.id } : lead
-      )
-    );
-    const currentSelected = [...selectedLeadIds]; // Keep a copy of selection
-    setSelectedLeadIds([]); // Clear selection immediately for UI feedback
+    const currentSelected = [...selectedLeadIds]; 
 
     try {
       await updateMultipleLeadsStatus(currentSelected, newStatus, currentUser.id);
       toast({ title: "Status Updated", description: `${currentSelected.length} lead(s) status updated to ${newStatus}.`});
+      fetchData();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status for selected leads.", variant: "destructive"});
-      setAllLeads(originalLeads); // Revert on error
-      setSelectedLeadIds([]); // Ensure selection is cleared on error
+      fetchData(); 
     } finally {
+      setSelectedLeadIds([]); 
       setIsBulkUpdatingStatus(false);
     }
-  }, [selectedLeadIds, currentUser, toast, allLeads]);
+  }, [selectedLeadIds, currentUser, toast, fetchData]);
 
   const handleViewLeadComments = useCallback((lead: Lead) => {
     setLeadForComments(lead);
@@ -458,18 +443,15 @@ export default function CrmPage() {
             isoDateString = new Date(lead.lastContactDate).toISOString();
           } else if (lead.lastContactDate instanceof Date) { 
             isoDateString = lead.lastContactDate.toISOString();
-            console.warn(`[CRM Cell] lastContactDate for lead ${lead.id} was a Date object. Converting.`);
           }
 
           if (isoDateString) {
             try {
               formattedDateDisplay = format(parseISO(isoDateString), "PP");
             } catch (e) {
-              console.error("Error parsing ISO string for lastContactDate in CRM Cell:", isoDateString, "Lead ID:", lead.id, e);
               formattedDateDisplay = 'Invalid Date';
             }
           } else {
-            // console.warn("Could not convert lastContactDate to ISO string for lead (CRM Cell):", lead.id, "Value:", lead.lastContactDate);
             formattedDateDisplay = 'Invalid Date';
           }
         }
@@ -529,7 +511,7 @@ export default function CrmPage() {
                             checked={isAllSelectedForTab}
                             onCheckedChange={(checked) => handleSelectAllLeadsForTab(!!checked, leadsForTab)}
                             aria-label={`Select all ${tabKey}`}
-                            indeterminate={isSomeSelectedForTab ? true : undefined}
+                            indeterminate={isSomeSelectedForTab || undefined}
                           />
                         ) : colConfig.label}
                       </TableHead>
@@ -610,7 +592,7 @@ export default function CrmPage() {
 
   const isLoading = authLoading || isLoadingLeads || isLoadingUsers || isLoadingProjects;
 
-  if (isLoading || !currentUser || !(currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager'))) {
+  if (isLoading || !currentUser || !canAccessCrm) {
     return (
       <div className="container mx-auto py-8">
         <div className="flex items-center justify-center min-h-[calc(100vh-12rem)]">
@@ -624,12 +606,14 @@ export default function CrmPage() {
   return (
     <>
       <div className="container mx-auto py-8">
-        <div className="mb-4">
-          <div className="flex items-center space-x-3 mb-4">
+        <div className="flex items-center space-x-3 mb-4"> {/* Title section */}
             <Briefcase className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold tracking-tight">CRM - Leads & Customers</h1>
-          </div>
-          <div className="flex items-center gap-2 overflow-x-auto py-1 whitespace-nowrap">
+        </div>
+
+        {/* Action buttons row - MOVED UNDER TITLE */}
+        <div className="flex items-start gap-2 overflow-x-auto py-1 whitespace-nowrap mb-6">
+             {/* View switcher */}
              <div className="flex items-center border rounded-md shrink-0">
                 <Button
                   variant={viewMode === 'table' ? 'secondary' : 'ghost'}
@@ -638,7 +622,7 @@ export default function CrmPage() {
                   className="rounded-r-none"
                   title="Table View"
                 >
-                  <List className="mr-1 sm:mr-2" /> <span className="hidden sm:inline">Table</span>
+                  <List className="mr-1 sm:mr-2 h-4 w-4" /> <span className="hidden sm:inline">Table</span>
                 </Button>
                 <Button
                   variant={viewMode === 'card' ? 'secondary' : 'ghost'}
@@ -647,23 +631,24 @@ export default function CrmPage() {
                   className="rounded-l-none border-l"
                   title="Card View"
                 >
-                  <LayoutGrid className="mr-1 sm:mr-2" /> <span className="hidden sm:inline">Card</span>
+                  <LayoutGrid className="mr-1 sm:mr-2 h-4 w-4" /> <span className="hidden sm:inline">Card</span>
                 </Button>
             </div>
+            {/* Bulk actions dropdown */}
             {selectedLeadIds.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="shrink-0">
-                    Actions ({selectedLeadIds.length}) <ChevronDown className="ml-1 sm:ml-2" />
+                    Actions ({selectedLeadIds.length}) <ChevronDown className="ml-1 sm:ml-2 h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={handleOpenBulkDeleteDialog} className="text-destructive focus:text-destructive">
-                    <Trash2 className="mr-2" /> Delete Selected
+                    <Trash2 className="mr-2 h-4 w-4" /> Delete Selected
                   </DropdownMenuItem>
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
-                      <CheckSquare className="mr-2" /> Change Status
+                      <CheckSquare className="mr-2 h-4 w-4" /> Change Status
                     </DropdownMenuSubTrigger>
                     <DropdownMenuPortal>
                        <DropdownMenuSubContent>
@@ -681,11 +666,12 @@ export default function CrmPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            {/* Columns dropdown */}
             {viewMode === 'table' && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="shrink-0">
-                    <ListFilter className="mr-1 sm:mr-2" /> <span className="hidden sm:inline">Columns</span> <ChevronDown className="ml-1 sm:ml-2" />
+                    <ListFilter className="mr-1 sm:mr-2 h-4 w-4" /> <span className="hidden sm:inline">Columns</span> <ChevronDown className="ml-1 sm:ml-2 h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-64">
@@ -693,10 +679,11 @@ export default function CrmPage() {
                   <DropdownMenuSeparator />
                   {orderedColumns
                     .filter(col => col.key !== 'select') 
-                    .map((column, index) => {
+                    .map((column) => {
                       const nonFixedCols = orderedColumns.filter(c => c.key !== 'select');
-                      const isFirstNonFixed = nonFixedCols.length > 0 && column.key === nonFixedCols[0].key;
-                      const isLastNonFixed = nonFixedCols.length > 0 && column.key === nonFixedCols[nonFixedCols.length - 1].key;
+                      const currentIndexInNonFixed = nonFixedCols.findIndex(c => c.key === column.key);
+                      const isFirstNonFixed = currentIndexInNonFixed === 0;
+                      const isLastNonFixed = currentIndexInNonFixed === nonFixedCols.length - 1;
                       
                       return (
                         <DropdownMenuItem key={column.key} onSelect={(e) => e.preventDefault()} className="focus:bg-transparent p-1">
@@ -704,7 +691,7 @@ export default function CrmPage() {
                             <div className="flex items-center flex-grow">
                               <Checkbox
                                 id={`col-toggle-${column.key}`}
-                                checked={visibleColumns[column.key]}
+                                checked={!!visibleColumns[column.key]}
                                 onCheckedChange={(checked) =>
                                   setVisibleColumns((prev) => ({ ...prev, [column.key]: !!checked }))
                                 }
@@ -730,11 +717,11 @@ export default function CrmPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            {/* Add New Lead button */}
             <Button variant="default" size="sm" onClick={() => setIsAddLeadDialogOpen(true)} className="shrink-0">
-              <PlusCircle className="mr-1 sm:mr-2" /> <span className="hidden sm:inline">Add New</span> Lead
+              <PlusCircle className="mr-1 sm:mr-2 h-4 w-4" /> <span className="hidden sm:inline">Add New</span> Lead
             </Button>
-          </div>
-        </div>
+          </div> {/* Closing div for action buttons row */}
 
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabValue)} className="w-full">
           <TabsList className="grid w-full grid-cols-3 mb-4">
