@@ -138,10 +138,11 @@ export default function UserManagementPage() {
   }, [currentUser, authLoading, router, toast, fetchUsers]);
 
 
-  const handleRolesChange = async (userId: string, newRolesArray: UserRole[] | null) => {
+  const handleRolesChange = async (userId: string, newRolesArray?: UserRole[]) => {
     setUpdatingRolesForUserId(userId);
     try {
-      const updatedUser = await updateUserRoles(userId, newRolesArray || []); 
+      const rolesToStore = (newRolesArray && newRolesArray.length > 0) ? newRolesArray : null;
+      const updatedUser = await updateUserRoles(userId, rolesToStore); 
       if (updatedUser) {
         fetchUsers(); 
         toast({ title: "Roles Updated", description: `${updatedUser.name}'s roles updated.` });
@@ -193,7 +194,7 @@ export default function UserManagementPage() {
     }
   };
 
-  const handleDropdownTriggerPointerDown = (event: React.PointerEvent<HTMLButtonElement>, userId: string) => {
+  const handleDropdownTriggerPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return; 
     event.preventDefault(); 
     (event.target as HTMLElement).setPointerCapture(event.pointerId);
@@ -213,7 +214,7 @@ export default function UserManagementPage() {
   };
 
   const handleDropdownTriggerPointerUp = (event: React.PointerEvent<HTMLButtonElement>, userId: string) => {
-    if (!(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
+     if (!(event.target as HTMLElement).hasPointerCapture(event.pointerId)) {
       return;
     }
     (event.target as HTMLElement).releasePointerCapture(event.pointerId);
@@ -336,7 +337,7 @@ export default function UserManagementPage() {
                           variant="outline"
                           className="w-[180px]"
                           disabled={updatingRolesForUserId === user.id}
-                          onPointerDown={(e) => handleDropdownTriggerPointerDown(e, user.id)}
+                          onPointerDown={handleDropdownTriggerPointerDown}
                           onPointerMove={handleDropdownTriggerPointerMove}
                           onPointerUp={(e) => handleDropdownTriggerPointerUp(e, user.id)}
                         >
@@ -363,7 +364,7 @@ export default function UserManagementPage() {
                                   }
                                   handleRolesChange(user.id, newRoles);
                                 }}
-                                disabled={updatingRolesForUserId === user.id || (user.email === CEO_EMAIL && role === 'CEO')}
+                                disabled={updatingRolesForUserId === user.id}
                               />
                               <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
                                 {role}
@@ -643,7 +644,7 @@ export default function UserManagementPage() {
           </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 mb-4 print-hidden">
+          <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 gap-2 mb-4 print-hidden">
             <TabsTrigger value="userList">
               <UsersIcon className="mr-2 h-4 w-4" /> User List
             </TabsTrigger>
