@@ -94,7 +94,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
       if (!isOpen) return;
       setIsLoadingProjects(true);
       try {
-        const groups = await getGroups(null); // Pass null or currentUser based on actual getGroups needs
+        const groups = await getGroups(null); 
         const saraswateGroup = groups.find(g => g.name === SARASWATE_PROJECTS_GROUP_NAME);
         if (saraswateGroup) {
           const allProjects = await getAllProjects();
@@ -102,8 +102,6 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
           setSaraswateProjects(filteredProjects);
         } else {
           setSaraswateProjects([]);
-          // Consider if a toast is needed here or if it's an expected scenario.
-          // toast({ title: "Warning", description: `Group "${SARASWATE_PROJECTS_GROUP_NAME}" not found. Cannot list projects.`, variant: "default" });
         }
       } catch (error) {
         console.error("Failed to fetch Saraswate projects:", error);
@@ -114,7 +112,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
       }
     };
 
-    if (isOpen) { // Fetch only when dialog is open
+    if (isOpen) { 
         fetchSaraswateProjects();
     }
   }, [isOpen, toast]);
@@ -149,7 +147,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
 
   const resetFormAndClose = () => {
     reset();
-    setSaraswateProjects([]); // Clear projects when form resets/closes
+    setSaraswateProjects([]); 
     onClose();
   };
 
@@ -171,8 +169,8 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
           </DialogDescription>
         </DialogHeader>
         
-        <ScrollArea className="flex-grow min-h-0"> {/* Removed pr-3 -mr-3 */}
-          <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4 px-1 py-2"> {/* Added px-1 py-2 to form for some internal padding, removed py-1 */}
+        <ScrollArea className="flex-grow min-h-0"> {/* Ensures ScrollArea can shrink and grow */}
+          <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4 px-1 py-4"> {/* Added more py for scroll testing */}
             {/* Basic Info */}
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -255,7 +253,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
                   No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
                 </p>
               ) : (
-                <ScrollArea className="h-32 rounded-md border p-2">
+                <ScrollArea className="h-32 rounded-md border p-2"> {/* Nested ScrollArea is fine */}
                   <div className="space-y-1">
                     {saraswateProjects.map(project => (
                       <div key={project.id} className="flex items-center space-x-2">
@@ -342,7 +340,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
             </div>
           </form>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0"> {/* Ensure footer is not part of scroll */}
+        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isSubmitting}>
             Cancel
           </Button>
@@ -355,5 +353,6 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
     </Dialog>
   );
 }
+    
 
     
