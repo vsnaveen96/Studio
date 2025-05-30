@@ -67,7 +67,7 @@ interface ColumnConfig {
 const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'select', label: '', defaultVisible: true, alwaysVisible: true, className: "w-[50px] sticky left-0 bg-card z-10", cellClassName: "sticky left-0 bg-card z-10 whitespace-nowrap" },
   { key: 'leadIndex', label: 'Lead ID', defaultVisible: true, className: "w-[100px]", cellClassName: "whitespace-nowrap" },
-  { key: 'clientName', label: 'Client Name', defaultVisible: true, className: "min-w-[150px]", cellClassName: "whitespace-nowrap" },
+  { key: 'clientName', label: 'Client Name', defaultVisible: true, className: "min-w-[150px]", cellClassName: "whitespace-nowrap font-medium" },
   { key: 'companyName', label: 'Company', defaultVisible: true, className: "min-w-[150px]", cellClassName: "whitespace-nowrap" },
   { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: true, className: "min-w-[150px]", cellClassName: "whitespace-nowrap" },
   { key: 'email', label: 'Email', defaultVisible: true, className: "min-w-[200px]", cellClassName: "whitespace-nowrap" },
@@ -78,8 +78,8 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'status', label: 'Status', defaultVisible: true, className: "w-[180px]", cellClassName: "whitespace-nowrap" },
   { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true, className: "min-w-[200px]", cellClassName: "whitespace-nowrap" },
   { key: 'createdAt', label: 'Created At', defaultVisible: true, className: "min-w-[180px]", cellClassName: "whitespace-nowrap" },
-  { key: 'address', label: 'Address', defaultVisible: false, className: "min-w-[200px]" }, 
-  { key: 'notes', label: 'Notes', defaultVisible: false, className: "min-w-[200px]" }, 
+  { key: 'address', label: 'Address', defaultVisible: false, className: "min-w-[200px]", cellClassName: "max-w-[200px] truncate" }, 
+  { key: 'notes', label: 'Notes', defaultVisible: false, className: "min-w-[200px]", cellClassName: "max-w-[200px] truncate" }, 
 ];
 
 type TabValue = "activeLeads" | "customers" | "dropped";
@@ -137,23 +137,6 @@ export default function CrmPage() {
   }, [allSystemProjects]);
 
 
-  useEffect(() => {
-    if (!authLoading && currentUser) {
-      const canAccess = currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
-      if (!canAccess) {
-        toast({
-          title: "Access Denied",
-          description: "You do not have permission to view the CRM page.",
-          variant: "destructive",
-        });
-        router.replace("/my-tasks");
-      }
-    } else if (!authLoading && !currentUser) {
-      router.replace("/login");
-    }
-  }, [currentUser, authLoading, router, toast]);
-
-
   const fetchData = useCallback(async () => {
     setIsLoadingLeads(true);
     setIsLoadingUsers(true);
@@ -177,11 +160,24 @@ export default function CrmPage() {
     }
   }, [toast]);
 
+
   useEffect(() => {
-    if (currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager'))) {
-      fetchData();
+    if (!authLoading && currentUser) {
+      const canAccess = currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
+      if (!canAccess) {
+        toast({
+          title: "Access Denied",
+          description: "You do not have permission to view the CRM page.",
+          variant: "destructive",
+        });
+        router.replace("/my-tasks");
+      } else {
+        fetchData();
+      }
+    } else if (!authLoading && !currentUser) {
+      router.replace("/login");
     }
-  }, [fetchData, currentUser]);
+  }, [currentUser, authLoading, router, toast, fetchData]);
 
   const handleLeadAddedOrUpdated = useCallback(() => {
     fetchData();
@@ -203,7 +199,7 @@ export default function CrmPage() {
     try {
       await deleteLead(leadToDelete.id);
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed. This also removes associated comments/follow-ups.` });
-      setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id));
+      fetchData(); // Refetch all leads after deletion
       setSelectedLeadIds(prevIds => prevIds.filter(id => id !== leadToDelete.id));
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
@@ -218,24 +214,29 @@ export default function CrmPage() {
   const handleStatusChange = useCallback(async (leadId: string, newStatus: LeadStatus) => {
     if (!currentUser) return;
     setUpdatingStatusLeadId(leadId);
+    const originalLeads = [...allLeads];
+    const newTimestamp = new Date().toISOString();
+
+    // Optimistic UI update
+    setAllLeads(prevLeads =>
+      prevLeads.map(l =>
+        l.id === leadId
+          ? { ...l, status: newStatus, lastContactDate: newTimestamp, lastContactBy: currentUser.id }
+          : l
+      )
+    );
+
     try {
-      await updateLead(leadId, { status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id }, currentUser.id);
-      // Optimistic update of local state
-      setAllLeads(prevLeads =>
-        prevLeads.map(l =>
-          l.id === leadId
-            ? { ...l, status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id }
-            : l
-        )
-      );
+      await updateLead(leadId, { status: newStatus, lastContactDate: newTimestamp, lastContactBy: currentUser.id }, currentUser.id);
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData(); 
+      setAllLeads(originalLeads); // Revert on error
+      setSelectedLeadIds([]); 
     } finally {
       setUpdatingStatusLeadId(null);
     }
-  }, [currentUser, toast, fetchData]);
+  }, [currentUser, toast, allLeads]);
   
   const handleMoveColumn = useCallback((colKeyToMove: string, direction: 'up' | 'down') => {
     setOrderedColumns(currentColumns => {
@@ -304,11 +305,11 @@ export default function CrmPage() {
     try {
       await deleteMultipleLeadsFromDB(selectedLeadIds);
       toast({ title: "Leads Deleted", description: `${selectedLeadIds.length} lead(s) have been removed. This also removes associated comments/follow-ups.`});
-      setAllLeads(prevLeads => prevLeads.filter(l => !selectedLeadIds.includes(l.id)));
+      fetchData(); // Refetch all leads after deletion
       setSelectedLeadIds([]);
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete selected leads.", variant: "destructive"});
-      fetchData();
+      fetchData(); // Refetch on error too
     } finally {
       setIsBulkDeleting(false);
       setIsBulkDeleteConfirmOpen(false);
@@ -323,22 +324,29 @@ export default function CrmPage() {
     if (!currentUser) return;
 
     setIsBulkUpdatingStatus(true);
+    const originalLeads = [...allLeads];
+    const newTimestamp = new Date().toISOString();
+
+    // Optimistic UI update
+    setAllLeads(prevLeads =>
+      prevLeads.map(lead =>
+        selectedLeadIds.includes(lead.id) ? { ...lead, status: newStatus, lastContactDate: newTimestamp, lastContactBy: currentUser.id } : lead
+      )
+    );
+    const currentSelected = [...selectedLeadIds]; // Keep a copy of selection
+    setSelectedLeadIds([]); // Clear selection immediately for UI feedback
+
     try {
-      await updateMultipleLeadsStatus(selectedLeadIds, newStatus, currentUser.id);
-      toast({ title: "Status Updated", description: `${selectedLeadIds.length} lead(s) status updated to ${newStatus}.`});
-      setAllLeads(prevLeads =>
-        prevLeads.map(lead =>
-          selectedLeadIds.includes(lead.id) ? { ...lead, status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id } : lead
-        )
-      );
-      setSelectedLeadIds([]);
+      await updateMultipleLeadsStatus(currentSelected, newStatus, currentUser.id);
+      toast({ title: "Status Updated", description: `${currentSelected.length} lead(s) status updated to ${newStatus}.`});
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status for selected leads.", variant: "destructive"});
-      fetchData();
+      setAllLeads(originalLeads); // Revert on error
+      setSelectedLeadIds([]); // Ensure selection is cleared on error
     } finally {
       setIsBulkUpdatingStatus(false);
     }
-  }, [selectedLeadIds, currentUser, toast, fetchData]);
+  }, [selectedLeadIds, currentUser, toast, allLeads]);
 
   const handleViewLeadComments = useCallback((lead: Lead) => {
     setLeadForComments(lead);
@@ -446,22 +454,22 @@ export default function CrmPage() {
           let isoDateString: string | undefined;
           if (typeof lead.lastContactDate === 'string') {
             isoDateString = lead.lastContactDate;
-          } else if (typeof lead.lastContactDate === 'number') { // Handle Unix timestamp
+          } else if (typeof lead.lastContactDate === 'number') { 
             isoDateString = new Date(lead.lastContactDate).toISOString();
           } else if (lead.lastContactDate instanceof Date) { 
             isoDateString = lead.lastContactDate.toISOString();
-            console.warn(`[CRM] lastContactDate for lead ${lead.id} was a Date object. Converting.`);
+            console.warn(`[CRM Cell] lastContactDate for lead ${lead.id} was a Date object. Converting.`);
           }
 
           if (isoDateString) {
             try {
               formattedDateDisplay = format(parseISO(isoDateString), "PP");
             } catch (e) {
-              console.error("Error parsing ISO string for lastContactDate:", isoDateString, "Lead ID:", lead.id, e);
+              console.error("Error parsing ISO string for lastContactDate in CRM Cell:", isoDateString, "Lead ID:", lead.id, e);
               formattedDateDisplay = 'Invalid Date';
             }
           } else {
-            console.warn("Could not convert lastContactDate to ISO string for lead:", lead.id, "Value:", lead.lastContactDate);
+            // console.warn("Could not convert lastContactDate to ISO string for lead (CRM Cell):", lead.id, "Value:", lead.lastContactDate);
             formattedDateDisplay = 'Invalid Date';
           }
         }
@@ -842,3 +850,5 @@ export default function CrmPage() {
     </>
   );
 }
+
+    
