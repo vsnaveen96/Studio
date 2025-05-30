@@ -363,7 +363,7 @@ export default function UserManagementPage() {
                                   }
                                   handleRolesChange(user.id, newRoles);
                                 }}
-                                disabled={updatingRolesForUserId === user.id || (user.email === CEO_EMAIL && role === 'CEO' && user.roles?.includes('CEO') && user.roles.length === 1)}
+                                disabled={updatingRolesForUserId === user.id || (user.email === CEO_EMAIL && role === 'CEO')}
                               />
                               <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
                                 {role}
@@ -374,16 +374,16 @@ export default function UserManagementPage() {
                         <DropdownMenuSeparator />
                           <DropdownMenuItem 
                             onSelect={() => {
-                                if (user.email === CEO_EMAIL) {
-                                     toast({title: "Action Restricted", description: "CEO role cannot be entirely removed for the primary CEO account.", variant: "destructive"});
+                                if (user.email === CEO_EMAIL && user.roles?.includes('CEO') && user.roles.length === 1) {
+                                     toast({title: "Action Restricted", description: "CEO role cannot be entirely removed for the primary CEO account if it's the only role.", variant: "destructive"});
                                 } else {
-                                    handleRolesChange(user.id, []);
+                                    handleRolesChange(user.id, user.roles?.filter(r => r !== 'CEO') || []);
                                 }
                             }} 
                             className="text-destructive focus:text-destructive"
-                            disabled={user.email === CEO_EMAIL && user.roles?.includes('CEO') && user.roles.length === 1}
+                            disabled={(user.email === CEO_EMAIL && user.roles?.includes('CEO') && user.roles.length === 1) || updatingRolesForUserId === user.id}
                            >
-                            Clear All Roles
+                            Clear All Roles (Except CEO for self)
                           </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
