@@ -124,11 +124,11 @@ export default function UserManagementPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [toast, selectedUserIdForAttendance]); // Removed fetchUsers from its own dependency array
+  }, [toast, selectedUserIdForAttendance]);
 
   useEffect(() => {
     if (!authLoading) {
-      if (!currentUser || currentUser.email !== CEO_EMAIL) {
+      if (!currentUser || !currentUser.roles?.includes('CEO')) {
         toast({ title: "Access Denied", description: "You are not authorized to view this page.", variant: "destructive" });
         router.replace("/my-tasks");
         return;
@@ -286,7 +286,7 @@ export default function UserManagementPage() {
     );
   }
 
-  if (currentUser?.email !== CEO_EMAIL) {
+  if (!currentUser || !currentUser.roles?.includes('CEO')) {
     return null; 
   }
 
@@ -534,7 +534,7 @@ export default function UserManagementPage() {
               </CardHeader>
               <CardContent className="h-[300px] p-2">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 5, right: 20, left: -20, bottom: 5 }}>
+                  <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}> {/* Adjusted left margin */}
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                     <YAxis allowDecimals={false} tickFormatter={(value) => (value === 1 ? 'Present' : 'Absent')} ticks={[0,1]} domain={[0,1]}/>
