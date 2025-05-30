@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label"; // Added import
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DropdownMenu,
@@ -153,7 +154,7 @@ export function LeadCard({
             title={`View comments for ${lead.clientName}`}
           >
             <MessageSquare className="h-3.5 w-3.5 mr-1" />
-            {lead.commentCount || 0}
+            <span>{lead.commentCount || 0}</span>
           </Button>
         </div>
         {lead.projectIds && lead.projectIds.length > 0 && (
