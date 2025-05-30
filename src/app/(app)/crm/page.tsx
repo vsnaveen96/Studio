@@ -9,8 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2, FolderPlus, LayoutGrid, List } from "lucide-react";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, updateMultipleLeadsStatus, getAllProjects, getGroups } from "@/lib/mock-data";
-import type { Lead, LeadStatus, User, Project, Group } from "@/types";
+import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, getAllProjects, updateMultipleLeadsStatus } from "@/lib/mock-data";
+import type { Lead, LeadStatus, User, Project } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -48,6 +48,7 @@ import { Label } from "@/components/ui/label";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { LeadCard } from "@/components/crm/LeadCard";
+import { Skeleton } from "@/components/ui/skeleton";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -74,7 +75,7 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'phone', label: 'Phone', defaultVisible: false, className: "min-w-[120px]", cellClassName: "whitespace-nowrap" },
   { key: 'country', label: 'Country', defaultVisible: true, className: "min-w-[100px]", cellClassName: "whitespace-nowrap" },
   { key: 'comments', label: 'Follow-ups', defaultVisible: true, className: "w-[120px] text-center", cellClassName: "whitespace-nowrap text-center" },
-  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: true, className: "min-w-[200px]" }, 
+  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: true, className: "min-w-[200px]", cellClassName: "max-w-[200px] truncate" }, 
   { key: 'status', label: 'Status', defaultVisible: true, className: "w-[180px]", cellClassName: "whitespace-nowrap" },
   { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true, className: "min-w-[200px]", cellClassName: "whitespace-nowrap" },
   { key: 'createdAt', label: 'Created At', defaultVisible: true, className: "min-w-[180px]", cellClassName: "whitespace-nowrap" },
@@ -92,9 +93,7 @@ export default function CrmPage() {
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [allSystemProjects, setAllSystemProjects] = useState<Project[]>([]);
-  const [isLoadingLeads, setIsLoadingLeads] = useState(true);
-  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
-  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
+  const [isLoading, setIsLoading] = useState(true); // Combined loading state
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
   const [leadToEdit, setLeadToEdit] = useState<Lead | null>(null);
   const [isEditLeadDialogOpen, setIsEditLeadDialogOpen] = useState(false);
@@ -138,9 +137,7 @@ export default function CrmPage() {
 
 
   const fetchData = useCallback(async () => {
-    setIsLoadingLeads(true);
-    setIsLoadingUsers(true);
-    setIsLoadingProjects(true);
+    setIsLoading(true);
     try {
       const [fetchedLeads, users, projects] = await Promise.all([
         getLeads(),
@@ -154,9 +151,7 @@ export default function CrmPage() {
       console.error("Failed to fetch CRM data:", error);
       toast({ title: "Error", description: "Could not load CRM data.", variant: "destructive" });
     } finally {
-      setIsLoadingLeads(false);
-      setIsLoadingUsers(false);
-      setIsLoadingProjects(false);
+      setIsLoading(false);
     }
   }, [toast]);
 
@@ -182,6 +177,8 @@ export default function CrmPage() {
     }
     if (canAccessCrm) {
       fetchData();
+    } else if (!authLoading && !canAccessCrm) {
+      setIsLoading(false); // Ensure loading stops if access denied after auth check
     }
   }, [currentUser, authLoading, router, toast, fetchData, canAccessCrm]);
 
@@ -223,10 +220,10 @@ export default function CrmPage() {
     try {
       await updateLead(leadId, { status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id }, currentUser.id);
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
-      fetchData(); // Re-fetch data to ensure correct tab placement
+      fetchData(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData(); // Re-fetch even on error
+      fetchData(); 
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -318,17 +315,16 @@ export default function CrmPage() {
     if (!currentUser) return;
 
     setIsBulkUpdatingStatus(true);
-    const currentSelected = [...selectedLeadIds]; 
-
     try {
-      await updateMultipleLeadsStatus(currentSelected, newStatus, currentUser.id);
-      toast({ title: "Status Updated", description: `${currentSelected.length} lead(s) status updated to ${newStatus}.`});
+      await updateMultipleLeadsStatus(selectedLeadIds, newStatus, currentUser.id);
+      toast({ title: "Status Updated", description: `${selectedLeadIds.length} lead(s) status updated to ${newStatus}.`});
       fetchData();
+      setSelectedLeadIds([]); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status for selected leads.", variant: "destructive"});
       fetchData(); 
+      setSelectedLeadIds([]);
     } finally {
-      setSelectedLeadIds([]); 
       setIsBulkUpdatingStatus(false);
     }
   }, [selectedLeadIds, currentUser, toast, fetchData]);
@@ -449,6 +445,7 @@ export default function CrmPage() {
             try {
               formattedDateDisplay = format(parseISO(isoDateString), "PP");
             } catch (e) {
+              console.error("Error parsing lastContactDate:", lead.lastContactDate, e);
               formattedDateDisplay = 'Invalid Date';
             }
           } else {
@@ -468,7 +465,7 @@ export default function CrmPage() {
               <span>{formattedDateDisplay}</span>
               {contactUser && (
                 <span className="text-xs text-muted-foreground">
-                  by {currentUser?.id === contactUser.id ? 'You' : contactUser.name}
+                  by {currentUser?.id === contactUser.id ? 'You' : (contactUser.name || 'Unknown')}
                 </span>
               )}
             </div>
@@ -484,9 +481,29 @@ export default function CrmPage() {
       default:
         return '-';
     }
-  }, [selectedLeadIds, handleSelectLead, handleViewLeadComments, projectMap, handleStatusChange, updatingStatusLeadId, allSystemUsers, currentUser]);
+  }, [selectedLeadIds, handleSelectLead, handleViewLeadComments, projectMap, handleStatusChange, updatingStatusLeadId, allSystemUsers, currentUser, handleOpenEditDialog, handleOpenDeleteDialog, handleOpenCreateProjectForLeadDialog, canCurrentUserCreateProject]);
 
   const displayedColumns = orderedColumns.filter(col => visibleColumns[col.key] || col.alwaysVisible);
+
+  const renderTableSkeleton = () => (
+    <TableBody>
+      {[...Array(5)].map((_, i) => (
+        <TableRow key={`skeleton-row-${i}`}>
+          {displayedColumns.map(colConfig => (
+            <TableCell key={`skeleton-cell-${i}-${colConfig.key}`} className={cn(colConfig.cellClassName, colConfig.key === 'select' && "sticky left-0 bg-card z-10")}>
+              {colConfig.key === 'select' ? <Skeleton className="h-4 w-4" /> : <Skeleton className="h-4 w-full" />}
+            </TableCell>
+          ))}
+          <TableCell className="text-right sticky right-0 bg-card z-10">
+            <div className="flex items-center justify-end gap-0.5">
+              <Skeleton className="h-8 w-8" />
+              <Skeleton className="h-8 w-8" />
+            </div>
+          </TableCell>
+        </TableRow>
+      ))}
+    </TableBody>
+  );
 
   const renderTableForTab = (leadsForTab: Lead[], tabKey: TabValue) => {
     const isAllSelectedForTab = leadsForTab.length > 0 && leadsForTab.every(lead => selectedLeadIds.includes(lead.id));
@@ -495,7 +512,25 @@ export default function CrmPage() {
     return (
       <Card>
         <CardContent className="pt-6">
-          {leadsForTab.length === 0 && !isLoadingLeads && !isLoadingUsers && !isLoadingProjects ? (
+          {isLoading && leadsForTab.length === 0 ? (
+             <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {displayedColumns.map(colConfig => (
+                      <TableHead key={colConfig.key} className={cn("whitespace-nowrap", colConfig.className, colConfig.key === 'select' && "sticky left-0 bg-card z-10")}>
+                        {colConfig.key === 'select' ? (
+                          <Skeleton className="h-4 w-4" />
+                        ) : colConfig.label}
+                      </TableHead>
+                    ))}
+                    <TableHead className="text-right whitespace-nowrap w-[150px] sticky right-0 bg-card z-10">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                {renderTableSkeleton()}
+              </Table>
+            </div>
+          ) : leadsForTab.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground">
               <p>No leads found in this category.</p>
             </div>
@@ -553,11 +588,47 @@ export default function CrmPage() {
     );
   };
 
+  const renderCardSkeleton = () => (
+    [...Array(3)].map((_, i) => (
+      <Card key={`skeleton-card-${i}`}>
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 flex-grow min-w-0">
+              <Skeleton className="h-5 w-5 mt-1 shrink-0" />
+              <div className="flex-grow min-w-0 space-y-1">
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+            </div>
+            <Skeleton className="h-8 w-8 shrink-0" />
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm flex-grow">
+          <Skeleton className="h-3 w-1/4" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-3 w-full" />
+          <Skeleton className="h-3 w-2/3" />
+          <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
+            <Skeleton className="h-5 w-1/3" />
+            <Skeleton className="h-6 w-10" />
+          </div>
+        </CardContent>
+        <CardFooter className="text-xs text-muted-foreground pt-2 pb-3 border-t">
+          <Skeleton className="h-3 w-1/2" />
+        </CardFooter>
+      </Card>
+    ))
+  );
+
   const renderCardsForTab = (leadsForTab: Lead[], tabKey: TabValue) => {
     return (
       <Card>
         <CardContent className="pt-6">
-          {leadsForTab.length === 0 && !isLoadingLeads && !isLoadingUsers && !isLoadingProjects ? (
+          {isLoading && leadsForTab.length === 0 ? (
+             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {renderCardSkeleton()}
+            </div>
+          ) : leadsForTab.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground">
               <p>No leads found in this category.</p>
             </div>
@@ -590,30 +661,27 @@ export default function CrmPage() {
     );
   }
 
-  const isLoading = authLoading || isLoadingLeads || isLoadingUsers || isLoadingProjects;
-
-  if (isLoading || !currentUser || !canAccessCrm) {
-    return (
-      <div className="container mx-auto py-8">
-        <div className="flex items-center justify-center min-h-[calc(100vh-12rem)]">
-          <Loader2 className="h-10 w-10 animate-spin text-primary" />
+  if (authLoading || (!canAccessCrm && !isLoading) ) { // Show loader if auth is loading OR if access check is done and denied
+      return (
+        <div className="container mx-auto py-8">
+            <div className="flex items-center justify-center min-h-[calc(100vh-12rem)]">
+            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            </div>
         </div>
-      </div>
-    );
+        );
   }
+  if (!canAccessCrm) return null; // If access denied and not loading, render nothing (redirect handled by useEffect)
 
 
   return (
     <>
       <div className="container mx-auto py-8">
-        <div className="flex items-center space-x-3 mb-4"> {/* Title section */}
+        <div className="flex items-center space-x-3 mb-4"> 
             <Briefcase className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold tracking-tight">CRM - Leads & Customers</h1>
         </div>
 
-        {/* Action buttons row - MOVED UNDER TITLE */}
         <div className="flex items-start gap-2 overflow-x-auto py-1 whitespace-nowrap mb-6">
-             {/* View switcher */}
              <div className="flex items-center border rounded-md shrink-0">
                 <Button
                   variant={viewMode === 'table' ? 'secondary' : 'ghost'}
@@ -634,7 +702,6 @@ export default function CrmPage() {
                   <LayoutGrid className="mr-1 sm:mr-2 h-4 w-4" /> <span className="hidden sm:inline">Card</span>
                 </Button>
             </div>
-            {/* Bulk actions dropdown */}
             {selectedLeadIds.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -666,7 +733,6 @@ export default function CrmPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {/* Columns dropdown */}
             {viewMode === 'table' && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -717,11 +783,10 @@ export default function CrmPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {/* Add New Lead button */}
             <Button variant="default" size="sm" onClick={() => setIsAddLeadDialogOpen(true)} className="shrink-0">
               <PlusCircle className="mr-1 sm:mr-2 h-4 w-4" /> <span className="hidden sm:inline">Add New</span> Lead
             </Button>
-          </div> {/* Closing div for action buttons row */}
+          </div> 
 
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabValue)} className="w-full">
           <TabsList className="grid w-full grid-cols-3 mb-4">
@@ -837,5 +902,4 @@ export default function CrmPage() {
     </>
   );
 }
-
     

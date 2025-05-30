@@ -45,6 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input"; 
 import { ScrollArea } from "@/components/ui/scroll-area"; 
 import { useSiteSettings } from "@/contexts/SiteSettingsContext"; 
+import { Skeleton } from "@/components/ui/skeleton";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -156,7 +157,7 @@ export default function UserManagementPage() {
       fetchUsers(); 
     } finally {
       setUpdatingRolesForUserId(null);
-      setOpenDropdowns(prev => ({ ...prev, [userId]: false })); // Close dropdown after update
+      setOpenDropdowns(prev => ({ ...prev, [userId]: false })); 
     }
   };
 
@@ -281,7 +282,52 @@ export default function UserManagementPage() {
     }, 500);
   };
 
-  if (authLoading || isLoading) {
+  const renderUserTableSkeleton = () => (
+    <TableBody>
+      {[...Array(5)].map((_, i) => (
+        <TableRow key={`skeleton-user-${i}`}>
+          <TableCell><Skeleton className="h-9 w-full max-w-[150px]" /></TableCell>
+          <TableCell><Skeleton className="h-4 w-full max-w-[200px]" /></TableCell>
+          <TableCell><Skeleton className="h-4 w-full max-w-[150px]" /></TableCell>
+          <TableCell><Skeleton className="h-9 w-[180px]" /></TableCell>
+          <TableCell className="text-right"><Skeleton className="h-8 w-16 ml-auto" /></TableCell>
+        </TableRow>
+      ))}
+    </TableBody>
+  );
+
+  const renderAttendanceSkeleton = () => (
+    <div className="space-y-6 mt-6">
+      <Skeleton className="h-10 w-1/2 mx-auto" />
+      <Card>
+        <CardHeader><Skeleton className="h-6 w-1/4" /></CardHeader>
+        <CardContent className="h-[300px] p-2"><Skeleton className="h-full w-full" /></CardContent>
+      </Card>
+      <Card>
+        <CardHeader><Skeleton className="h-6 w-1/3" /></CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {[...Array(4)].map((_, i) => <TableHead key={`skel-th-${i}`}><Skeleton className="h-5 w-20" /></TableHead>)}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...Array(5)].map((_, i) => (
+                  <TableRow key={`skel-tr-${i}`}>
+                    {[...Array(4)].map((_, j) => <TableCell key={`skel-td-${i}-${j}`}><Skeleton className="h-4 w-full" /></TableCell>)}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+
+  if (authLoading || (isLoading && users.length === 0)) { // Show main loader if auth or initial user list is loading
     return (
       <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -311,102 +357,104 @@ export default function UserManagementPage() {
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {users.map((user) => (
-                <TableRow key={user.id}>
-                  <TableCell>
-                    <div className="flex items-center space-x-3">
-                      <Avatar className="h-9 w-9">
-                        <AvatarImage
-                          src={user.avatarUrl || undefined}
-                          alt={user.name || "User"}
-                          data-ai-hint={user.dataAiHint || "person"}
-                        />
-                        <AvatarFallback>{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
-                      </Avatar>
-                      <span className="font-medium">{user.name}</span>
-                      {(user.email === CEO_EMAIL && user.roles?.includes('CEO')) && <ShieldCheck className="h-5 w-5 text-primary" title="Primary CEO Account"/>}
-                    </div>
-                  </TableCell>
-                  <TableCell>{user.email}</TableCell>
-                  <TableCell>{(user.roles && user.roles.length > 0) ? user.roles.join(', ') : "Not Assigned"}</TableCell>
-                  <TableCell>
-                    <DropdownMenu
-                      open={openDropdowns[user.id] || false}
-                      onOpenChange={(isOpen) => setOpenDropdowns(prev => ({ ...prev, [user.id]: isOpen }))}
-                    >
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="outline"
-                          className="w-[180px]"
-                          disabled={updatingRolesForUserId === user.id}
-                          onPointerDown={handleDropdownTriggerPointerDown}
-                          onPointerMove={handleDropdownTriggerPointerMove}
-                          onPointerUp={(e) => handleDropdownTriggerPointerUp(e, user.id)}
-                        >
-                          {updatingRolesForUserId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                          Select Roles
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent className="w-56" align="start">
-                        <DropdownMenuLabel>Assign Roles</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        {ROLES_TO_ASSIGN.map((role) => (
-                          <DropdownMenuItem key={role} onSelect={(e) => e.preventDefault()}>
-                            <div className="flex items-center space-x-2 w-full">
-                              <Checkbox
-                                id={`role-${user.id}-${role}`}
-                                checked={user.roles?.includes(role)}
-                                onCheckedChange={(checked) => {
-                                  const currentRoles = user.roles || [];
-                                  let newRoles: UserRole[];
-                                  if (checked) {
-                                    newRoles = [...new Set([...currentRoles, role])]; 
-                                  } else {
-                                    newRoles = currentRoles.filter(r => r !== role);
-                                  }
-                                  handleRolesChange(user.id, newRoles);
-                                }}
-                                disabled={updatingRolesForUserId === user.id}
-                              />
-                              <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
-                                {role}
-                              </Label>
-                            </div>
-                          </DropdownMenuItem>
-                        ))}
-                        <DropdownMenuSeparator />
-                          <DropdownMenuItem 
-                            onSelect={() => {
-                                handleRolesChange(user.id, []); // Allow clearing all roles
-                            }} 
-                            className="text-destructive focus:text-destructive"
-                            disabled={updatingRolesForUserId === user.id}
-                           >
-                            Clear All Roles
-                          </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {user.email !== CEO_EMAIL ? (
-                      <div className="flex items-center justify-end space-x-0.5">
-                        <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit User">
-                          <Edit3 className="h-4 w-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(user)} title="Delete User" className="text-destructive hover:text-destructive">
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+            {isLoading && users.length === 0 ? renderUserTableSkeleton() : (
+              <TableBody>
+                {users.map((user) => (
+                  <TableRow key={user.id}>
+                    <TableCell>
+                      <div className="flex items-center space-x-3">
+                        <Avatar className="h-9 w-9">
+                          <AvatarImage
+                            src={user.avatarUrl || undefined}
+                            alt={user.name || "User"}
+                            data-ai-hint={user.dataAiHint || "person"}
+                          />
+                          <AvatarFallback>{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
+                        </Avatar>
+                        <span className="font-medium">{user.name}</span>
+                        {(user.email === CEO_EMAIL && user.roles?.includes('CEO')) && <ShieldCheck className="h-5 w-5 text-primary" title="Primary CEO Account"/>}
                       </div>
-                    ) : (
-                      <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit CEO Details">
-                          <Edit3 className="h-4 w-4" />
-                        </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
+                    </TableCell>
+                    <TableCell>{user.email}</TableCell>
+                    <TableCell>{(user.roles && user.roles.length > 0) ? user.roles.join(', ') : "Not Assigned"}</TableCell>
+                    <TableCell>
+                      <DropdownMenu
+                        open={openDropdowns[user.id] || false}
+                        onOpenChange={(isOpen) => setOpenDropdowns(prev => ({ ...prev, [user.id]: isOpen }))}
+                      >
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className="w-[180px]"
+                            disabled={updatingRolesForUserId === user.id}
+                            onPointerDown={handleDropdownTriggerPointerDown}
+                            onPointerMove={handleDropdownTriggerPointerMove}
+                            onPointerUp={(e) => handleDropdownTriggerPointerUp(e, user.id)}
+                          >
+                            {updatingRolesForUserId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                            Select Roles
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="w-56" align="start">
+                          <DropdownMenuLabel>Assign Roles</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          {ROLES_TO_ASSIGN.map((role) => (
+                            <DropdownMenuItem key={role} onSelect={(e) => e.preventDefault()}>
+                              <div className="flex items-center space-x-2 w-full">
+                                <Checkbox
+                                  id={`role-${user.id}-${role}`}
+                                  checked={user.roles?.includes(role)}
+                                  onCheckedChange={(checked) => {
+                                    const currentRoles = user.roles || [];
+                                    let newRoles: UserRole[];
+                                    if (checked) {
+                                      newRoles = [...new Set([...currentRoles, role])]; 
+                                    } else {
+                                      newRoles = currentRoles.filter(r => r !== role);
+                                    }
+                                    handleRolesChange(user.id, newRoles);
+                                  }}
+                                  disabled={updatingRolesForUserId === user.id}
+                                />
+                                <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
+                                  {role}
+                                </Label>
+                              </div>
+                            </DropdownMenuItem>
+                          ))}
+                          <DropdownMenuSeparator />
+                            <DropdownMenuItem 
+                              onSelect={() => {
+                                  handleRolesChange(user.id, []); 
+                              }} 
+                              className="text-destructive focus:text-destructive"
+                              disabled={updatingRolesForUserId === user.id}
+                            >
+                              Clear All Roles
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {user.email !== CEO_EMAIL ? (
+                        <div className="flex items-center justify-end space-x-0.5">
+                          <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit User">
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(user)} title="Delete User" className="text-destructive hover:text-destructive">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit CEO Details">
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            )}
           </Table>
         </div>
       </CardContent>
@@ -525,11 +573,8 @@ export default function UserManagementPage() {
           </div>
         </div>
 
-        {isLoadingAttendance ? (
-          <div className="flex justify-center items-center py-10">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
-        ) : monthlyAttendanceData.length > 0 ? (
+        {isLoadingAttendance && monthlyAttendanceData.length === 0 ? renderAttendanceSkeleton() : 
+          monthlyAttendanceData.length > 0 ? (
           <div className="space-y-6 mt-6"> 
             <h3 className="text-xl font-semibold text-center print-hidden">
               Attendance for {users.find(u => u.id === selectedUserIdForAttendance)?.name} - {format(currentMonth, "MMMM yyyy")}
@@ -692,5 +737,4 @@ export default function UserManagementPage() {
     </>
   );
 }
-
     
