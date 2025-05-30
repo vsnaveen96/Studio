@@ -32,14 +32,12 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
   const [settings, setSettings] = useState<SiteSettings | null>(INITIAL_SITE_SETTINGS);
   const [loadingSettings, setLoadingSettings] = useState(true);
   const { toast } = useToast();
-  const { currentUser, loading: authLoading } = useAuth(); // currentUser is needed for write permission checks
+  const { currentUser, loading: authLoading } = useAuth(); 
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
 
-    // Settings can be read by anyone (public for logo on login),
-    // so we don't strictly need currentUser to fetch, only to determine if an update is possible.
-    if (authLoading) { // Still wait for auth loading to resolve to avoid premature fetches
+    if (authLoading) { 
       setLoadingSettings(true);
       return;
     }
@@ -47,12 +45,11 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     const settingsRef = dbRef(db, 'site_settings');
     unsubscribe = onValue(settingsRef, (snapshot) => {
       if (snapshot.exists()) {
-        const data = snapshot.val() as SiteSettings; // Cast to SiteSettings
-        // Ensure all keys from default exist, especially notificationSettings structure
+        const data = snapshot.val() as SiteSettings;
         const mergedNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
             const savedSetting = data.notificationSettings?.find(s => s.type === defaultSetting.type);
             return savedSetting 
-                ? { ...defaultSetting, ...savedSetting, toneDataUri: savedSetting.toneDataUri ?? null, toneFileName: savedSetting.toneFileName } 
+                ? { ...defaultSetting, ...savedSetting } 
                 : defaultSetting;
         });
 
@@ -68,11 +65,10 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
       setLoadingSettings(false);
     }, (error: any) => {
       console.error("SiteSettingsContext: Error fetching site settings:", error);
-      // Permission denied here is critical for login page logo if rules are not public read for site_settings
       if (error.code === 'PERMISSION_DENIED') { 
         toast({
           title: "Settings Access Issue",
-          description: "Could not load site settings. This may affect logo display. Please check console for details.",
+          description: "Could not load site settings due to permissions. Logo and other site features might be affected.",
           variant: "destructive"
         });
       } else {
@@ -91,7 +87,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         unsubscribe();
       }
     };
-  }, [authLoading, toast]); // Removed currentUser from deps for fetching, as settings can be public
+  }, [authLoading, toast]); 
 
   const updateLogoUrl = useCallback(async (newLogoUrl: string) => {
     if (!currentUser || currentUser.email !== CEO_EMAIL) {
@@ -143,11 +139,10 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
         throw new Error("Unauthorized");
     }
-    // Ensure toneDataUri is null if empty, and toneFileName is handled correctly
     const processedSettings = newSettings.map(s => ({
-        ...s,
-        toneDataUri: s.toneDataUri || null,
-        toneFileName: s.toneDataUri ? s.toneFileName : undefined, // Only keep filename if tone exists
+        type: s.type,
+        label: s.label,
+        enabled: s.enabled,
     }));
     const updates: Partial<SiteSettings> = { notificationSettings: processedSettings };
     try {
@@ -180,3 +175,4 @@ export const useSiteSettings = () => {
   }
   return context;
 };
+

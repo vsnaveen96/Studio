@@ -18,16 +18,17 @@ export const DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS: Project['docCategoryA
   'dev_meetings': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'testing': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'closure': ['CGO'],
+  // 'invoices' is CEO only, handled by UI
 };
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSetting[] = [
-  { type: 'new_user_registration', label: 'New User Registrations (for CEO)', enabled: true, toneDataUri: null },
-  { type: 'announcement', label: 'General Announcements', enabled: true, toneDataUri: null },
-  { type: 'project_assignment', label: 'Project Assignments', enabled: true, toneDataUri: null },
-  { type: 'task_assignment', label: 'Task Assignments', enabled: true, toneDataUri: null },
-  { type: 'task_update', label: 'Task Updates', enabled: true, toneDataUri: null },
-  { type: 'task_overdue', label: 'Task Overdue Alerts', enabled: true, toneDataUri: null },
-  { type: 'task_due_soon', label: 'Task Due Soon Alerts', enabled: true, toneDataUri: null },
+  { type: 'new_user_registration', label: 'New User Registrations (for CEO)', enabled: true },
+  { type: 'announcement', label: 'General Announcements', enabled: true },
+  { type: 'project_assignment', label: 'Project Assignments', enabled: true },
+  { type: 'task_assignment', label: 'Task Assignments', enabled: true },
+  { type: 'task_update', label: 'Task Updates', enabled: true },
+  { type: 'task_overdue', label: 'Task Overdue Alerts', enabled: true },
+  { type: 'task_due_soon', label: 'Task Due Soon Alerts', enabled: true },
 ];
 
 
@@ -157,8 +158,7 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
     if (!snapshot.exists()) {
       throw new Error("User not found.");
     }
-    const targetUser = { id: targetUserId, ...snapshot.val() } as User;
-
+    
     const updates: Record<string, any> = {};
     
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(targetUserId));
@@ -284,6 +284,7 @@ export const addGroup = async (
 
   if (memberAccess === 'selected') {
     const finalSelectedIds = selectedMemberIds && selectedMemberIds.length > 0 ? [...selectedMemberIds] : [];
+    // Creator is always part of "selected" or "only_me"
     if (!finalSelectedIds.includes(creatorUserId)) { 
         finalSelectedIds.push(creatorUserId);
     }
@@ -299,7 +300,7 @@ export const addGroup = async (
     description: description || "",
     createdBy: creatorUserId,
     memberAccess: memberAccess,
-    members: membersToStore || undefined, // Store null as undefined or let it be omitted
+    members: membersToStore || undefined, 
   };
   try {
     await set(newGroupRef, newGroupData);
@@ -330,7 +331,7 @@ export const editGroup = async (
     }
     const groupData = {id: groupId, ...groupSnapshot.val()} as Group;
 
-    if (currentUser.email !== CEO_EMAIL && !(currentUser.roles?.includes('CTO') && groupData.createdBy === currentUser.id) ) { 
+    if (currentUser.email !== CEO_EMAIL ) { 
       throw new Error("Unauthorized: You do not have permission to edit this group.");
     }
 
@@ -385,8 +386,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
     }
     const groupData = {id: groupId, ...groupSnapshot.val()} as Group;
 
-
-    if (currentUser.email !== CEO_EMAIL && !(currentUser.roles?.includes('CTO') && groupData.createdBy === currentUser.id)) {
+    if (currentUser.email !== CEO_EMAIL) {
       throw new Error("Unauthorized: You do not have permission to delete this group.");
     }
 
@@ -806,7 +806,7 @@ export const updateTask = async (
         (finalUpdates.columnId && finalUpdates.columnId !== originalTaskData.columnId)
       );
 
-      if (assigneeChanged && finalUpdates.assignedTo) { // Notify new assignee
+      if (assigneeChanged && finalUpdates.assignedTo) { 
         sendUserNotification(finalUpdates.assignedTo, { 
           type: 'task_assignment',
           title: "Task Assigned To You",
@@ -815,7 +815,7 @@ export const updateTask = async (
           entityName: updatedTaskData.title,
           navigateTo: `/projects/${updatedTaskData.projectId}`,
         }).catch(console.error);
-      } else if (relevantFieldChangedForCurrentAssignee) { // Notify current assignee of other updates
+      } else if (relevantFieldChangedForCurrentAssignee) { 
         sendUserNotification(updatedTaskData.assignedTo!, { 
           type: 'task_update',
           title: "Task Updated",
@@ -1320,23 +1320,23 @@ export const addProjectDocumentMetadata = async (
     throw new Error("Failed to generate document ID for metadata.");
   }
   
-  const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>> & { uploadedAt: object, downloadURL: string, status: string } = {
-    fileName: documentData.fileName,
+  const docPayloadForFirebase: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>> & { uploadedAt: object, status: string, downloadURL: string } = {
+    fileName: documentData.fileName.trim(),
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: serverTimestamp(),
-    downloadURL: "placeholder_link_pending_gdrive_creation", 
-    status: "processing", 
+    status: "processing",
+    downloadURL: "placeholder_link_pending_gdrive_creation", // Placeholder
   };
 
   if (documentData.description && documentData.description.trim()) {
-    docPayload.description = documentData.description.trim();
+    docPayloadForFirebase.description = documentData.description.trim();
   } else {
-    docPayload.description = null; // Explicitly set to null if empty
+    docPayloadForFirebase.description = null; // Store null if description is empty
   }
   
-  console.log("[addProjectDocumentMetadata] Attempting to save initial metadata:", JSON.stringify(docPayload));
-  await set(newDocRef, docPayload);
+  console.log("[addProjectDocumentMetadata] Saving initial metadata to Firebase:", JSON.stringify(docPayloadForFirebase));
+  await set(newDocRef, docPayloadForFirebase);
   console.log(`[addProjectDocumentMetadata] Initial metadata saved. Doc ID: ${newDocId}, Path: ${docsMetadataPath}/${newDocId}`);
 
   try {
@@ -1348,15 +1348,13 @@ export const addProjectDocumentMetadata = async (
       projectId: projectId,
       categoryId: categoryId,
       documentId: newDocId, 
-      fileName: documentData.fileName,
-      description: docPayload.description || "", 
+      fileName: documentData.fileName.trim(),
+      description: docPayloadForFirebase.description || "", 
     };
     
-    console.log("[addProjectDocumentMetadata] Apps Script URL from settings:", appsScriptUrl);
-    console.log("[addProjectDocumentMetadata] Payload to Apps Script:", JSON.stringify(payloadToAppsScript));
-
     if (appsScriptUrl) {
       console.log("[addProjectDocumentMetadata] Calling Apps Script. URL:", appsScriptUrl);
+      console.log("[addProjectDocumentMetadata] Payload to Apps Script:", JSON.stringify(payloadToAppsScript));
       
       const response = await fetch(appsScriptUrl, {
         method: 'POST',
@@ -1368,7 +1366,7 @@ export const addProjectDocumentMetadata = async (
         body: JSON.stringify(payloadToAppsScript),
       });
 
-      console.log("[addProjectDocumentMetadata] Apps Script fetch response status:", response.status, "StatusText:", response.statusText, "Type:", response.type);
+      console.log("[addProjectDocumentMetadata] Apps Script fetch response status:", response.status, "StatusText:", response.statusText);
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -1385,6 +1383,8 @@ export const addProjectDocumentMetadata = async (
             await update(newDocRef, { status: "failed_gdrive_creation", error: scriptErrorMessage });
             throw new Error(`Google Apps Script reported an error during document creation: ${scriptErrorMessage}`);
         }
+        // If Apps Script is successful, it should update Firebase with the real link and "completed" status.
+        // No client-side update to downloadURL here if Apps Script is responsible for it.
         console.log("[addProjectDocumentMetadata] Apps Script call successful. Script should update Firebase with the real link and status.");
       }
     } else {
@@ -1412,7 +1412,7 @@ export const addProjectDocumentMetadata = async (
     } catch (updateError) {
       console.error("[addProjectDocumentMetadata] Failed to update error status in Firebase after fetch error:", updateError);
     }
-     throw new Error(`Failed to process document with Apps Script. Please check console for details. Client error: ${errorDetails}`);
+     throw new Error(`Failed to process document with Apps Script. See browser console for details. Client error: ${errorDetails}`);
   }
   
   const snapshot = await get(newDocRef); 
@@ -1456,6 +1456,8 @@ export const deleteProjectDocumentMetadata = async (
   categoryId: string,
   documentId: string
 ): Promise<void> => {
+  // TODO: Implement logic to also delete the file from Google Drive via Apps Script if necessary.
+  // This currently only deletes the metadata from Firebase.
   const docRef = dbRef(db, `project_documents/${projectId}/${categoryId}/${documentId}`);
   try {
     await remove(docRef);
@@ -1471,9 +1473,17 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
     const settingsSnapshot = await get(dbRef(db, 'site_settings'));
     if (settingsSnapshot.exists()) {
       const data = settingsSnapshot.val();
+      // Ensure notificationSettings are initialized with defaults if missing or incomplete
+      const mergedNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
+        const savedSetting = data.notificationSettings?.find((s: NotificationSetting) => s.type === defaultSetting.type);
+        return savedSetting ? { ...defaultSetting, ...savedSetting } : defaultSetting;
+      });
+
       return {
-        ...data,
-        notificationSettings: data.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS,
+        logoUrl: data.logoUrl || null,
+        googleDriveDocFolderUrl: data.googleDriveDocFolderUrl || null,
+        appsScriptWebAppUrl: data.appsScriptWebAppUrl || null,
+        notificationSettings: mergedNotificationSettings,
       } as SiteSettings;
     }
     return { 
@@ -1521,3 +1531,4 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
     throw error;
   }
 };
+

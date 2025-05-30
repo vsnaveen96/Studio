@@ -152,8 +152,8 @@ export interface ProjectDocument {
   uploadedBy: string;
   uploadedByName: string;
   uploadedAt: number;
-  fileType?: string; // Optional: MIME type
-  fileSize?: number; // Optional: Size in bytes
+  fileType?: string; 
+  fileSize?: number; 
   gDriveFileId?: string;
   status?: 'processing' | 'completed' | 'failed_gdrive_creation' | 'pending_configuration';
   error?: string;
@@ -163,8 +163,7 @@ export interface NotificationSetting {
   type: UserNotificationType;
   label: string;
   enabled: boolean;
-  toneDataUri?: string | null; // Base64 encoded audio data URI
-  toneFileName?: string; // Original filename of the tone
+  // Removed toneDataUri and toneFileName
 }
 
 export interface SiteSettings {
@@ -173,3 +172,4 @@ export interface SiteSettings {
   appsScriptWebAppUrl?: string | null;
   notificationSettings?: NotificationSetting[];
 }
+

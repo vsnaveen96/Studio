@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot, FileAudio, CircleX } from "lucide-react";
+import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot } from "lucide-react";
 import type { NotificationSetting } from "@/types";
 import { Switch } from "@/components/ui/switch";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
@@ -20,7 +20,6 @@ import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const MAX_LOGO_SIZE_CHARS = 15000; // Approx 11KB for base64 logo
-const MAX_AUDIO_SIZE_CHARS = 137000; // Approx 100KB for base64 audio (e.g., short MP3)
 
 export default function SiteSettingsPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -285,47 +284,6 @@ export default function SiteSettingsPage() {
     setHasNotificationSettingsChanged(true);
   };
 
-  const handleToneFileChange = (type: NotificationSetting['type'], e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        if (base64String.length > MAX_AUDIO_SIZE_CHARS) {
-          toast({
-            title: "Audio File Too Large",
-            description: `Please use an audio file around ${Math.round(MAX_AUDIO_SIZE_CHARS * 3/4 / 1024)}KB. File size exceeds the limit.`,
-            variant: "destructive",
-            duration: 7000,
-          });
-          e.target.value = ""; // Clear the file input
-        } else {
-          setCurrentNotificationSettings(prevSettings =>
-            prevSettings.map(setting =>
-              setting.type === type ? { ...setting, toneDataUri: base64String, toneFileName: file.name } : setting
-            )
-          );
-          setHasNotificationSettingsChanged(true);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleClearTone = (type: NotificationSetting['type']) => {
-    setCurrentNotificationSettings(prevSettings =>
-      prevSettings.map(setting =>
-        setting.type === type ? { ...setting, toneDataUri: null, toneFileName: undefined } : setting
-      )
-    );
-    setHasNotificationSettingsChanged(true);
-    // Optionally clear the file input associated with this type if refs are managed per input
-    const inputElement = document.getElementById(`tone-file-${type}`) as HTMLInputElement;
-    if (inputElement) {
-      inputElement.value = "";
-    }
-  };
-
   const handleSaveNotificationSettings = async () => {
     if (!currentUser || currentUser.email !== CEO_EMAIL) {
       toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
@@ -553,7 +511,7 @@ export default function SiteSettingsPage() {
                   Notification Management
                 </CardTitle>
                 <CardDescription className="text-left pt-1">
-                  Enable/disable notifications and manage custom alert tones.
+                  Enable or disable different types of application notifications.
                 </CardDescription>
               </CardHeader>
             </AccordionTrigger>
@@ -561,51 +519,17 @@ export default function SiteSettingsPage() {
               <CardContent className="space-y-4 pt-2">
                 {currentNotificationSettings.length > 0 ? (
                   currentNotificationSettings.map((setting) => (
-                    <div key={setting.type} className="p-3 border rounded-md hover:bg-muted/50 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor={`notif-enable-${setting.type}`} className="text-sm font-medium cursor-pointer">
-                          {setting.label}
-                        </Label>
-                        <Switch
-                          id={`notif-enable-${setting.type}`}
-                          checked={setting.enabled}
-                          onCheckedChange={(checked) => handleNotificationSettingChange(setting.type, checked)}
-                          disabled={isSubmittingNotificationSettings}
-                          aria-label={`Toggle ${setting.label} notifications`}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor={`tone-file-${setting.type}`} className="text-xs text-muted-foreground">Custom Tone (Optional, max {Math.round(MAX_AUDIO_SIZE_CHARS * 3/4 / 1024)}KB)</Label>
-                        <div className="flex items-center gap-2">
-                            <Input
-                            id={`tone-file-${setting.type}`}
-                            type="file"
-                            accept="audio/*"
-                            onChange={(e) => handleToneFileChange(setting.type, e)}
-                            disabled={isSubmittingNotificationSettings}
-                            className="text-xs flex-grow"
-                            />
-                            {setting.toneDataUri && (
-                                <Button 
-                                    variant="ghost" 
-                                    size="icon" 
-                                    className="h-8 w-8 text-destructive hover:text-destructive" 
-                                    onClick={() => handleClearTone(setting.type)}
-                                    title="Clear custom tone"
-                                >
-                                    <CircleX className="h-4 w-4" />
-                                </Button>
-                            )}
-                        </div>
-                        {setting.toneFileName && (
-                            <p className="text-xs text-muted-foreground italic truncate">
-                                Current tone: {setting.toneFileName}
-                            </p>
-                        )}
-                         {!setting.toneDataUri && !setting.toneFileName && (
-                            <p className="text-xs text-muted-foreground italic">No custom tone set. Default will be used.</p>
-                         )}
-                      </div>
+                    <div key={setting.type} className="flex items-center justify-between p-3 border rounded-md hover:bg-muted/50">
+                      <Label htmlFor={`notif-enable-${setting.type}`} className="text-sm font-medium cursor-pointer">
+                        {setting.label}
+                      </Label>
+                      <Switch
+                        id={`notif-enable-${setting.type}`}
+                        checked={setting.enabled}
+                        onCheckedChange={(checked) => handleNotificationSettingChange(setting.type, checked)}
+                        disabled={isSubmittingNotificationSettings}
+                        aria-label={`Toggle ${setting.label} notifications`}
+                      />
                     </div>
                   ))
                 ) : (
@@ -629,3 +553,4 @@ export default function SiteSettingsPage() {
     </div>
   );
 }
+
