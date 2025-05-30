@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,19 +10,19 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogClose,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { addTaskComment } from "@/lib/mock-data";
+import { addTaskComment, getUsers } from "@/lib/mock-data";
 import type { TaskComment, EnrichedTask, User } from "@/types";
 import { Loader2, Send, UserCircle } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
+import { Popover, PopoverContent, PopoverAnchor } from "@/components/ui/popover"; // PopoverAnchor might not be ideal here, will anchor to textarea wrapper
 
 interface TaskCommentsDialogProps {
   isOpen: boolean;
@@ -39,6 +39,27 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
   const { toast } = useToast();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const commentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Mention state
+  const [allUsers, setAllUsers] = useState<User[]>([]);
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [mentionSuggestions, setMentionSuggestions] = useState<User[]>([]);
+  const [isMentionPopoverOpen, setIsMentionPopoverOpen] = useState(false);
+  const [mentionStartIndex, setMentionStartIndex] = useState<number | null>(null);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
+
+
+  useEffect(() => {
+    if (isOpen) {
+      getUsers().then(setAllUsers).catch(err => {
+        console.error("Failed to fetch users for mentions:", err);
+        toast({ title: "Error", description: "Could not load users for mentions.", variant: "destructive" });
+      });
+    } else {
+      setAllUsers([]); // Clear users when dialog closes
+    }
+  }, [isOpen, toast]);
 
 
   useEffect(() => {
@@ -91,20 +112,88 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
         commentsListenerUnsubscribeRef.current = null;
       }
     };
-
   }, [isOpen, task, toast]);
-
 
   useEffect(() => {
     if (scrollAreaRef.current) {
-        const scrollViewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]') as HTMLElement;
-        if (scrollViewport) {
-          setTimeout(() => { 
-            scrollViewport.scrollTop = scrollViewport.scrollHeight;
-          }, 0);
-        }
+      const scrollViewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]') as HTMLElement;
+      if (scrollViewport) {
+        setTimeout(() => {
+          scrollViewport.scrollTop = scrollViewport.scrollHeight;
+        }, 0);
+      }
     }
   }, [comments]);
+
+  const handleCommentTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const text = e.target.value;
+    setNewCommentText(text);
+
+    const cursorPos = e.target.selectionStart;
+    const textBeforeCursor = text.substring(0, cursorPos);
+    const atMatch = textBeforeCursor.match(/@(\w*)$/); // Match @ followed by word characters at the end of textBeforeCursor
+
+    if (atMatch) {
+      const query = atMatch[1];
+      setMentionQuery(query);
+      setMentionStartIndex(atMatch.index as number); // Store start index of "@"
+      
+      const suggestions = allUsers.filter(user =>
+        user.name.toLowerCase().includes(query.toLowerCase()) && user.id !== currentUser?.id
+      );
+      setMentionSuggestions(suggestions);
+      setActiveSuggestionIndex(0);
+      setIsMentionPopoverOpen(suggestions.length > 0);
+    } else {
+      setIsMentionPopoverOpen(false);
+      setMentionQuery("");
+      setMentionStartIndex(null);
+    }
+  };
+  
+  const handleMentionSelect = (user: User) => {
+    if (mentionStartIndex === null) return;
+
+    const textBeforeMention = newCommentText.substring(0, mentionStartIndex);
+    const textAfterMention = newCommentText.substring(mentionStartIndex + 1 + mentionQuery.length); // +1 for "@"
+    
+    const newText = `${textBeforeMention}@${user.name} ${textAfterMention}`;
+    setNewCommentText(newText);
+    
+    setIsMentionPopoverOpen(false);
+    setMentionQuery("");
+    setMentionStartIndex(null);
+    setMentionSuggestions([]);
+
+    // Focus textarea and set cursor position after the inserted mention
+    if (textareaRef.current) {
+        textareaRef.current.focus();
+        const newCursorPos = (textBeforeMention + "@" + user.name + " ").length;
+        setTimeout(() => { // Timeout to ensure state update has propagated
+            textareaRef.current?.setSelectionRange(newCursorPos, newCursorPos);
+        },0);
+    }
+  };
+
+  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isMentionPopoverOpen && mentionSuggestions.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveSuggestionIndex(prev => (prev + 1) % mentionSuggestions.length);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveSuggestionIndex(prev => (prev - 1 + mentionSuggestions.length) % mentionSuggestions.length);
+      } else if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        if (mentionSuggestions[activeSuggestionIndex]) {
+          handleMentionSelect(mentionSuggestions[activeSuggestionIndex]);
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setIsMentionPopoverOpen(false);
+      }
+    }
+  };
 
 
   const handleAddComment = async () => {
@@ -116,11 +205,11 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
     try {
       await addTaskComment(
         task.id,
-        currentUser, // Pass full currentUser object
+        currentUser, 
         newCommentText.trim()
       );
       setNewCommentText("");
-      // Comments will update via the onValue listener, triggering the scroll effect
+      setIsMentionPopoverOpen(false); // Close popover after sending
     } catch (error: any) {
       toast({ title: "Error Adding Comment", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -174,16 +263,46 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
 
         <div className="mt-4 pt-4 border-t">
           <Label htmlFor="newComment" className="sr-only">Add a comment</Label>
-          <Textarea
-            id="newComment"
-            value={newCommentText}
-            onChange={(e) => setNewCommentText(e.target.value)}
-            placeholder="Type your comment..."
-            rows={3}
-            disabled={isAddingComment}
-            className="mb-2"
-          />
-           <p className="text-xs text-muted-foreground mb-2">Hint: Type @ and a user's full name to mention them (e.g., @Jane Doe). They will be notified.</p>
+          <div className="relative"> {/* Wrapper for Popover Anchor */}
+            <Popover open={isMentionPopoverOpen} onOpenChange={setIsMentionPopoverOpen}>
+              <PopoverAnchor asChild>
+                 <Textarea
+                    id="newComment"
+                    ref={textareaRef}
+                    value={newCommentText}
+                    onChange={handleCommentTextChange}
+                    onKeyDown={handleTextareaKeyDown}
+                    placeholder="Type your comment... Use @ to mention users."
+                    rows={3}
+                    disabled={isAddingComment}
+                    className="mb-2"
+                  />
+              </PopoverAnchor>
+              {isMentionPopoverOpen && mentionSuggestions.length > 0 && (
+                <PopoverContent className="w-[calc(100%-2rem)] sm:w-80 p-0 max-h-48 overflow-y-auto" side="top" align="start" sideOffset={5}>
+                  <ScrollArea className="h-full">
+                    {mentionSuggestions.map((user, index) => (
+                      <div
+                        key={user.id}
+                        className={`p-2 hover:bg-accent cursor-pointer ${index === activeSuggestionIndex ? 'bg-accent' : ''}`}
+                        onClick={() => handleMentionSelect(user)}
+                        onMouseEnter={() => setActiveSuggestionIndex(index)} // For mouse hover selection
+                      >
+                        <div className="flex items-center space-x-2">
+                           <Avatar className="h-6 w-6">
+                                <AvatarImage src={user.avatarUrl || undefined} alt={user.name || "User"} data-ai-hint={user.dataAiHint || "person"}/>
+                                <AvatarFallback>{user.name?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
+                            </Avatar>
+                           <span className="text-sm">{user.name}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </ScrollArea>
+                </PopoverContent>
+              )}
+            </Popover>
+          </div>
+           <p className="text-xs text-muted-foreground mb-2">Hint: Type @ and a user's name to mention them (e.g., @Jane Doe). They will be notified.</p>
           <Button onClick={handleAddComment} disabled={isAddingComment || !newCommentText.trim()} className="w-full">
             {isAddingComment ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
             Add Comment
