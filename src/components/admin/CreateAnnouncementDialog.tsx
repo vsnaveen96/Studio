@@ -43,7 +43,6 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
       setIsLoadingUsers(true);
       getUsers()
         .then(users => {
-          // Exclude the CEO from the list of users to send announcements to
           setAvailableUsers(users.filter(u => u.id !== ceoUser.id));
         })
         .catch(err => {
@@ -52,7 +51,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
         })
         .finally(() => setIsLoadingUsers(false));
     }
-     if (isOpen && targetType === "all") { // Clear selections if switching to "all"
+     if (isOpen && targetType === "all") {
         setSelectedUserIds([]);
     }
   }, [isOpen, targetType, ceoUser.id, toast, availableUsers.length]);
@@ -100,8 +99,8 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseDialog()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh]">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center">
             <Megaphone className="mr-2 h-5 w-5 text-primary" /> Create Announcement
           </DialogTitle>
@@ -109,8 +108,9 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
             Compose and send an announcement to users.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[calc(80vh-250px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height, added padding */}
-          <div className="grid gap-4 py-4 pr-2">
+        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
+          {/* Removed form tag, will use DialogFooter button's form prop */}
+          <div id="create-announcement-form-fields" className="space-y-4 py-1">
             <div className="space-y-2">
               <Label htmlFor="announcementMessage">Message</Label>
               <Textarea
@@ -178,12 +178,12 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
             )}
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2">
+        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
           <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSending}>
             Cancel
           </Button>
           <Button 
-            type="submit" 
+            type="button" // Changed from submit
             onClick={handleSubmit} 
             disabled={isSending || !message.trim() || (targetType === 'selected' && selectedUserIds.length === 0 && availableUsers.length > 0) }
           >

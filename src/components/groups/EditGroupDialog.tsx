@@ -55,7 +55,6 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
         setIsLoadingUsers(true);
         try {
           let users = await getUsers();
-          // Exclude the group creator if they are the current user, others can be selected/deselected.
           users = users.filter(user => user.id !== group.createdBy);
           setAvailableUsers(users);
         } catch (error) {
@@ -118,17 +117,18 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
 
   return (
     <Dialog open={isOpen} onOpenChange={(openStatus) => {
-      if (!openStatus) onClose(); // Call onClose when dialog is closed
+      if (!openStatus) onClose();
     }}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh]">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Edit Group: {group.name}</DialogTitle>
           <DialogDescription>
             Modify the group's details and member access.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[calc(80vh-200px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height */}
-          <div className="grid gap-4 py-4 pr-2">
+        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
+          {/* Removed form tag, will use DialogFooter button's form prop */}
+          <div id="edit-group-form-fields" className="space-y-4 py-1">
             <div className="space-y-2">
               <Label htmlFor="editGroupNameVal">Group Name</Label>
               <Input
@@ -211,13 +211,13 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
             )}
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2">
+        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
           <Button 
-            type="submit" 
-            onClick={handleSubmit} 
+            type="button" // Changed from submit
+            onClick={handleSubmit}
             disabled={isLoading || (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0 && !isLoadingUsers)}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

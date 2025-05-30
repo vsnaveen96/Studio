@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
-// SiteSettingsContext is not used here anymore to display the folder URL.
+
 
 interface DocCategory {
   id: string;
@@ -101,7 +101,7 @@ export function ProjectDocumentsDialog({
           });
         });
       }
-      setDocuments(fetchedDocs.sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0))); // Sort newest first
+      setDocuments(fetchedDocs.sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0)));
       setIsLoadingDocs(false);
     }, (error) => {
       console.error(`Error fetching documents for ${project.id}/${category.id}:`, error);
@@ -128,34 +128,25 @@ export function ProjectDocumentsDialog({
       toast({ title: "Missing Information", description: "Please provide a file name.", variant: "destructive" });
       return;
     }
-
     setIsSubmittingDoc(true);
-
-    // The actual Google Drive file creation & link generation would happen on a backend/Apps Script.
-    // Here, we are just preparing the metadata for it.
-    const docPayload: Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'downloadURL'> & { downloadURL?: string } = {
+    const docPayload: Pick<ProjectDocument, 'fileName' | 'description' | 'uploadedBy' | 'uploadedByName'> = {
       fileName: newDocumentName.trim(),
-      // downloadURL will be set by addProjectDocumentMetadata (simulated for now)
+      description: newDocumentDescription.trim() || null,
       uploadedBy: currentUser.id,
       uploadedByName: currentUser.name,
-      uploadedAt: Date.now(), // Client-side timestamp, serverTimestamp preferred in backend
     };
 
-    const trimmedDescription = newDocumentDescription.trim();
-    if (trimmedDescription) {
-      docPayload.description = trimmedDescription;
-    }
-
     try {
-      // addProjectDocumentMetadata will now simulate the link generation.
-      await addProjectDocumentMetadata(project.id, category.id, docPayload as Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>);
-      toast({ title: "Document Link Prepared", description: `${newDocumentName.trim()} metadata saved. Backend would create file.` });
-      
+      await addProjectDocumentMetadata(project.id, category.id, docPayload);
+      toast({ title: "Document Creation Triggered", description: `${newDocumentName.trim()} processing. Link will appear once ready.` });
       setNewDocumentName("");
       setNewDocumentDescription("");
     } catch (error: any) {
-      console.error("Error saving document metadata:", error);
-      toast({ title: "Error", description: error.message || "Could not save document metadata.", variant: "destructive" });
+      // Error toast is handled within addProjectDocumentMetadata for fetch failures
+      // But we can show a generic one if it's another type of error from that function.
+      if (!String(error.message).includes("Failed to fetch")) {
+        toast({ title: "Error", description: error.message || "Could not trigger document creation.", variant: "destructive" });
+      }
     } finally {
       setIsSubmittingDoc(false);
     }
@@ -170,8 +161,6 @@ export function ProjectDocumentsDialog({
     if (!docToDelete) return;
     setIsDeleting(true);
     try {
-      // This only deletes the metadata from RTDB.
-      // Actual file deletion from Drive would need a backend/Apps Script.
       await deleteProjectDocumentMetadata(project.id, category.id, docToDelete.id);
       toast({ title: "Document Link Deleted", description: `${docToDelete.fileName} link has been removed.` });
     } catch (error: any) {
@@ -199,55 +188,54 @@ export function ProjectDocumentsDialog({
         resetFormAndClose();
       }
     }}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>
             {category.title} for: {project.name}
           </DialogTitle>
           <DialogDescription>
             {category.description}
           </DialogDescription>
-          {/* Removed the display of siteSettings.googleDriveDocFolderUrl */}
         </DialogHeader>
 
         {canManageDocs && (
-            <div className="mt-4 p-4 border rounded-md bg-muted/30">
-            <h3 className="text-lg font-semibold mb-3 flex items-center">
-                <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Create and Link New Document
-            </h3>
-            <div className="space-y-3">
-                <div>
-                    <Label htmlFor="newDocFileName">Document Name *</Label>
-                    <Input 
-                        id="newDocFileName" 
-                        value={newDocumentName} 
-                        onChange={(e) => setNewDocumentName(e.target.value)}
-                        placeholder="e.g., Q1 Project Proposal" 
-                        disabled={isSubmittingDoc} 
-                    />
-                </div>
-                <div>
-                    <Label htmlFor="newDocDescription">Description (Optional)</Label>
-                    <Textarea
-                        id="newDocDescription"
-                        value={newDocumentDescription}
-                        onChange={(e) => setNewDocumentDescription(e.target.value)}
-                        placeholder="Briefly describe the document..."
-                        rows={2}
-                        disabled={isSubmittingDoc}
-                    />
-                </div>
-                <Button onClick={handleCreateAndLinkDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
-                {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {isSubmittingDoc ? "Processing..." : "Create and Link Document"}
-                </Button>
+          <ScrollArea className="shrink-0 pr-3 -mr-3 py-1"> {/* Scroll for form if needed */}
+            <div className="mt-1 p-4 border rounded-md bg-muted/30 space-y-3">
+              <h3 className="text-lg font-semibold flex items-center">
+                  <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Create and Link New Document
+              </h3>
+              <div className="space-y-1.5">
+                  <Label htmlFor="newDocFileName">Document Name *</Label>
+                  <Input 
+                      id="newDocFileName" 
+                      value={newDocumentName} 
+                      onChange={(e) => setNewDocumentName(e.target.value)}
+                      placeholder="e.g., Q1 Project Proposal" 
+                      disabled={isSubmittingDoc} 
+                  />
+              </div>
+              <div className="space-y-1.5">
+                  <Label htmlFor="newDocDescription">Description (Optional)</Label>
+                  <Textarea
+                      id="newDocDescription"
+                      value={newDocumentDescription}
+                      onChange={(e) => setNewDocumentDescription(e.target.value)}
+                      placeholder="Briefly describe the document..."
+                      rows={2}
+                      disabled={isSubmittingDoc}
+                  />
+              </div>
+              <Button onClick={handleCreateAndLinkDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
+              {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isSubmittingDoc ? "Processing..." : "Create and Link Document"}
+              </Button>
             </div>
-            </div>
+          </ScrollArea>
         )}
 
-        <div className="mt-6 flex-grow min-h-0">
-          <h3 className="text-lg font-semibold mb-3">Linked Documents</h3>
-          <ScrollArea className="h-72 border rounded-md">
+        <div className="mt-4 flex-grow min-h-0"> {/* Existing docs list takes remaining space */}
+          <h3 className="text-lg font-semibold mb-2">Linked Documents</h3>
+          <ScrollArea className="h-full border rounded-md pr-3 -mr-3"> {/* h-full within flex-grow */}
             <div className="p-3 space-y-3">
               {isLoadingDocs ? (
                 <div className="flex justify-center items-center py-10">
@@ -260,18 +248,26 @@ export function ProjectDocumentsDialog({
               ) : (
                 documents.map((doc) => (
                   <div key={doc.id} className="p-3 rounded-md border bg-card flex items-start justify-between gap-3 hover:shadow-sm transition-shadow">
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-start gap-3 flex-grow min-w-0">
                         <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
-                        <div>
+                        <div className="flex-grow min-w-0">
                         <a
-                            href={doc.downloadURL} // This will be the simulated Google Drive link
-                            target="_blank"
+                            href={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? doc.downloadURL : "#"}
+                            target={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? "_blank" : "_self"}
                             rel="noopener noreferrer"
-                            className="text-sm font-medium text-primary hover:underline"
+                            className={cn(
+                                "text-sm font-medium text-primary hover:underline break-all",
+                                (doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation") && "cursor-not-allowed opacity-70"
+                            )}
                             title={doc.fileName}
+                            onClick={(e) => (doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation") && e.preventDefault()}
                         >
                             {doc.fileName}
                         </a>
+                        {doc.status === "processing" && <span className="text-xs text-blue-500 ml-2">(Processing...)</span>}
+                        {doc.status === "pending_configuration" && <span className="text-xs text-amber-500 ml-2">(Pending URL Setup)</span>}
+                        {doc.status === "failed_gdrive_creation" && <span className="text-xs text-red-500 ml-2">(Failed)</span>}
+
                         {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
                         <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
                             <Avatar className="h-5 w-5">
@@ -283,8 +279,19 @@ export function ProjectDocumentsDialog({
                         </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                         <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
-                            <a href={doc.downloadURL} target="_blank" rel="noopener noreferrer" title="Open document in Google Drive">
+                         <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className="h-7 w-7" 
+                            asChild={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation"}
+                            disabled={doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation"}
+                          >
+                            <a 
+                                href={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? doc.downloadURL : undefined} 
+                                target="_blank" 
+                                rel="noopener noreferrer" 
+                                title="Open document"
+                            >
                                 <Download className="h-4 w-4" />
                             </a>
                         </Button>
@@ -301,7 +308,7 @@ export function ProjectDocumentsDialog({
           </ScrollArea>
         </div>
 
-        <DialogFooter className="mt-auto pt-4 border-t">
+        <DialogFooter className="mt-auto pt-4 border-t shrink-0">
           <Button variant="outline" onClick={resetFormAndClose}>
             Close
           </Button>

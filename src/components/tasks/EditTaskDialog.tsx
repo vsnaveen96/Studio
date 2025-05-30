@@ -30,7 +30,7 @@ interface EditTaskDialogProps {
   onClose: () => void;
   task: EnrichedTask | null;
   project: Project;
-  allSystemUsers: User[]; // Pass all users for assignee dropdown
+  allSystemUsers: User[]; 
   onTaskUpdated: (updatedTask: Task) => void;
 }
 
@@ -74,7 +74,6 @@ export function EditTaskDialog({
   }, [initialTask]);
 
   useEffect(() => {
-    // Populate assignable users based on project members or all users
     if (project.members && project.members.length > 0) {
         const projectMemberUsers = allSystemUsers.filter(u => project.members.includes(u.id));
         setAvailableUsersForDropdown(projectMemberUsers.length > 0 ? projectMemberUsers : allSystemUsers);
@@ -125,17 +124,18 @@ export function EditTaskDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh]">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Edit Task: {initialTask.title}</DialogTitle>
           <DialogDescription>
             Modify the task details below for project: {project.name}.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[calc(80vh-200px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height */}
-          <div className="grid gap-4 py-4 pr-2">
+        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
+          {/* Removed form tag, will use DialogFooter button's form prop */}
+          <div id="edit-task-form-fields" className="space-y-4 py-1">
             <div className="space-y-2">
-              <Label htmlFor="editTaskTitleDialog">Title</Label> {/* Unique ID */}
+              <Label htmlFor="editTaskTitleDialog">Title</Label>
               <Input
                 id="editTaskTitleDialog"
                 value={title}
@@ -145,7 +145,7 @@ export function EditTaskDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="editTaskDescriptionDialog">Description (Optional)</Label> {/* Unique ID */}
+              <Label htmlFor="editTaskDescriptionDialog">Description (Optional)</Label>
               <Textarea
                 id="editTaskDescriptionDialog"
                 value={description}
@@ -156,7 +156,7 @@ export function EditTaskDialog({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="editAssignedToDialog">Assign To (Optional)</Label> {/* Unique ID */}
+                <Label htmlFor="editAssignedToDialog">Assign To (Optional)</Label>
                 <Select value={assignedTo} onValueChange={setAssignedTo} disabled={isLoading}>
                   <SelectTrigger id="editAssignedToDialog">
                     <SelectValue placeholder="Select user" />
@@ -173,7 +173,7 @@ export function EditTaskDialog({
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="editColumnSelectDialog">Column</Label> {/* Unique ID */}
+                <Label htmlFor="editColumnSelectDialog">Column</Label>
                 <Select 
                   value={selectedColumnId} 
                   onValueChange={(value) => setSelectedColumnId(value as string)}
@@ -194,7 +194,7 @@ export function EditTaskDialog({
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="editDueDateDialog">Due Date (Optional)</Label> {/* Unique ID */}
+              <Label htmlFor="editDueDateDialog">Due Date (Optional)</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -221,11 +221,15 @@ export function EditTaskDialog({
             </div>
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2">
+        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} disabled={isLoading || !selectedColumnId}>
+          <Button 
+            type="button" // Changed from submit
+            onClick={handleSubmit} 
+            disabled={isLoading || !selectedColumnId}
+          >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
           </Button>

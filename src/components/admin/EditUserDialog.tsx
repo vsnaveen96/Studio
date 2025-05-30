@@ -13,14 +13,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { adminUpdateUser } from "@/lib/mock-data"; // adminUpdateUser is now RTDB backed
+import { adminUpdateUser } from "@/lib/mock-data";
 import type { User } from "@/types";
 import { Loader2 } from "lucide-react";
-// No longer need useAuth here, ceoUser will be passed as prop
 
 interface EditUserDialogProps {
-  ceoUser: User; // CEO's user object for authorization
+  ceoUser: User; 
   userToEdit: User | null;
   isOpen: boolean;
   onClose: () => void;
@@ -46,7 +46,6 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
     }
     setIsLoading(true);
     try {
-      // adminUpdateUser now updates RTDB and takes ceoUser for auth check
       const updatedUser = await adminUpdateUser(ceoUser, userToEdit.id, name); 
       if (updatedUser) {
         onUserUpdated(updatedUser);
@@ -66,14 +65,16 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-[425px] flex flex-col max-h-[90vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Edit User: {userToEdit.name}</DialogTitle>
           <DialogDescription>
             Modify the user's details below.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-4">
+        {/* No ScrollArea needed here as content is very short. 
+            If more fields are added, wrap the div below in ScrollArea. */}
+        <div id="edit-user-form-fields" className="grid gap-4 py-4 flex-grow min-h-0">
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="userName" className="text-right">
               Name
@@ -98,11 +99,15 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
             />
           </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} disabled={isLoading}>
+          <Button 
+            type="button" // Changed from submit
+            onClick={handleSubmit} 
+            disabled={isLoading}
+          >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
           </Button>

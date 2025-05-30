@@ -45,8 +45,6 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
         setIsLoadingUsers(true);
         try {
           let users = await getUsers();
-          // Exclude the current user (CEO) from the selection list if they are creating the group.
-          // Other members can be selected.
           users = users.filter(user => user.id !== currentUser.id);
           setAvailableUsers(users);
         } catch (error) {
@@ -93,7 +91,6 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
       onGroupCreated(newGroup);
       toast({ title: "Group Created", description: `Group "${newGroup.name}" has been successfully created.` });
       setOpen(false);
-      // Reset form handled by onOpenChange
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create group.", variant: "destructive" });
     } finally {
@@ -101,19 +98,21 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
     }
   };
 
-  const resetForm = () => {
+  const resetFormAndClose = () => {
     setGroupName("");
     setDescription("");
     setMemberAccess("all");
     setSelectedMemberIds([]);
     setAvailableUsers([]);
+    setOpen(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => {
-      setOpen(isOpen);
       if (!isOpen) {
-        resetForm();
+        resetFormAndClose();
+      } else {
+        setOpen(true);
       }
     }}>
       <DialogTrigger asChild>
@@ -121,15 +120,16 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
           <PlusCircle className="mr-2 h-4 w-4" /> Create Group
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg max-h-[90vh]">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Create New Group</DialogTitle>
           <DialogDescription>
             Organize your teams and projects by creating a new group. Define who can access this group.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[calc(80vh-200px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height */}
-          <div className="grid gap-4 py-4 pr-2">
+        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
+          {/* Removed form tag from here, will use DialogFooter button's form prop */}
+          <div id="create-group-form-fields" className="space-y-4 py-1">
             <div className="space-y-2">
               <Label htmlFor="groupNameModal">Group Name</Label>
               <Input
@@ -209,13 +209,13 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
             )}
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2">
-          <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading}>
+        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+          <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
             Cancel
           </Button>
           <Button 
-            type="submit" 
-            onClick={handleSubmit} 
+            type="button" // Changed from submit, will call handleSubmit onClick
+            onClick={handleSubmit}
             disabled={isLoading || (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0 && !isLoadingUsers) }
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

@@ -67,7 +67,6 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         try {
           let users = await getUsers();
            if (currentUser.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
-             // For CTOs editing their own projects, filter to Developers or already selected members
              users = users.filter(user => 
                 user.roles?.includes('Developer') || 
                 user.id === currentUser.id || 
@@ -147,152 +146,153 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh]">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Edit Project: {project.name}</DialogTitle>
           <DialogDescription>
             Modify the project's details below.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[calc(80vh-200px)] p-1 pr-3 -mr-1"> {/* Adjusted max-height */}
-        <div className="grid gap-6 py-4 pr-2"> 
-          <div className="space-y-2">
-            <Label htmlFor="editProjectNameDialog">Project Name</Label>
-            <Input
-              id="editProjectNameDialog"
-              value={projectName}
-              onChange={(e) => setProjectName(e.target.value)}
-              placeholder="e.g., Q3 Marketing Campaign"
-              disabled={isLoading}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="editProjectDescriptionDialog">Description (Optional)</Label>
-            <Textarea
-              id="editProjectDescriptionDialog"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="A brief overview of the project"
-              disabled={isLoading}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="editProjectDueDateDialog">Due Date (Optional)</Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant={"outline"}
-                  className={cn(
-                    "w-full justify-start text-left font-normal",
-                    !dueDate && "text-muted-foreground"
-                  )}
-                  disabled={isLoading}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {dueDate ? format(dueDate, "PPP") : <span>Pick a date</span>}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0">
-                <Calendar
-                  mode="single"
-                  selected={dueDate || undefined}
-                  onSelect={(date) => setDueDate(date || null)}
-                  initialFocus
-                />
-              </PopoverContent>
-            </Popover>
-          </div>
-          <div className="space-y-2">
-            <Label>Assign Team Members</Label>
-            {isLoadingUsers ? (
-              <div className="flex items-center justify-center h-20">
-                <Loader2 className="h-5 w-5 animate-spin text-primary" />
-              </div>
-            ) : availableUsers.length === 0 ? (
-                <p className="text-sm text-muted-foreground italic p-2 border rounded-md">No users available for assignment.</p>
-            ) : (
-            <ScrollArea className="h-32 rounded-md border p-2">
-              <div className="space-y-2">
-                {availableUsers.map(user => {
-                  const isUserCEO = user.email === CEO_EMAIL;
-                  const userIsCGO = user.roles?.includes('CGO'); // Renamed for clarity
-                  let isUnselectableByCTO = false;
+        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
+          {/* Removed form tag, will use DialogFooter button's form prop */}
+          <div id="edit-project-form-fields" className="space-y-6 py-1"> 
+            <div className="space-y-2">
+              <Label htmlFor="editProjectNameDialog">Project Name</Label>
+              <Input
+                id="editProjectNameDialog"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                placeholder="e.g., Q3 Marketing Campaign"
+                disabled={isLoading}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="editProjectDescriptionDialog">Description (Optional)</Label>
+              <Textarea
+                id="editProjectDescriptionDialog"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="A brief overview of the project"
+                disabled={isLoading}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="editProjectDueDateDialog">Due Date (Optional)</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant={"outline"}
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !dueDate && "text-muted-foreground"
+                    )}
+                    disabled={isLoading}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {dueDate ? format(dueDate, "PPP") : <span>Pick a date</span>}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0">
+                  <Calendar
+                    mode="single"
+                    selected={dueDate || undefined}
+                    onSelect={(date) => setDueDate(date || null)}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="space-y-2">
+              <Label>Assign Team Members</Label>
+              {isLoadingUsers ? (
+                <div className="flex items-center justify-center h-20">
+                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                </div>
+              ) : availableUsers.length === 0 ? (
+                  <p className="text-sm text-muted-foreground italic p-2 border rounded-md">No users available for assignment.</p>
+              ) : (
+              <ScrollArea className="h-32 rounded-md border p-2">
+                <div className="space-y-2">
+                  {availableUsers.map(user => {
+                    const isUserCEO = user.email === CEO_EMAIL;
+                    const userIsCGO = user.roles?.includes('CGO'); 
+                    let isUnselectableByCTO = false;
 
-                  if (currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
-                     // If the current user is CTO and created the project
-                     if (isUserCEO || userIsCGO) {
-                        // CEO and CGO are unselectable if they were part of original members (auto-added or explicitly)
-                        isUnselectableByCTO = project.members?.includes(user.id) || false;
-                     }
-                  }
-
-
-                  return (
-                    <div key={user.id} className="flex items-center space-x-2">
-                      <Checkbox
-                        id={`edit-user-assign-${user.id}`}
-                        checked={teamMembers.includes(user.id)}
-                        onCheckedChange={() => handleMemberToggle(user.id)}
-                        disabled={isLoading || !canCurrentUserEditMembers || isUnselectableByCTO}
-                      />
-                      <Label htmlFor={`edit-user-assign-${user.id}`} className="font-normal cursor-pointer">
-                        {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
-                        {isUnselectableByCTO && <span className="text-xs text-muted-foreground"> (Auto-assigned)</span>}
-                      </Label>
-                    </div>
-                  );
-                })}
-              </div>
-            </ScrollArea>
-            )}
-             {(currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id) && (
-                <p className="text-xs text-muted-foreground">
-                    Note: CEO and CGO (if originally auto-assigned) cannot be removed by CTO.
-                </p>
-            )}
-          </div>
-
-          {isCEO && (
-            <div className="space-y-4 border-t pt-4 mt-4">
-              <h3 className="text-md font-semibold flex items-center">
-                <Settings className="mr-2 h-5 w-5 text-primary" />
-                Document Category Access
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Configure which roles can view specific document categories for this project. "Invoices" are always CEO-only.
-              </p>
-              {DOC_CATEGORIES_CONFIG.filter(cat => cat.id !== 'invoices').map(category => (
-                <div key={category.id} className="space-y-1.5 p-2 border rounded-md">
-                  <Label className="font-medium text-sm">{category.title}</Label>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
-                    {ASSIGNABLE_ROLES_FOR_DOCS.map(role => (
-                      <div key={role} className="flex items-center space-x-2">
+                    if (currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
+                       if (isUserCEO || userIsCGO) {
+                          isUnselectableByCTO = project.members?.includes(user.id) || false;
+                       }
+                    }
+                    return (
+                      <div key={user.id} className="flex items-center space-x-2">
                         <Checkbox
-                          id={`doc-access-${project.id}-${category.id}-${role}`}
-                          checked={(docCategoryAccess[category.id] || []).includes(role)}
-                          onCheckedChange={() => handleDocAccessToggle(category.id, role)}
-                          disabled={isLoading}
+                          id={`edit-user-assign-${user.id}`}
+                          checked={teamMembers.includes(user.id)}
+                          onCheckedChange={() => handleMemberToggle(user.id)}
+                          disabled={isLoading || !canCurrentUserEditMembers || isUnselectableByCTO}
                         />
-                        <Label
-                          htmlFor={`doc-access-${project.id}-${category.id}-${role}`}
-                          className="text-xs font-normal cursor-pointer"
-                        >
-                          {role}
+                        <Label htmlFor={`edit-user-assign-${user.id}`} className="font-normal cursor-pointer">
+                          {user.name} ({user.email}) {user.roles && user.roles.length > 0 && `[${user.roles.join(', ')}]`}
+                          {isUnselectableByCTO && <span className="text-xs text-muted-foreground"> (Auto-assigned)</span>}
                         </Label>
                       </div>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
-              ))}
+              </ScrollArea>
+              )}
+               {(currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id) && (
+                  <p className="text-xs text-muted-foreground">
+                      Note: CEO and CGO (if originally auto-assigned) cannot be removed by CTO.
+                  </p>
+              )}
             </div>
-          )}
-        </div>
+
+            {isCEO && (
+              <div className="space-y-4 border-t pt-4 mt-4">
+                <h3 className="text-md font-semibold flex items-center">
+                  <Settings className="mr-2 h-5 w-5 text-primary" />
+                  Document Category Access
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Configure which roles can view specific document categories for this project. "Invoices" are always CEO-only.
+                </p>
+                {DOC_CATEGORIES_CONFIG.filter(cat => cat.id !== 'invoices').map(category => (
+                  <div key={category.id} className="space-y-1.5 p-2 border rounded-md">
+                    <Label className="font-medium text-sm">{category.title}</Label>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                      {ASSIGNABLE_ROLES_FOR_DOCS.map(role => (
+                        <div key={role} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`doc-access-${project.id}-${category.id}-${role}`}
+                            checked={(docCategoryAccess[category.id] || []).includes(role)}
+                            onCheckedChange={() => handleDocAccessToggle(category.id, role)}
+                            disabled={isLoading}
+                          />
+                          <Label
+                            htmlFor={`doc-access-${project.id}-${category.id}-${role}`}
+                            className="text-xs font-normal cursor-pointer"
+                          >
+                            {role}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2">
+        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} disabled={isLoading}>
+          <Button 
+            type="button" // Changed from submit
+            onClick={handleSubmit} 
+            disabled={isLoading}
+          >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
           </Button>
