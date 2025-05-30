@@ -62,6 +62,29 @@ export function LeadCard({
   else if (currentTabKey === 'dropped') prefix = 'D-';
   const displayLeadId = `${prefix}${leadIndex + 1}`;
 
+  const getFormattedLastContactDate = () => {
+    if (!lead.lastContactDate) return 'No last contact';
+    let isoDateString: string | undefined;
+    if (typeof lead.lastContactDate === 'string') {
+      isoDateString = lead.lastContactDate;
+    } else if (typeof lead.lastContactDate === 'number') {
+      isoDateString = new Date(lead.lastContactDate).toISOString();
+    } else if (lead.lastContactDate instanceof Date) {
+      isoDateString = lead.lastContactDate.toISOString();
+    }
+
+    if (isoDateString) {
+      try {
+        return format(parseISO(isoDateString), "PP");
+      } catch (e) {
+        console.error("Error parsing ISO string for lastContactDate in LeadCard:", isoDateString, "Lead ID:", lead.id, e);
+        return 'Invalid Date';
+      }
+    }
+    return 'Invalid Date';
+  };
+
+
   return (
     <Card className={cn("flex flex-col", isSelected && "ring-2 ring-primary")}>
       <CardHeader className="pb-3">
@@ -139,7 +162,7 @@ export function LeadCard({
                   </Avatar>
                 )}
                 <span title={contactUser ? `Last contact by ${currentUser?.id === contactUser.id ? 'You' : contactUser.name}` : ''}>
-                  {format(parseISO(lead.lastContactDate), "PP")}
+                  {getFormattedLastContactDate()}
                 </span>
               </div>
             ) : (
