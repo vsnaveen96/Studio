@@ -94,7 +94,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
       if (!isOpen) return;
       setIsLoadingProjects(true);
       try {
-        const groups = await getGroups(null);
+        const groups = await getGroups(null); // Pass null or currentUser based on actual getGroups needs
         const saraswateGroup = groups.find(g => g.name === SARASWATE_PROJECTS_GROUP_NAME);
         if (saraswateGroup) {
           const allProjects = await getAllProjects();
@@ -102,7 +102,8 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
           setSaraswateProjects(filteredProjects);
         } else {
           setSaraswateProjects([]);
-          toast({ title: "Warning", description: `Group "${SARASWATE_PROJECTS_GROUP_NAME}" not found. Cannot list projects.`, variant: "default" });
+          // Consider if a toast is needed here or if it's an expected scenario.
+          // toast({ title: "Warning", description: `Group "${SARASWATE_PROJECTS_GROUP_NAME}" not found. Cannot list projects.`, variant: "default" });
         }
       } catch (error) {
         console.error("Failed to fetch Saraswate projects:", error);
@@ -113,24 +114,32 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
       }
     };
 
-    fetchSaraswateProjects();
+    if (isOpen) { // Fetch only when dialog is open
+        fetchSaraswateProjects();
+    }
   }, [isOpen, toast]);
 
   const onSubmit = async (data: LeadFormData) => {
     setIsSubmitting(true);
     try {
-      const leadPayload: Omit<Lead, "id" | "createdAt"> = {
-        ...data,
+      const leadPayload: Omit<Lead, "id" | "createdAt" | "commentCount"> & { lastContactBy: string | null } = {
+        clientName: data.clientName,
+        companyName: data.companyName || undefined,
+        roleDesignation: data.roleDesignation || undefined,
+        email: data.email || undefined,
+        phone: data.phone || undefined,
+        address: data.address || undefined,
         projectIds: data.projectIds || [],
+        country: data.country || undefined,
+        notes: data.notes || undefined,
+        status: data.status,
         lastContactDate: data.lastContactDate ? data.lastContactDate.toISOString() : null,
         lastContactBy: data.lastContactDate ? currentUser.id : null,
       };
       await addLead(leadPayload, currentUser.id);
       toast({ title: "Lead Added", description: `${data.clientName} has been added to your leads.` });
       onLeadAdded();
-      reset();
-      setSaraswateProjects([]);
-      onClose();
+      resetFormAndClose();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to add lead.", variant: "destructive" });
     } finally {
@@ -138,10 +147,9 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
     }
   };
 
-  const handleClose = () => {
-    if (isSubmitting) return;
+  const resetFormAndClose = () => {
     reset();
-    setSaraswateProjects([]);
+    setSaraswateProjects([]); // Clear projects when form resets/closes
     onClose();
   };
 
@@ -154,7 +162,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && resetFormAndClose()}>
       <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh]">
         <DialogHeader className="shrink-0">
           <DialogTitle>Add New Lead</DialogTitle>
@@ -162,8 +170,9 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
             Enter the details for the new lead or customer.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3"> {/* ScrollArea takes available space */}
-          <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4 py-1">
+        
+        <ScrollArea className="flex-grow min-h-0"> {/* Removed pr-3 -mr-3 */}
+          <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4 px-1 py-2"> {/* Added px-1 py-2 to form for some internal padding, removed py-1 */}
             {/* Basic Info */}
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -333,8 +342,8 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
             </div>
           </form>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
-          <Button type="button" variant="outline" onClick={handleClose} disabled={isSubmitting}>
+        <DialogFooter className="pt-4 border-t mt-2 shrink-0"> {/* Ensure footer is not part of scroll */}
+          <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" form="add-lead-form" disabled={isSubmitting}>
@@ -346,3 +355,5 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
     </Dialog>
   );
 }
+
+    
