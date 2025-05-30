@@ -120,7 +120,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
   const onSubmit = async (data: LeadFormData) => {
     setIsSubmitting(true);
     try {
-      const leadPayload: Omit<Lead, "id" | "createdAt" | "commentCount"> & { lastContactBy: string | null } = {
+      const leadPayload: Omit<Lead, "id" | "createdAt" | "commentCount"> = {
         clientName: data.clientName,
         companyName: data.companyName || undefined,
         roleDesignation: data.roleDesignation || undefined,
@@ -161,186 +161,188 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && resetFormAndClose()}>
-      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh] p-0">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Add New Lead</DialogTitle>
           <DialogDescription>
             Enter the details for the new lead or customer.
           </DialogDescription>
         </DialogHeader>
         
-        <ScrollArea className="flex-grow min-h-0"> {/* Ensures ScrollArea can shrink and grow */}
-          <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4 px-1 py-4"> {/* Added more py for scroll testing */}
-            {/* Basic Info */}
-            <div className="grid md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="clientName">Client Name *</Label>
-                <Controller
-                  name="clientName"
-                  control={control}
-                  render={({ field }) => <Input id="clientName" placeholder="John Doe" {...field} />}
-                />
-                {errors.clientName && <p className="text-xs text-destructive">{errors.clientName.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="companyName">Company Name</Label>
-                <Controller
-                  name="companyName"
-                  control={control}
-                  render={({ field }) => <Input id="companyName" placeholder="Acme Corp" {...field} />}
-                />
-              </div>
-            </div>
-
-            <div className="grid md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="roleDesignation">Role/Designation</Label>
-                <Controller
-                  name="roleDesignation"
-                  control={control}
-                  render={({ field }) => <Input id="roleDesignation" placeholder="CEO, Project Manager" {...field} />}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="email">Email</Label>
-                <Controller
-                  name="email"
-                  control={control}
-                  render={({ field }) => <Input id="email" type="email" placeholder="john.doe@example.com" {...field} />}
-                />
-                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
-              </div>
-            </div>
-            
-            <div className="grid md:grid-cols-2 gap-4">
-               <div className="space-y-1.5">
-                <Label htmlFor="phone">Phone</Label>
-                <Controller
-                  name="phone"
-                  control={control}
-                  render={({ field }) => <Input id="phone" placeholder="+1 234 567 890" {...field} />}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="country">Country</Label>
-                <Controller
-                  name="country"
-                  control={control}
-                  render={({ field }) => <Input id="country" placeholder="e.g., USA, India" {...field} />}
-                />
-              </div>
-            </div>
-
-            {/* Address */}
-            <div className="space-y-1.5">
-              <Label htmlFor="address">Address</Label>
-              <Controller
-                name="address"
-                control={control}
-                render={({ field }) => <Textarea id="address" placeholder="123 Main St, Anytown" {...field} />}
-              />
-            </div>
-
-            {/* Link Projects */}
-            <div className="space-y-1.5">
-              <Label>Link Projects from "{SARASWATE_PROJECTS_GROUP_NAME}"</Label>
-              {isLoadingProjects ? (
-                <div className="flex items-center justify-center h-24 border rounded-md">
-                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        <ScrollArea className="flex-1 min-h-0"> {/* flex-1 ensures it takes available space and min-h-0 allows shrinking */}
+          <div className="p-6"> {/* Padding inside the scrollable area */}
+            <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4">
+              {/* Basic Info */}
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="clientName">Client Name *</Label>
+                  <Controller
+                    name="clientName"
+                    control={control}
+                    render={({ field }) => <Input id="clientName" placeholder="John Doe" {...field} />}
+                  />
+                  {errors.clientName && <p className="text-xs text-destructive">{errors.clientName.message}</p>}
                 </div>
-              ) : saraswateProjects.length === 0 ? (
-                <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
-                  No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
-                </p>
-              ) : (
-                <ScrollArea className="h-32 rounded-md border p-2"> {/* Nested ScrollArea is fine */}
-                  <div className="space-y-1">
-                    {saraswateProjects.map(project => (
-                      <div key={project.id} className="flex items-center space-x-2">
-                        <Checkbox
-                          id={`project-link-${project.id}`}
-                          checked={selectedProjectIds.includes(project.id)}
-                          onCheckedChange={() => handleProjectSelection(project.id)}
-                          disabled={isSubmitting}
-                        />
-                        <Label htmlFor={`project-link-${project.id}`} className="font-normal cursor-pointer">
-                          {project.name}
-                        </Label>
-                      </div>
-                    ))}
+                <div className="space-y-1.5">
+                  <Label htmlFor="companyName">Company Name</Label>
+                  <Controller
+                    name="companyName"
+                    control={control}
+                    render={({ field }) => <Input id="companyName" placeholder="Acme Corp" {...field} />}
+                  />
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="roleDesignation">Role/Designation</Label>
+                  <Controller
+                    name="roleDesignation"
+                    control={control}
+                    render={({ field }) => <Input id="roleDesignation" placeholder="CEO, Project Manager" {...field} />}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Email</Label>
+                  <Controller
+                    name="email"
+                    control={control}
+                    render={({ field }) => <Input id="email" type="email" placeholder="john.doe@example.com" {...field} />}
+                  />
+                  {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+                </div>
+              </div>
+              
+              <div className="grid md:grid-cols-2 gap-4">
+                 <div className="space-y-1.5">
+                  <Label htmlFor="phone">Phone</Label>
+                  <Controller
+                    name="phone"
+                    control={control}
+                    render={({ field }) => <Input id="phone" placeholder="+1 234 567 890" {...field} />}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="country">Country</Label>
+                  <Controller
+                    name="country"
+                    control={control}
+                    render={({ field }) => <Input id="country" placeholder="e.g., USA, India" {...field} />}
+                  />
+                </div>
+              </div>
+
+              {/* Address */}
+              <div className="space-y-1.5">
+                <Label htmlFor="address">Address</Label>
+                <Controller
+                  name="address"
+                  control={control}
+                  render={({ field }) => <Textarea id="address" placeholder="123 Main St, Anytown" {...field} />}
+                />
+              </div>
+
+              {/* Link Projects */}
+              <div className="space-y-1.5">
+                <Label>Link Projects from "{SARASWATE_PROJECTS_GROUP_NAME}"</Label>
+                {isLoadingProjects ? (
+                  <div className="flex items-center justify-center h-24 border rounded-md">
+                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
                   </div>
-                </ScrollArea>
-              )}
-              {errors.projectIds && <p className="text-xs text-destructive">{errors.projectIds.message}</p>}
-            </div>
-            
-            {/* Status & Contact Date */}
-            <div className="grid md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="status">Status *</Label>
-                <Controller
-                  name="status"
-                  control={control}
-                  render={({ field }) => (
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <SelectTrigger id="status">
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LEAD_STATUSES.map(status => (
-                          <SelectItem key={status} value={status}>{status}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                {errors.status && <p className="text-xs text-destructive">{errors.status.message}</p>}
+                ) : saraswateProjects.length === 0 ? (
+                  <p className="text-sm text-muted-foreground italic p-2 border rounded-md">
+                    No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
+                  </p>
+                ) : (
+                  <ScrollArea className="h-32 rounded-md border p-2">
+                    <div className="space-y-1">
+                      {saraswateProjects.map(project => (
+                        <div key={project.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`project-link-${project.id}`}
+                            checked={selectedProjectIds.includes(project.id)}
+                            onCheckedChange={() => handleProjectSelection(project.id)}
+                            disabled={isSubmitting}
+                          />
+                          <Label htmlFor={`project-link-${project.id}`} className="font-normal cursor-pointer">
+                            {project.name}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+                {errors.projectIds && <p className="text-xs text-destructive">{errors.projectIds.message}</p>}
               </div>
+              
+              {/* Status & Contact Date */}
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="status">Status *</Label>
+                  <Controller
+                    name="status"
+                    control={control}
+                    render={({ field }) => (
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <SelectTrigger id="status">
+                          <SelectValue placeholder="Select status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {LEAD_STATUSES.map(status => (
+                            <SelectItem key={status} value={status}>{status}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {errors.status && <p className="text-xs text-destructive">{errors.status.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="lastContactDate">Last Contact Date</Label>
+                  <Controller
+                    name="lastContactDate"
+                    control={control}
+                    render={({ field }) => (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant={"outline"}
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !field.value && "text-muted-foreground"
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {field.value ? format(field.value, "PPP") : <span>Pick a date</span>}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                          <Calendar
+                            mode="single"
+                            selected={field.value || undefined}
+                            onSelect={field.onChange}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    )}
+                  />
+                </div>
+              </div>
+              
+              {/* Notes */}
               <div className="space-y-1.5">
-                <Label htmlFor="lastContactDate">Last Contact Date</Label>
+                <Label htmlFor="notes">Notes</Label>
                 <Controller
-                  name="lastContactDate"
+                  name="notes"
                   control={control}
-                  render={({ field }) => (
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant={"outline"}
-                          className={cn(
-                            "w-full justify-start text-left font-normal",
-                            !field.value && "text-muted-foreground"
-                          )}
-                        >
-                          <CalendarIcon className="mr-2 h-4 w-4" />
-                          {field.value ? format(field.value, "PPP") : <span>Pick a date</span>}
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0">
-                        <Calendar
-                          mode="single"
-                          selected={field.value || undefined}
-                          onSelect={field.onChange}
-                          initialFocus
-                        />
-                      </PopoverContent>
-                    </Popover>
-                  )}
+                  render={({ field }) => <Textarea id="notes" placeholder="Additional notes about the lead..." rows={4} {...field} />}
                 />
               </div>
-            </div>
-            
-            {/* Notes */}
-            <div className="space-y-1.5">
-              <Label htmlFor="notes">Notes</Label>
-              <Controller
-                name="notes"
-                control={control}
-                render={({ field }) => <Textarea id="notes" placeholder="Additional notes about the lead..." rows={4} {...field} />}
-              />
-            </div>
-          </form>
+            </form>
+          </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isSubmitting}>
             Cancel
           </Button>
@@ -353,6 +355,4 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
     </Dialog>
   );
 }
-    
-
     
