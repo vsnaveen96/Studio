@@ -5,36 +5,39 @@ import type { ReactNode } from "react";
 import React, { createContext, useEffect, useState, useCallback, useContext } from "react";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, update } from "firebase/database";
-import type { SiteSettings } from "@/types";
+import type { SiteSettings, NotificationSetting } from "@/types";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth"; 
+import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data"; // Import defaults
 
 interface SiteSettingsContextType {
   settings: SiteSettings | null;
   loadingSettings: boolean;
   updateLogoUrl: (newLogoUrl: string) => Promise<void>;
   updateGoogleDriveDocFolderUrl: (newFolderUrl: string) => Promise<void>;
-  updateAppsScriptWebAppUrl: (newUrl: string) => Promise<void>; // Added
+  updateAppsScriptWebAppUrl: (newUrl: string) => Promise<void>;
+  updateNotificationSettings: (newSettings: NotificationSetting[]) => Promise<void>;
 }
 
 export const SiteSettingsContext = createContext<SiteSettingsContextType | undefined>(undefined);
 
-const DEFAULT_SITE_SETTINGS: SiteSettings = {
+const INITIAL_SITE_SETTINGS: SiteSettings = {
   logoUrl: null,
   googleDriveDocFolderUrl: null,
-  appsScriptWebAppUrl: null, // Added
+  appsScriptWebAppUrl: null,
+  notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
 };
 
 export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
-  const [settings, setSettings] = useState<SiteSettings | null>(DEFAULT_SITE_SETTINGS);
+  const [settings, setSettings] = useState<SiteSettings | null>(INITIAL_SITE_SETTINGS);
   const [loadingSettings, setLoadingSettings] = useState(true);
   const { toast } = useToast();
-  const { loading: authLoading } = useAuth(); // Removed currentUser as direct dependency for fetching
+  const { loading: authLoading } = useAuth();
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
 
-    if (authLoading) { // Wait for auth to resolve, but don't require currentUser for this listener
+    if (authLoading) {
       setLoadingSettings(true);
       return;
     }
@@ -42,15 +45,19 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     const settingsRef = dbRef(db, 'site_settings');
     unsubscribe = onValue(settingsRef, (snapshot) => {
       if (snapshot.exists()) {
-        setSettings(snapshot.val() as SiteSettings);
+        const data = snapshot.val();
+        setSettings({
+            ...INITIAL_SITE_SETTINGS, // Ensure all keys from default exist
+            ...data, // Override with DB values
+            notificationSettings: data.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS, // Ensure defaults if not in DB
+        });
       } else {
-        setSettings(DEFAULT_SITE_SETTINGS); 
+        setSettings(INITIAL_SITE_SETTINGS); 
       }
       setLoadingSettings(false);
     }, (error: any) => {
       console.error("SiteSettingsContext: Error fetching site settings:", error);
       if (error.code === 'PERMISSION_DENIED') { 
-        // This might happen if rules are not yet public or if there's a temporary issue
         console.warn("SiteSettingsContext: Permission denied for read of site_settings. Ensure rules allow public read if needed for login page logo.");
          toast({
           title: "Settings Access Issue",
@@ -60,11 +67,11 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
       } else {
         toast({
           title: "Error Loading Site Settings",
-          description: `Could not load site settings: ${error.message || 'Unknown error'}.`,
+          description: `Could not load site settings: ${error.message || 'Unknown error'}. Default settings will be used.`,
           variant: "destructive"
         });
       }
-      setSettings(DEFAULT_SITE_SETTINGS); 
+      setSettings(INITIAL_SITE_SETTINGS); 
       setLoadingSettings(false);
     });
 
@@ -73,7 +80,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         unsubscribe();
       }
     };
-  }, [authLoading, toast]); // Removed currentUser from dependency array
+  }, [authLoading, toast]);
 
   const updateLogoUrl = useCallback(async (newLogoUrl: string) => {
     const updates: Partial<SiteSettings> = { logoUrl: newLogoUrl.trim() === "" ? null : newLogoUrl.trim() };
@@ -108,13 +115,25 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [toast]);
 
+  const updateNotificationSettings = useCallback(async (newSettings: NotificationSetting[]) => {
+    const updates: Partial<SiteSettings> = { notificationSettings: newSettings };
+    try {
+      await update(dbRef(db, 'site_settings'), updates);
+    } catch (error: any) {
+      console.error("SiteSettingsContext: Error updating notification settings:", error);
+      toast({ title: "Error Updating Notification Settings", description: `Failed to update settings: ${error.message}`, variant: "destructive" });
+      throw error;
+    }
+  }, [toast]);
+
   return (
     <SiteSettingsContext.Provider value={{ 
         settings, 
         loadingSettings, 
         updateLogoUrl, 
         updateGoogleDriveDocFolderUrl,
-        updateAppsScriptWebAppUrl // Added
+        updateAppsScriptWebAppUrl,
+        updateNotificationSettings,
     }}>
       {children}
     </SiteSettingsContext.Provider>

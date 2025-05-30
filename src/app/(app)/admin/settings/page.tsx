@@ -12,14 +12,18 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2 } from "lucide-react";
+import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot, ToggleLeft, ToggleRight } from "lucide-react";
+import type { NotificationSetting } from "@/types";
+import { Switch } from "@/components/ui/switch";
+import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
+
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const MAX_LOGO_SIZE_CHARS = 15000; // Approx 11KB for base64 logo
 
 export default function SiteSettingsPage() {
   const { currentUser, loading: authLoading } = useAuth();
-  const { settings, loadingSettings, updateLogoUrl, updateGoogleDriveDocFolderUrl, updateAppsScriptWebAppUrl } = useSiteSettings();
+  const { settings, loadingSettings, updateLogoUrl, updateGoogleDriveDocFolderUrl, updateAppsScriptWebAppUrl, updateNotificationSettings } = useSiteSettings();
   const router = useRouter();
   const { toast } = useToast();
 
@@ -34,6 +38,10 @@ export default function SiteSettingsPage() {
   const [appsScriptUrl, setAppsScriptUrl] = useState<string>("");
   const [isSubmittingAppsScriptUrl, setIsSubmittingAppsScriptUrl] = useState(false);
 
+  const [currentNotificationSettings, setCurrentNotificationSettings] = useState<NotificationSetting[]>(DEFAULT_NOTIFICATION_SETTINGS);
+  const [isSubmittingNotificationSettings, setIsSubmittingNotificationSettings] = useState(false);
+  const [hasNotificationSettingsChanged, setHasNotificationSettingsChanged] = useState(false);
+
 
   useEffect(() => {
     if (!authLoading && (!currentUser || currentUser.email !== CEO_EMAIL)) {
@@ -47,15 +55,18 @@ export default function SiteSettingsPage() {
       setLogoPreview(settings.logoUrl || null);
       setGoogleDriveUrl(settings.googleDriveDocFolderUrl || "");
       setAppsScriptUrl(settings.appsScriptWebAppUrl || "");
+      setCurrentNotificationSettings(settings.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS);
     } else {
       setLogoPreview(null);
       setGoogleDriveUrl("");
       setAppsScriptUrl("");
+      setCurrentNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS);
     }
     setStagedLogoBase64(null); 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
+    setHasNotificationSettingsChanged(false); // Reset changed flag when settings load
   }, [settings, loadingSettings]);
 
 
@@ -259,6 +270,32 @@ export default function SiteSettingsPage() {
     }
   };
 
+  const handleNotificationSettingChange = (type: NotificationSetting['type'], enabled: boolean) => {
+    setCurrentNotificationSettings(prevSettings =>
+      prevSettings.map(setting =>
+        setting.type === type ? { ...setting, enabled } : setting
+      )
+    );
+    setHasNotificationSettingsChanged(true);
+  };
+
+  const handleSaveNotificationSettings = async () => {
+    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+      toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
+      return;
+    }
+    setIsSubmittingNotificationSettings(true);
+    try {
+      await updateNotificationSettings(currentNotificationSettings);
+      toast({ title: "Notification Settings Updated", description: "Your notification preferences have been saved." });
+      setHasNotificationSettingsChanged(false);
+    } catch (error) {
+      // Error toast is handled within updateNotificationSettings
+    } finally {
+      setIsSubmittingNotificationSettings(false);
+    }
+  };
+
 
   if (authLoading || loadingSettings || !currentUser || currentUser.email !== CEO_EMAIL) {
     return (
@@ -275,7 +312,7 @@ export default function SiteSettingsPage() {
         <h1 className="text-3xl font-bold tracking-tight">Site Settings</h1>
       </div>
 
-      <Accordion type="multiple" className="w-full space-y-4">
+      <Accordion type="multiple" className="w-full space-y-4" defaultValue={["item-1"]}>
         <AccordionItem value="item-1">
           <Card>
             <AccordionTrigger className="p-6">
@@ -347,7 +384,7 @@ export default function SiteSettingsPage() {
                   Google Drive Document Folder
                 </CardTitle>
                 <CardDescription className="text-left pt-1">
-                  Set the main Google Drive folder URL where project documents will be stored.
+                  Set the main Google Drive folder URL where project documents will be stored by Apps Script.
                 </CardDescription>
               </CardHeader>
             </AccordionTrigger>
@@ -455,6 +492,54 @@ export default function SiteSettingsPage() {
                     Clear Web App URL
                   </Button>
                 </div>
+              </CardContent>
+            </AccordionContent>
+          </Card>
+        </AccordionItem>
+
+        <AccordionItem value="item-4">
+          <Card>
+            <AccordionTrigger className="p-6">
+              <CardHeader className="p-0">
+                <CardTitle className="flex items-center text-xl">
+                  <BellDot className="mr-2 h-5 w-5 text-primary" />
+                  Notification Management
+                </CardTitle>
+                <CardDescription className="text-left pt-1">
+                  Enable or disable different types of notifications. (Tone settings coming soon).
+                </CardDescription>
+              </CardHeader>
+            </AccordionTrigger>
+            <AccordionContent>
+              <CardContent className="space-y-4 pt-2">
+                {currentNotificationSettings.length > 0 ? (
+                  currentNotificationSettings.map((setting) => (
+                    <div key={setting.type} className="flex items-center justify-between p-2 border rounded-md hover:bg-muted/50">
+                      <Label htmlFor={`notif-${setting.type}`} className="text-sm font-medium cursor-pointer">
+                        {setting.label}
+                      </Label>
+                      <Switch
+                        id={`notif-${setting.type}`}
+                        checked={setting.enabled}
+                        onCheckedChange={(checked) => handleNotificationSettingChange(setting.type, checked)}
+                        disabled={isSubmittingNotificationSettings}
+                        aria-label={`Toggle ${setting.label} notifications`}
+                      />
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-sm text-muted-foreground italic">No notification settings available.</p>
+                )}
+                 <div className="flex justify-end mt-4">
+                    <Button 
+                        onClick={handleSaveNotificationSettings} 
+                        disabled={isSubmittingNotificationSettings || !hasNotificationSettingsChanged}
+                        className="w-full sm:w-auto"
+                    >
+                        {isSubmittingNotificationSettings && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Save Notification Settings
+                    </Button>
+                 </div>
               </CardContent>
             </AccordionContent>
           </Card>

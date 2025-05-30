@@ -3,7 +3,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  avatarUrl?: string;
+  avatarUrl?: string | null; // Allow null for explicit clearing
   roles?: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[];
   dataAiHint?: string;
   createdBy?: string;
@@ -76,20 +76,29 @@ export interface Announcement {
   targetUserIds?: string[];
 }
 
+export type UserNotificationType =
+  | 'announcement'
+  | 'new_user_registration'
+  | 'project_assignment'
+  | 'task_assignment'
+  | 'task_update'
+  | 'task_overdue'
+  | 'task_due_soon';
+
 export interface UserNotification {
   id: string;
-  type: 'announcement' | 'new_user_registration' | 'project_assignment' | 'task_assignment' | 'task_update' | 'task_overdue' | 'task_due_soon';
+  type: UserNotificationType;
   title: string;
   messageSnippet: string;
-  fullMessage?: string; 
+  fullMessage?: string;
   timestamp: number;
   isRead: boolean;
-  announcementId?: string; 
-  newUserId?: string; 
+  announcementId?: string;
+  newUserId?: string;
   newUserEmail?: string;
   newUserName?: string;
-  entityId?: string; 
-  entityName?: string; 
+  entityId?: string;
+  entityName?: string;
   navigateTo?: string;
 }
 
@@ -118,7 +127,7 @@ export interface Lead {
   notes?: string;
   status: LeadStatus;
   lastContactDate?: string | null;
-  lastContactBy?: string | null; 
+  lastContactBy?: string | null;
   createdAt: number;
   commentCount?: number;
 }
@@ -134,22 +143,32 @@ export interface LeadComment {
 }
 
 export interface ProjectDocument {
-  id: string;         
+  id: string;
   projectId: string;
-  categoryId: string; 
-  fileName: string;   
-  downloadURL: string;  // This will store the Google Drive file link or a placeholder
+  categoryId: string;
+  fileName: string;
+  downloadURL: string; // Google Drive file link or placeholder
   description?: string;
-  uploadedBy: string;   
-  uploadedByName: string; 
-  uploadedAt: number;   
-  fileType?: string;    // Optional
-  fileSize?: number;    // Optional
-  gDriveFileId?: string; // Optional: To store the actual Google Drive file ID
+  uploadedBy: string;
+  uploadedByName: string;
+  uploadedAt: number;
+  fileType?: string;
+  fileSize?: number;
+  gDriveFileId?: string;
+  status?: 'processing' | 'completed' | 'failed_gdrive_creation' | 'pending_configuration';
+  error?: string;
+}
+
+export interface NotificationSetting {
+  type: UserNotificationType;
+  label: string;
+  enabled: boolean;
+  // tone?: string; // Future: path to a tone file or identifier
 }
 
 export interface SiteSettings {
   logoUrl?: string | null;
   googleDriveDocFolderUrl?: string | null;
-  appsScriptWebAppUrl?: string | null; // Added for Apps Script Web App URL
+  appsScriptWebAppUrl?: string | null;
+  notificationSettings?: NotificationSetting[];
 }
