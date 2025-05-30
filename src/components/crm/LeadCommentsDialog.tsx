@@ -22,7 +22,7 @@ import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
-import { Popover, PopoverContent, PopoverAnchor } from "@/components/ui/popover";
+import { Popover, PopoverContent } from "@/components/ui/popover"; // PopoverAnchor removed
 
 
 interface LeadCommentsDialogProps {
@@ -51,15 +51,19 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
 
   useEffect(() => {
-    if (isOpen) {
-      getUsers().then(setAllUsers).catch(err => {
+    if (isOpen && currentUser) {
+      getUsers().then(users => {
+        setAllUsers(users.filter(u => u.id !== currentUser.id));
+      }).catch(err => {
         console.error("Failed to fetch users for mentions:", err);
         toast({ title: "Error", description: "Could not load users for mentions.", variant: "destructive" });
       });
     } else {
       setAllUsers([]);
+      setMentionSuggestions([]);
+      setIsMentionPopoverOpen(false);
     }
-  }, [isOpen, toast]);
+  }, [isOpen, currentUser, toast]);
 
   useEffect(() => {
     if (!isOpen || !lead) {
@@ -131,15 +135,15 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
 
     const cursorPos = e.target.selectionStart;
     const textBeforeCursor = text.substring(0, cursorPos);
-    const atMatch = textBeforeCursor.match(/@(\w*)$/);
+    const atMatch = textBeforeCursor.match(/@([\w\s.-]*)$/);
 
-    if (atMatch) {
+    if (atMatch && cursorPos === textBeforeCursor.length) {
       const query = atMatch[1];
       setMentionQuery(query);
       setMentionStartIndex(atMatch.index as number);
       
       const suggestions = allUsers.filter(user =>
-        user.name.toLowerCase().includes(query.toLowerCase()) && user.id !== currentUser?.id
+        user.name.toLowerCase().includes(query.toLowerCase())
       );
       setMentionSuggestions(suggestions);
       setActiveSuggestionIndex(0);
@@ -152,10 +156,12 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   };
 
   const handleMentionSelect = (user: User) => {
-    if (mentionStartIndex === null) return;
+    if (mentionStartIndex === null || !textareaRef.current) return;
 
-    const textBeforeMention = newCommentText.substring(0, mentionStartIndex);
-    const textAfterMention = newCommentText.substring(mentionStartIndex + 1 + mentionQuery.length);
+    const text = newCommentText;
+    const textBeforeMention = text.substring(0, mentionStartIndex);
+    const mentionTriggerAndQuery = "@" + mentionQuery;
+    const textAfterMention = text.substring(mentionStartIndex + mentionTriggerAndQuery.length);
     
     const newText = `${textBeforeMention}@${user.name} ${textAfterMention}`;
     setNewCommentText(newText);
@@ -165,13 +171,11 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     setMentionStartIndex(null);
     setMentionSuggestions([]);
 
-    if (textareaRef.current) {
-      textareaRef.current.focus();
-      const newCursorPos = (textBeforeMention + "@" + user.name + " ").length;
-      setTimeout(() => {
-          textareaRef.current?.setSelectionRange(newCursorPos, newCursorPos);
-      },0);
-    }
+    const newCursorPos = (textBeforeMention + "@" + user.name + " ").length;
+     setTimeout(() => {
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(newCursorPos, newCursorPos);
+    },0);
   };
 
   const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -261,28 +265,32 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
 
         <div className="mt-4 pt-4 border-t">
           <Label htmlFor="newLeadComment" className="sr-only">Add a comment</Label>
-           <div className="relative"> {/* Wrapper for Popover Anchor */}
+           <div className="relative"> 
             <Popover open={isMentionPopoverOpen} onOpenChange={setIsMentionPopoverOpen}>
-              <PopoverAnchor asChild>
-                 <Textarea
-                    id="newLeadComment"
-                    ref={textareaRef}
-                    value={newCommentText}
-                    onChange={handleCommentTextChange}
-                    onKeyDown={handleTextareaKeyDown}
-                    placeholder="Type your comment... Use @ to mention users."
-                    rows={3}
-                    disabled={isAddingComment}
-                    className="mb-2"
-                  />
-              </PopoverAnchor>
+              <Textarea
+                id="newLeadComment"
+                ref={textareaRef}
+                value={newCommentText}
+                onChange={handleCommentTextChange}
+                onKeyDown={handleTextareaKeyDown}
+                placeholder="Type your comment... Use @ to mention users."
+                rows={3}
+                disabled={isAddingComment}
+                className="mb-2"
+              />
               {isMentionPopoverOpen && mentionSuggestions.length > 0 && (
-                <PopoverContent className="w-[calc(100%-2rem)] sm:w-80 p-0 max-h-48 overflow-y-auto" side="top" align="start" sideOffset={5}>
+                <PopoverContent 
+                  className="w-[calc(100%-2rem)] sm:w-80 p-0 max-h-48 overflow-y-auto" 
+                  side="top" 
+                  align="start" 
+                  sideOffset={5}
+                  onOpenAutoFocus={(e) => e.preventDefault()} 
+                >
                   <ScrollArea className="h-full">
                     {mentionSuggestions.map((user, index) => (
                       <div
                         key={user.id}
-                        className={`p-2 hover:bg-accent cursor-pointer ${index === activeSuggestionIndex ? 'bg-accent' : ''}`}
+                        className={`p-2 hover:bg-accent cursor-pointer ${index === activeSuggestionIndex ? 'bg-accent text-accent-foreground' : ''}`}
                         onClick={() => handleMentionSelect(user)}
                         onMouseEnter={() => setActiveSuggestionIndex(index)}
                       >
