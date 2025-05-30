@@ -1,12 +1,13 @@
 
 "use client";
 
+import React from "react"; // Import React for React.memo
 import type { Lead, LeadStatus, User, Project } from "@/types";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label"; // Added import
+import { Label } from "@/components/ui/label"; 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DropdownMenu,
@@ -38,7 +39,7 @@ interface LeadCardProps {
   canCreateProject: boolean;
 }
 
-export function LeadCard({
+const LeadCardComponent: React.FC<LeadCardProps> = ({
   lead,
   leadIndex,
   currentTabKey,
@@ -54,7 +55,7 @@ export function LeadCard({
   projectMap,
   updatingStatusLeadId,
   canCreateProject,
-}: LeadCardProps) {
+}) => {
   const contactUser = lead.lastContactBy ? allSystemUsers.find(u => u.id === lead.lastContactBy) : null;
 
   let prefix = 'L-';
@@ -204,3 +205,5 @@ export function LeadCard({
     </Card>
   );
 }
+
+export const LeadCard = React.memo(LeadCardComponent);

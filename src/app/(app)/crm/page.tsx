@@ -60,8 +60,8 @@ interface ColumnConfig {
   defaultVisible: boolean;
   alwaysVisible?: boolean;
   isAction?: boolean;
-  className?: string; // For TableHead
-  cellClassName?: string; // For TableCell
+  className?: string; 
+  cellClassName?: string; 
 }
 
 const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
@@ -73,13 +73,13 @@ const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
   { key: 'email', label: 'Email', defaultVisible: true, className: "min-w-[200px]", cellClassName: "whitespace-nowrap" },
   { key: 'phone', label: 'Phone', defaultVisible: false, className: "min-w-[120px]", cellClassName: "whitespace-nowrap" },
   { key: 'country', label: 'Country', defaultVisible: true, className: "min-w-[100px]", cellClassName: "whitespace-nowrap" },
-  { key: 'comments', label: 'Follow-ups', defaultVisible: true, className: "w-[120px] text-center" },
-  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: true, className: "min-w-[200px]" }, // cellClassName allows wrapping
+  { key: 'comments', label: 'Follow-ups', defaultVisible: true, className: "w-[120px] text-center", cellClassName: "whitespace-nowrap text-center" },
+  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: true, className: "min-w-[200px]" }, 
   { key: 'status', label: 'Status', defaultVisible: true, className: "w-[180px]", cellClassName: "whitespace-nowrap" },
   { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true, className: "min-w-[200px]", cellClassName: "whitespace-nowrap" },
   { key: 'createdAt', label: 'Created At', defaultVisible: true, className: "min-w-[180px]", cellClassName: "whitespace-nowrap" },
-  { key: 'address', label: 'Address', defaultVisible: false, className: "min-w-[200px]" }, // cellClassName allows wrapping
-  { key: 'notes', label: 'Notes', defaultVisible: false, className: "min-w-[200px]" }, // cellClassName allows wrapping
+  { key: 'address', label: 'Address', defaultVisible: false, className: "min-w-[200px]" }, 
+  { key: 'notes', label: 'Notes', defaultVisible: false, className: "min-w-[200px]" }, 
 ];
 
 type TabValue = "activeLeads" | "customers" | "dropped";
@@ -183,21 +183,21 @@ export default function CrmPage() {
     }
   }, [fetchData, currentUser]);
 
-  const handleLeadAddedOrUpdated = () => {
+  const handleLeadAddedOrUpdated = useCallback(() => {
     fetchData();
-  };
+  }, [fetchData]);
 
-  const handleOpenEditDialog = (lead: Lead) => {
+  const handleOpenEditDialog = useCallback((lead: Lead) => {
     setLeadToEdit(lead);
     setIsEditLeadDialogOpen(true);
-  };
+  }, []);
 
-  const handleOpenDeleteDialog = (lead: Lead) => {
+  const handleOpenDeleteDialog = useCallback((lead: Lead) => {
     setLeadToDelete(lead);
     setIsDeleteConfirmOpen(true);
-  };
+  }, []);
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = useCallback(async () => {
     if (!leadToDelete) return;
     setIsDeleting(true);
     try {
@@ -213,13 +213,14 @@ export default function CrmPage() {
       setIsDeleteConfirmOpen(false);
       setLeadToDelete(null);
     }
-  };
+  }, [leadToDelete, toast, fetchData]);
 
-  const handleStatusChange = async (leadId: string, newStatus: LeadStatus) => {
+  const handleStatusChange = useCallback(async (leadId: string, newStatus: LeadStatus) => {
     if (!currentUser) return;
     setUpdatingStatusLeadId(leadId);
     try {
       await updateLead(leadId, { status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id }, currentUser.id);
+      // Optimistic update of local state
       setAllLeads(prevLeads =>
         prevLeads.map(l =>
           l.id === leadId
@@ -234,9 +235,9 @@ export default function CrmPage() {
     } finally {
       setUpdatingStatusLeadId(null);
     }
-  };
+  }, [currentUser, toast, fetchData]);
   
-  const handleMoveColumn = (colKeyToMove: string, direction: 'up' | 'down') => {
+  const handleMoveColumn = useCallback((colKeyToMove: string, direction: 'up' | 'down') => {
     setOrderedColumns(currentColumns => {
       const newOrderedColumns = [...currentColumns];
       const actualIndex = newOrderedColumns.findIndex(c => c.key === colKeyToMove);
@@ -271,16 +272,16 @@ export default function CrmPage() {
       
       return newOrderedColumns;
     });
-  };
+  }, []);
 
 
-  const handleSelectLead = (leadId: string, checked: boolean) => {
+  const handleSelectLead = useCallback((leadId: string, checked: boolean) => {
     setSelectedLeadIds(prev =>
       checked ? [...prev, leadId] : prev.filter(id => id !== leadId)
     );
-  };
+  }, []);
 
-  const handleSelectAllLeadsForTab = (checked: boolean, leadsInTab: Lead[]) => {
+  const handleSelectAllLeadsForTab = useCallback((checked: boolean, leadsInTab: Lead[]) => {
     if (checked) {
       const newSelectedIds = Array.from(new Set([...selectedLeadIds, ...leadsInTab.map(lead => lead.id)]));
       setSelectedLeadIds(newSelectedIds);
@@ -288,17 +289,17 @@ export default function CrmPage() {
       const idsInTabSet = new Set(leadsInTab.map(lead => lead.id));
       setSelectedLeadIds(selectedLeadIds.filter(id => !idsInTabSet.has(id)));
     }
-  };
+  }, [selectedLeadIds]);
 
-  const handleOpenBulkDeleteDialog = () => {
+  const handleOpenBulkDeleteDialog = useCallback(() => {
     if (selectedLeadIds.length === 0) {
       toast({ title: "No Leads Selected", description: "Please select leads to delete.", variant: "destructive"});
       return;
     }
     setIsBulkDeleteConfirmOpen(true);
-  };
+  }, [selectedLeadIds, toast]);
 
-  const handleConfirmBulkDelete = async () => {
+  const handleConfirmBulkDelete = useCallback(async () => {
     setIsBulkDeleting(true);
     try {
       await deleteMultipleLeadsFromDB(selectedLeadIds);
@@ -312,9 +313,9 @@ export default function CrmPage() {
       setIsBulkDeleting(false);
       setIsBulkDeleteConfirmOpen(false);
     }
-  };
+  }, [selectedLeadIds, toast, fetchData]);
 
-  const handleBulkStatusUpdate = async (newStatus: LeadStatus) => {
+  const handleBulkStatusUpdate = useCallback(async (newStatus: LeadStatus) => {
     if (selectedLeadIds.length === 0) {
       toast({ title: "No Leads Selected", description: "Please select leads to update status.", variant: "destructive"});
       return;
@@ -337,17 +338,17 @@ export default function CrmPage() {
     } finally {
       setIsBulkUpdatingStatus(false);
     }
-  };
+  }, [selectedLeadIds, currentUser, toast, fetchData]);
 
-  const handleViewLeadComments = (lead: Lead) => {
+  const handleViewLeadComments = useCallback((lead: Lead) => {
     setLeadForComments(lead);
     setIsLeadCommentsDialogOpen(true);
-  };
+  }, []);
 
-  const handleOpenCreateProjectForLeadDialog = (lead: Lead) => {
+  const handleOpenCreateProjectForLeadDialog = useCallback((lead: Lead) => {
     setLeadToCreateProjectFor(lead);
     setIsCreateProjectForLeadDialogOpen(true);
-  };
+  }, []);
 
   const activeLeadStatuses: LeadStatus[] = ['Lead', 'Contacted', 'In Discussion', 'Negotiation', 'Deal Closed'];
   const customerStatuses: LeadStatus[] = ['Customer'];
@@ -361,7 +362,7 @@ export default function CrmPage() {
 
   const canCurrentUserCreateProject = currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CTO'));
 
-  const renderCellContent = (lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number, currentTabKey: TabValue) => {
+  const renderCellContent = useCallback((lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number, currentTabKey: TabValue) => {
     switch (columnKey) {
       case 'select':
         return (
@@ -445,7 +446,7 @@ export default function CrmPage() {
           let isoDateString: string | undefined;
           if (typeof lead.lastContactDate === 'string') {
             isoDateString = lead.lastContactDate;
-          } else if (typeof lead.lastContactDate === 'number') {
+          } else if (typeof lead.lastContactDate === 'number') { // Handle Unix timestamp
             isoDateString = new Date(lead.lastContactDate).toISOString();
           } else if (lead.lastContactDate instanceof Date) { 
             isoDateString = lead.lastContactDate.toISOString();
@@ -493,7 +494,7 @@ export default function CrmPage() {
       default:
         return '-';
     }
-  };
+  }, [selectedLeadIds, handleSelectLead, handleViewLeadComments, projectMap, handleStatusChange, updatingStatusLeadId, allSystemUsers, currentUser]);
 
   const displayedColumns = orderedColumns.filter(col => visibleColumns[col.key] || col.alwaysVisible);
 
@@ -589,7 +590,7 @@ export default function CrmPage() {
                   allSystemUsers={allSystemUsers}
                   projectMap={projectMap}
                   updatingStatusLeadId={updatingStatusLeadId}
-                  canCreateProject={canCurrentUserCreateProject}
+                  canCreateProject={!!canCurrentUserCreateProject}
                 />
               ))}
             </div>
@@ -615,7 +616,7 @@ export default function CrmPage() {
   return (
     <>
       <div className="container mx-auto py-8">
-        <div className="mb-6">
+        <div className="mb-4">
           <div className="flex items-center space-x-3 mb-4">
             <Briefcase className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold tracking-tight">CRM - Leads & Customers</h1>
