@@ -40,7 +40,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter } from "next/navigation";
-import { isPast, isSameDay, addDays, startOfDay, parseISO } from 'date-fns'; // Ensure parseISO is imported
+import { isPast, isSameDay, addDays, startOfDay, parseISO } from 'date-fns';
 import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 
 
@@ -148,11 +148,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           setProject(null);
           setProjectGroup(null);
           setTasks([]);
-          if (!authLoading && !router.pathname?.startsWith('/login')) {
-             // Already navigating or no action needed
-          } else if (!authLoading) {
-            router.replace('/login');
-          }
+          // router.replace('/login'); // Already handled by withAuth
         }
         return;
       }
@@ -160,19 +156,16 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if(isMounted) setIsLoading(true);
 
       try {
-        
-        // Fetch all system users first if not already fetched or if the list is empty
         if (allSystemUsers.length === 0) {
           const usersData = await getUsers();
           if (!isMounted) return;
           setAllSystemUsers(usersData);
         }
         
-        // Listener for Project Details
         projectQueryRef = dbRef(db, `projects/${params.projectId}`);
         projectListenerUnsubscribe = onValue(projectQueryRef, async (snapshot) => {
           if (!isMounted || !currentUser) { 
-            if (isMounted && !currentUser && !authLoading) { 
+            if (isMounted && !currentUser && !authLoading && !router.pathname?.startsWith('/login')) { 
                setProject(null); 
                setProjectGroup(null);
                setTasks([]);
@@ -213,36 +206,32 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 }
             }
             
-            // Detach previous tasks listener if exists, then reattach
             if (tasksListenerUnsubscribe) {
-              off(tasksQueryRef, 'value', tasksListenerUnsubscribe);
+              tasksListenerUnsubscribe(); // Detach previous
             }
             
             tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
             tasksListenerUnsubscribe = onValue(tasksQueryRef, (tasksSnapshot) => {
-              // Use a function to get current state to avoid stale closure issues with allSystemUsers
-              setAllSystemUsers(currentAllSystemUsers => {
-                const currentProjectData = projectDataFromDB; // Use projectDataFromDB from the outer scope
+              setAllSystemUsers(currentAllSystemUsersState => { // Access most recent state
+                const currentProjectDataForEnrichment = projectDataFromDB;
 
-                if (!isMounted || !currentUser || !currentProjectData) { 
+                if (!isMounted || !currentUser || !currentProjectDataForEnrichment) { 
                     if(isMounted && !currentUser && !authLoading) { 
                         setTasks([]); 
-                        if (isLoading) setIsLoading(false); 
-                    } else if (isMounted) { 
-                        if (isLoading) setIsLoading(false);
                     }
-                    return currentAllSystemUsers; // Return existing users if conditions not met
+                    if (isMounted && isLoading) setIsLoading(false);
+                    return currentAllSystemUsersState;
                 }
                 const tasksFromDb: Task[] = [];
                 tasksSnapshot.forEach(childSnapshot => {
                   tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                 });
 
-                const currentProjectName = currentProjectData.name; 
-                const currentProjectColumns = currentProjectData.columns; 
+                const currentProjectName = currentProjectDataForEnrichment.name; 
+                const currentProjectColumns = currentProjectDataForEnrichment.columns; 
 
                 const enriched = tasksFromDb.map(task => {
-                  const assignedUser = task.assignedTo ? currentAllSystemUsers.find(u => u.id === task.assignedTo) : undefined;
+                  const assignedUser = task.assignedTo ? currentAllSystemUsersState.find(u => u.id === task.assignedTo) : undefined;
                   return {
                     ...task,
                     assignedUser: assignedUser,
@@ -251,20 +240,62 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                   };
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
 
-                if (isMounted) setTasks(enriched);
-                // Removed overdue/due soon notification logic from here, to be handled globally in AppHeader
-                return currentAllSystemUsers; // Return existing users
-              }); // End of setAllSystemUsers updater function
+                if (isMounted) {
+                  setTasks(enriched);
 
-              if (isLoading && isMounted) setIsLoading(false); 
+                  // Due Date Notification Logic (moved from AppHeader for project-specific context)
+                  const today = startOfDay(new Date());
+                  const twoDaysFromNow = startOfDay(addDays(today, 2));
+                  const completedColumnId = getCompletedColumnId(currentProjectColumns);
+                  
+                  enriched.forEach(task => {
+                    if (task.dueDate && task.columnId !== completedColumnId) {
+                      try {
+                        const taskDueDate = startOfDay(parseISO(task.dueDate));
+
+                        // Overdue check for CEO & CTO
+                        if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
+                          if (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CTO')) {
+                            sendUserNotification(currentUser.id, {
+                              type: 'task_overdue',
+                              title: "Task Overdue",
+                              messageSnippet: `Task '${task.title}' in project '${currentProjectName || 'Unknown Project'}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
+                              entityId: task.id,
+                              entityName: task.title,
+                              navigateTo: `/projects/${params.projectId}`,
+                            }).catch(console.error);
+                          }
+                        }
+                        // Due soon check for CTO
+                        if (isSameDay(taskDueDate, twoDaysFromNow)) {
+                          if (currentUser.roles?.includes('CTO')) {
+                             sendUserNotification(currentUser.id, {
+                              type: 'task_due_soon',
+                              title: "Task Due Soon",
+                              messageSnippet: `Task '${task.title}' in project '${currentProjectName || 'Unknown Project'}' is due in 2 days (${new Date(task.dueDate!).toLocaleDateString()}).`,
+                              entityId: task.id,
+                              entityName: task.title,
+                              navigateTo: `/projects/${params.projectId}`,
+                            }).catch(console.error);
+                          }
+                        }
+                      } catch(dateError) {
+                        console.warn(`Could not parse due date for task ${task.id}: ${task.dueDate}`, dateError);
+                      }
+                    }
+                  });
+                }
+                if (isMounted && isLoading) setIsLoading(false); 
+                return currentAllSystemUsersState; 
+              });
             }, (error: any) => {
               if (!isMounted) return;
               if (!currentUser && !authLoading) { 
-                console.log("Task listener permission error after logout, ignoring toast.", error.message);
+                console.log("Task listener permission error after logout (expected), ignoring toast.", error.message);
                  if (isLoading && isMounted) setIsLoading(false);
                 return;
               }
-              console.error("Firebase tasks listener error:", error);
+              console.error("Firebase tasks listener error on Project Page:", error);
               if (error.code === 'PERMISSION_DENIED') {
                   toast({ title: "Access Denied", description: "You don't have permission to view tasks for this project.", variant: "destructive" });
               } else {
@@ -272,7 +303,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
               }
               if (isLoading && isMounted) setIsLoading(false);
             });
-
 
           } else {
             if (isMounted) {
@@ -285,12 +315,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           }
         }, (error: any) => { 
           if (!isMounted) return;
-          if (!currentUser && !authLoading) { 
-            console.log("Project listener permission error after logout, ignoring toast.", error.message);
+          if (!currentUser && !authLoading && !router.pathname?.startsWith('/login')) { 
+            console.log("Project listener permission error after logout (expected), ignoring toast.", error.message);
             if (isLoading && isMounted) setIsLoading(false);
             return;
           }
-          console.error("Firebase project listener error:", error);
+          console.error("Firebase project listener error on Project Page:", error);
           if (error.code === 'PERMISSION_DENIED') {
              toast({ title: "Access Denied", description: "You don't have permission to view this project.", variant: "destructive" });
           } else {
@@ -311,19 +341,23 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       }
     };
     
-    
-    if (currentUser && !authLoading && allSystemUsers.length === 0) { 
+    if (allSystemUsers.length > 0 || !authLoading) { // Proceed if users are already loaded or auth is done
+        initializeProjectData();
+    } else if (currentUser && !authLoading && allSystemUsers.length === 0) {
+        // If user is loaded, but allSystemUsers is empty, fetch them first then init.
         setIsLoading(true); 
         getUsers()
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
+                    // Now initializeProjectData will run due to allSystemUsers state change (if it's in deps)
+                    // OR call it directly if allSystemUsers is not a dep of the outer effect
                     initializeProjectData(); 
                 }
             })
             .catch(err => {
                 if(isMounted) {
-                    console.error("Failed to fetch all system users in main effect:", err);
+                    console.error("Failed to fetch all system users in main effect (ProjectPage):", err);
                      if (err.code === 'PERMISSION_DENIED') {
                         toast({ title: "Access Denied", description: "Could not load system users for data enrichment.", variant: "destructive" });
                     } else {
@@ -332,26 +366,23 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     setIsLoading(false); 
                 }
             });
-    } else if ((currentUser && !authLoading && allSystemUsers.length > 0) || (!currentUser && !authLoading)) { 
-      // Proceed if user is loaded and users are loaded, OR if user is determined to be logged out
-      initializeProjectData();
     }
     
-
     return () => {
       isMounted = false;
-      if (tasksListenerUnsubscribe && tasksQueryRef) {
-         off(tasksQueryRef, 'value', tasksListenerUnsubscribe);
+      if (tasksListenerUnsubscribe) {
+         tasksListenerUnsubscribe();
       }
-      if (projectListenerUnsubscribe && projectQueryRef) {
-         off(projectQueryRef, 'value', projectListenerUnsubscribe);
+      if (projectListenerUnsubscribe) {
+         projectListenerUnsubscribe();
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router, allSystemUsers]); // allSystemUsers added as dependency
+  }, [params.projectId, currentUser, authLoading, toast, router]); // Removed allSystemUsers from here, managed inside.
 
 
   const handleTaskCreated = (newTask: Task) => {
-    // RTDB listener will handle adding the task to the UI, so this can be a no-op or for analytics
+    // RTDB listener will handle adding the task to the UI
+    console.log("Task created (handled by RTDB listener):", newTask.title);
   };
 
   const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
@@ -368,7 +399,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       await updateTaskColumnId(taskId, newColumnId);
       // Real-time listener will update the UI if the DB write was successful
     } catch (error: any) {
-      setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))); // Revert on error
+      setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))); 
       toast({
         title: "Update Failed",
         description: `Could not update column for "${optimisticallyUpdatedTask.title}". ${error.message || ""}`,
@@ -407,7 +438,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const currentColumns = project.columns || [];
     const newOrder = currentColumns.length > 0 ? Math.max(...currentColumns.map(c => c.order)) + 1 : 0;
     const newColumnToAdd: ProjectColumn = {
-      id: `col_${Date.now()}`,
+      id: `col_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`, // More unique ID
       name: newColumnName.trim(),
       order: newOrder,
     };
@@ -580,13 +611,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           <Link href="/groups"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Groups</Link>
         </Button>
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-            <div className="flex-grow">
-                <div className="flex items-center gap-3">
-                    <FolderKanban className="h-8 w-8 text-primary" />
-                    <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
+            <div className="flex-grow"> {/* This block contains title, description, members */}
+                <div className="flex items-center gap-3 mb-1">
+                    <FolderKanban className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{project.name}</h1>
                 </div>
-                {project.description && <p className="text-muted-foreground mt-1">{project.description}</p>}
-                <div className="flex items-center space-x-2 mt-2">
+                {project.description && <p className="text-muted-foreground mt-1 text-sm sm:text-base">{project.description}</p>}
+                <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-3"> {/* Added flex-wrap and gap-y-1 */}
                     <UsersIconHost className="h-5 w-5 text-muted-foreground" />
                     {projectMembers.map(member => (
                         <Tooltip key={member.id}>
@@ -606,11 +637,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     {projectMembers.length === 0 && <span className="text-sm text-muted-foreground">No members assigned</span>}
                 </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2 items-start md:items-center">
+            <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center w-full sm:w-auto"> {/* Made container full width on mobile */}
               {canManageCurrentProjectFeatures && (
                 <AlertDialog open={isAddColumnDialogOpen} onOpenChange={setIsAddColumnDialogOpen}>
                   <AlertDialogTrigger asChild>
-                    <Button variant="outline" size="sm">
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto"> {/* Button full width on mobile */}
                       <PlusCircle className="mr-2 h-4 w-4" /> Add Column
                     </Button>
                   </AlertDialogTrigger>
