@@ -38,17 +38,23 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
   const [isAddingComment, setIsAddingComment] = useState(false);
   const { toast } = useToast();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const commentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
+
 
   useEffect(() => {
     if (!isOpen || !task) {
       setComments([]);
+      if (commentsListenerUnsubscribeRef.current) {
+        commentsListenerUnsubscribeRef.current();
+        commentsListenerUnsubscribeRef.current = null;
+      }
       return;
     }
 
     setIsLoadingComments(true);
     const commentsQuery = query(dbRef(db, `task_comments/${task.id}`), orderByChild('timestamp'));
 
-    const unsubscribe = onValue(commentsQuery, (snapshot) => {
+    commentsListenerUnsubscribeRef.current = onValue(commentsQuery, (snapshot) => {
       if (snapshot.exists()) {
         const commentsData = snapshot.val();
         const fetchedComments: TaskComment[] = Object.keys(commentsData).map(key => ({
@@ -80,7 +86,10 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
     });
 
     return () => {
-      off(commentsQuery, 'value', unsubscribe);
+      if (commentsListenerUnsubscribeRef.current) {
+        commentsListenerUnsubscribeRef.current();
+        commentsListenerUnsubscribeRef.current = null;
+      }
     };
 
   }, [isOpen, task, toast]);
@@ -107,9 +116,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
     try {
       await addTaskComment(
         task.id,
-        currentUser.id,
-        currentUser.name,
-        currentUser.avatarUrl,
+        currentUser, // Pass full currentUser object
         newCommentText.trim()
       );
       setNewCommentText("");

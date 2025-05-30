@@ -37,17 +37,22 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   const [isAddingComment, setIsAddingComment] = useState(false);
   const { toast } = useToast();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const commentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
 
   useEffect(() => {
     if (!isOpen || !lead) {
       setComments([]);
+       if (commentsListenerUnsubscribeRef.current) {
+        commentsListenerUnsubscribeRef.current();
+        commentsListenerUnsubscribeRef.current = null;
+      }
       return;
     }
 
     setIsLoadingComments(true);
     const commentsQuery = query(dbRef(db, `crm_lead_comments/${lead.id}`), orderByChild('timestamp'));
 
-    const unsubscribe = onValue(commentsQuery, (snapshot) => {
+    commentsListenerUnsubscribeRef.current = onValue(commentsQuery, (snapshot) => {
       if (snapshot.exists()) {
         const commentsData = snapshot.val();
         const fetchedComments: LeadComment[] = Object.keys(commentsData).map(key => ({
@@ -79,7 +84,10 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     });
 
     return () => {
-      off(commentsQuery, 'value', unsubscribe);
+      if (commentsListenerUnsubscribeRef.current) {
+        commentsListenerUnsubscribeRef.current();
+        commentsListenerUnsubscribeRef.current = null;
+      }
     };
 
   }, [isOpen, lead, toast]);
@@ -104,9 +112,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     try {
       await addLeadComment(
         lead.id,
-        currentUser.id,
-        currentUser.name,
-        currentUser.avatarUrl,
+        currentUser, // Pass full currentUser object
         newCommentText.trim()
       );
       setNewCommentText("");
