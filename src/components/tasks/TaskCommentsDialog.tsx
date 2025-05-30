@@ -7,17 +7,17 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { addTaskComment, getUsers } from "@/lib/mock-data";
 import type { TaskComment, EnrichedTask, User } from "@/types";
-import { Loader2, Send, UserCircle } from "lucide-react";
+import { Loader2, Send, UserCircle, AtSign } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { db } from "@/lib/firebase";
@@ -113,22 +113,21 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
     if (scrollAreaRef.current) {
       const scrollViewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]') as HTMLElement;
       if (scrollViewport) {
-        setTimeout(() => { // Defer scroll to allow DOM to update
+        setTimeout(() => { 
           scrollViewport.scrollTop = scrollViewport.scrollHeight;
         }, 0);
       }
     }
   }, [comments]);
 
-  const handleCommentTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setNewCommentText(e.target.value);
-  };
+  const handleUserMentionSelect = (selectedUserId: string) => {
+    if (!selectedUserId || !textareaRef.current) return;
 
-  const handleUserMentionClick = (userToMention: User) => {
-    if (!textareaRef.current) return;
+    const userToMention = allUsers.find(u => u.id === selectedUserId);
+    if (!userToMention) return;
 
     const currentText = textareaRef.current.value;
-    const cursorPos = textareaRef.current.selectionStart;
+    const cursorPos = textareaRef.current.selectionStart || currentText.length; // Default to end if no selection
     const mention = `@${userToMention.name} `;
     
     const newText = currentText.substring(0, cursorPos) + mention + currentText.substring(cursorPos);
@@ -154,7 +153,6 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
         newCommentText.trim()
       );
       setNewCommentText("");
-      // Comments are updated by RTDB listener
     } catch (error: any) {
       toast({ title: "Error Adding Comment", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -212,39 +210,36 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
             id="newComment"
             ref={textareaRef}
             value={newCommentText}
-            onChange={handleCommentTextChange}
+            onChange={(e) => setNewCommentText(e.target.value)}
             placeholder="Type your comment..."
             rows={3}
             disabled={isAddingComment}
             className="mb-2"
           />
-          <p className="text-xs text-muted-foreground mb-2">Hint: Type @ and a user's full name to mention them (e.g., @Jane Doe). They will be notified.</p>
           
           {allUsers.length > 0 && (
-            <div className="mb-2">
-              <Label className="text-xs text-muted-foreground">Click to mention:</Label>
-              <ScrollArea orientation="horizontal" className="w-full whitespace-nowrap rounded-md">
-                <div className="flex gap-1.5 p-1">
+            <div className="my-2">
+              <Select onValueChange={handleUserMentionSelect}>
+                <SelectTrigger className="w-full sm:w-[280px] h-9 text-xs">
+                  <AtSign className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
+                  <SelectValue placeholder="Mention a User..." />
+                </SelectTrigger>
+                <SelectContent>
                   {allUsers.map(user => (
-                    <Button
-                      key={user.id}
-                      variant="outline"
-                      size="sm"
-                      className="h-auto px-2 py-1 text-xs"
-                      onClick={() => handleUserMentionClick(user)}
-                      disabled={isAddingComment}
-                    >
-                      <Avatar className="h-4 w-4 mr-1.5 -ml-0.5">
-                        <AvatarImage src={user.avatarUrl || undefined} alt={user.name || "U"} data-ai-hint={user.dataAiHint || "person"} />
-                        <AvatarFallback className="text-[8px]">
-                          {user.name ? user.name.charAt(0).toUpperCase() : <UserCircle className="h-2.5 w-2.5" />}
-                        </AvatarFallback>
-                      </Avatar>
-                      {user.name}
-                    </Button>
+                    <SelectItem key={user.id} value={user.id} className="text-sm">
+                      <div className="flex items-center">
+                        <Avatar className="h-5 w-5 mr-2">
+                          <AvatarImage src={user.avatarUrl || undefined} alt={user.name || "U"} data-ai-hint={user.dataAiHint || "person"} />
+                          <AvatarFallback className="text-[10px]">
+                            {user.name ? user.name.charAt(0).toUpperCase() : <UserCircle className="h-3 w-3" />}
+                          </AvatarFallback>
+                        </Avatar>
+                        {user.name}
+                      </div>
+                    </SelectItem>
                   ))}
-                </div>
-              </ScrollArea>
+                </SelectContent>
+              </Select>
             </div>
           )}
 
