@@ -195,7 +195,7 @@ export default function CrmPage() {
     setIsDeleting(true);
     try {
       await deleteLead(leadToDelete.id);
-      toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed. This also removes associated comments.` });
+      toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed. This also removes associated comments/follow-ups.` });
       setAllLeads(prevLeads => prevLeads.filter(l => l.id !== leadToDelete.id));
       setSelectedLeadIds(prevIds => prevIds.filter(id => id !== leadToDelete.id));
     } catch (error: any) {
@@ -213,17 +213,18 @@ export default function CrmPage() {
     setUpdatingStatusLeadId(leadId);
     try {
       await updateLead(leadId, { status: newStatus }, currentUser.id);
+      // Optimistic update for faster UI feedback
       setAllLeads(prevLeads =>
         prevLeads.map(l =>
           l.id === leadId
-            ? { ...l, status: newStatus }
+            ? { ...l, status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id }
             : l
         )
       );
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData(); 
+      fetchData(); // Refetch on error to ensure consistency
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -234,22 +235,32 @@ export default function CrmPage() {
       const newOrderedColumns = [...currentColumns];
       const actualIndex = newOrderedColumns.findIndex(c => c.key === colKeyToMove);
   
-      if (actualIndex === -1 || (direction === 'up' && actualIndex === 0) || (direction === 'down' && actualIndex === newOrderedColumns.length - 1)) {
-        return newOrderedColumns; 
-      }
+      if (actualIndex === -1) return newOrderedColumns;
       
-      let targetIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
-      
-      if (newOrderedColumns[targetIndex].key === 'select' && direction === 'up' && targetIndex === 0 && actualIndex === 1) {
-         return newOrderedColumns; 
-      }
-      if (newOrderedColumns[actualIndex].key === 'select' && direction === 'down' && actualIndex === 0 && targetIndex === 1) {
-         return newOrderedColumns; 
-      }
+      const nonFixedColumns = newOrderedColumns.filter(c => c.key !== 'select');
+      const currentIndexInNonFixed = nonFixedColumns.findIndex(c => c.key === colKeyToMove);
 
-      const temp = newOrderedColumns[actualIndex];
-      newOrderedColumns[actualIndex] = newOrderedColumns[targetIndex];
-      newOrderedColumns[targetIndex] = temp;
+      if (currentIndexInNonFixed === -1) return newOrderedColumns; // Should not happen if actualIndex is valid
+      
+      if (direction === 'up' && currentIndexInNonFixed === 0) return newOrderedColumns;
+      if (direction === 'down' && currentIndexInNonFixed === nonFixedColumns.length - 1) return newOrderedColumns;
+
+      const targetIndexInNonFixed = direction === 'up' ? currentIndexInNonFixed - 1 : currentIndexInNonFixed + 1;
+      
+      const colToMove = nonFixedColumns[currentIndexInNonFixed];
+      const colToSwapWith = nonFixedColumns[targetIndexInNonFixed];
+
+      // Find original indices in newOrderedColumns
+      const originalIndexOfColToMove = newOrderedColumns.findIndex(c => c.key === colToMove.key);
+      const originalIndexOfColToSwapWith = newOrderedColumns.findIndex(c => c.key === colToSwapWith.key);
+
+      if (originalIndexOfColToMove === -1 || originalIndexOfColToSwapWith === -1) return newOrderedColumns;
+
+      // Perform swap
+      const temp = newOrderedColumns[originalIndexOfColToMove];
+      newOrderedColumns[originalIndexOfColToMove] = newOrderedColumns[originalIndexOfColToSwapWith];
+      newOrderedColumns[originalIndexOfColToSwapWith] = temp;
+      
       return newOrderedColumns;
     });
   };
@@ -283,7 +294,7 @@ export default function CrmPage() {
     setIsBulkDeleting(true);
     try {
       await deleteMultipleLeadsFromDB(selectedLeadIds);
-      toast({ title: "Leads Deleted", description: `${selectedLeadIds.length} lead(s) have been removed. This also removes associated comments.`});
+      toast({ title: "Leads Deleted", description: `${selectedLeadIds.length} lead(s) have been removed. This also removes associated comments/follow-ups.`});
       setAllLeads(prevLeads => prevLeads.filter(l => !selectedLeadIds.includes(l.id)));
       setSelectedLeadIds([]);
     } catch (error: any) {
@@ -306,9 +317,10 @@ export default function CrmPage() {
     try {
       await updateMultipleLeadsStatus(selectedLeadIds, newStatus, currentUser.id);
       toast({ title: "Status Updated", description: `${selectedLeadIds.length} lead(s) status updated to ${newStatus}.`});
+      // Optimistic update
       setAllLeads(prevLeads =>
         prevLeads.map(lead =>
-          selectedLeadIds.includes(lead.id) ? { ...lead, status: newStatus } : lead
+          selectedLeadIds.includes(lead.id) ? { ...lead, status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id } : lead
         )
       );
       setSelectedLeadIds([]);
@@ -334,13 +346,13 @@ export default function CrmPage() {
   const customerStatuses: LeadStatus[] = ['Customer'];
   const droppedStatuses: LeadStatus[] = ['Dropped'];
 
-  const filteredLeadsForTabs = {
+  const filteredLeadsForTabs = useMemo(() => ({
     activeLeads: allLeads.filter(lead => activeLeadStatuses.includes(lead.status)),
     customers: allLeads.filter(lead => customerStatuses.includes(lead.status)),
     dropped: allLeads.filter(lead => droppedStatuses.includes(lead.status)),
-  };
+  }), [allLeads]);
 
-  const canCurrentUserCreateProject = currentUser && (currentUser.roles?.includes('CEO') || currentUser.roles?.includes('CTO'));
+  const canCurrentUserCreateProject = currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CTO'));
 
   const renderCellContent = (lead: Lead, columnKey: ColumnConfig['key'], leadIndex: number, currentTabKey: TabValue) => {
     switch (columnKey) {
@@ -576,8 +588,9 @@ export default function CrmPage() {
             <Briefcase className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold tracking-tight">CRM - Leads & Customers</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-             <div className="flex items-center border rounded-md">
+          {/* Action Buttons Group */}
+          <div className="flex items-center gap-2 overflow-x-auto py-1 whitespace-nowrap w-full sm:w-auto justify-start sm:justify-end">
+             <div className="flex items-center border rounded-md shrink-0">
                 <Button
                   variant={viewMode === 'table' ? 'secondary' : 'ghost'}
                   size="sm"
@@ -600,7 +613,7 @@ export default function CrmPage() {
             {selectedLeadIds.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline">
+                  <Button variant="outline" className="shrink-0">
                     Actions ({selectedLeadIds.length}) <ChevronDown className="ml-2 h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -631,7 +644,7 @@ export default function CrmPage() {
             {viewMode === 'table' && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline">
+                  <Button variant="outline" className="shrink-0">
                     <ListFilter className="mr-2 h-4 w-4" /> Columns <ChevronDown className="ml-2 h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -677,7 +690,7 @@ export default function CrmPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            <Button variant="default" onClick={() => setIsAddLeadDialogOpen(true)}>
+            <Button variant="default" onClick={() => setIsAddLeadDialogOpen(true)} className="shrink-0">
               <PlusCircle className="mr-2 h-4 w-4" /> Add New Lead
             </Button>
           </div>
