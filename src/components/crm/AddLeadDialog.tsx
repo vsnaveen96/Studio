@@ -25,12 +25,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { addLead, getGroups, getAllProjects } from "@/lib/mock-data";
 import type { Lead, User, LeadStatus, Project, Group } from "@/types";
-import { LEAD_STATUSES } from "@/types";
+import { LEAD_STATUSES, SARASWATE_PROJECTS_GROUP_NAME } from "@/types";
 import { CalendarIcon, Loader2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
-
-const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
 
 interface AddLeadDialogProps {
   isOpen: boolean;
@@ -169,8 +167,8 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
           </DialogDescription>
         </DialogHeader>
         
-        <ScrollArea className="flex-1 min-h-0"> {/* flex-1 ensures it takes available space and min-h-0 allows shrinking */}
-          <div className="p-6"> {/* Padding inside the scrollable area */}
+        <ScrollArea className="flex-1 min-h-0"> {/* Crucial for scrolling */}
+          <div className="p-6"> {/* Apply padding inside the scrollable area */}
             <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4">
               {/* Basic Info */}
               <div className="grid md:grid-cols-2 gap-4">

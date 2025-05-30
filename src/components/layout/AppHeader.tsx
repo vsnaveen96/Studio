@@ -2,7 +2,6 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetClose, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"; 
 import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -31,7 +30,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState, useRef } from "react";
-import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task } from "@/types";
+import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task, UserRole } from "@/types";
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
 import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog";
 import {
@@ -51,13 +50,12 @@ import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
 const CEO_EMAIL = "ceo@saraswate.com";
 
 const baseNavItems = [
-  { href: "/my-tasks", label: "My Tasks", icon: ListChecks },
-  { href: "/groups", label: "Groups & Projects", icon: FolderKanban },
+  { href: "/my-tasks", label: "My Tasks", icon: ListChecks, key: "my-tasks" },
+  { href: "/groups", label: "Groups & Projects", icon: FolderKanban, key: "groups" },
 ];
 
-const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon };
-const adminSettingsNavItem = { href: "/admin/settings", label: "Site Settings", icon: Settings };
-const userManagementNavItem = { href: "/admin/user-management", label: "User Management", icon: Users };
+const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm" };
+const userManagementNavItem = { href: "/admin/user-management", label: "User Management", icon: Users, key: "user-management" };
 
 
 interface CeoNewUserRegNotificationFromServer {
@@ -90,7 +88,7 @@ function UserNav() {
 
   if (!currentUser) return null;
 
-  const canAccessCrm = currentUser.roles?.includes('CRM Manager') || currentUser.email === CEO_EMAIL;
+  const canAccessCrm = currentUser.roles?.includes('CRM Manager' as UserRole) || currentUser.email === CEO_EMAIL;
   const isCEO = currentUser.email === CEO_EMAIL;
 
   return (
@@ -133,9 +131,9 @@ function UserNav() {
          )}
          {isCEO && ( 
            <DropdownMenuItem asChild>
-            <Link href={adminSettingsNavItem.href}>
-                <adminSettingsNavItem.icon className="mr-2 h-4 w-4" />
-                <span>{adminSettingsNavItem.label}</span>
+            <Link href="/admin/settings">
+                <Settings className="mr-2 h-4 w-4" />
+                <span>Site Settings</span>
             </Link>
            </DropdownMenuItem>
          )}
@@ -160,9 +158,8 @@ function UserNav() {
 export function AppHeader() {
   const { currentUser } = useAuth();
   const { settings: siteSettings, loadingSettings } = useSiteSettings();
-  const pathname = usePathname();
-  const { toast } = useToast();
   const router = useRouter();
+  const { toast } = useToast();
 
   const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<AppUserNotification[]>([]);
   const [userSpecificNotifications, setUserSpecificNotifications] = useState<AppUserNotification[]>([]);
@@ -174,14 +171,8 @@ export function AppHeader() {
   
   const prevUnreadCountRef = useRef(0);
 
-  const [userTasksForOverdueCheck, setUserTasksForOverdueCheck] = useState<Task[]>([]);
-  const [allProjectsForOverdueCheck, setAllProjectsForOverdueCheck] = useState<Project[]>([]);
-  const [isLoadingOverdueData, setIsLoadingOverdueData] = useState(false);
-
-
   const isCEO = currentUser?.email === CEO_EMAIL;
   
-
   useEffect(() => {
     if (isCEO && currentUser) {
       const notificationsRef = dbRef(db, 'notifications/ceo_new_users');
@@ -196,8 +187,8 @@ export function AppHeader() {
                 title: "New User Registered",
                 messageSnippet: `${serverData.newUserName || serverData.name || 'Unknown User'} (${serverData.newUserEmail || serverData.email || 'No email'}) has registered.`,
                 timestamp: serverData.timestamp,
-                isRead: false, // For CEO new user reg, 'isRead' might not be stored in DB, so default to false for display
-                newUserId: serverData.newUserId || serverData.userId, // Prefer newUserId if available
+                isRead: false, 
+                newUserId: serverData.newUserId || serverData.userId, 
                 newUserEmail: serverData.newUserEmail || serverData.email,
                 newUserName: serverData.newUserName || serverData.name,
               } as AppUserNotification;
@@ -207,7 +198,7 @@ export function AppHeader() {
       });
       return () => off(notificationsRef, 'value', listener);
     } else {
-      setCeoNewUserRegNotifications([]); // Clear if not CEO or no currentUser
+      setCeoNewUserRegNotifications([]); 
     }
   }, [isCEO, currentUser]);
 
@@ -226,7 +217,7 @@ export function AppHeader() {
       });
       return () => off(userNotificationsRef, 'value', listener);
     } else {
-      setUserSpecificNotifications([]); // Clear if no currentUser
+      setUserSpecificNotifications([]); 
     }
   }, [currentUser]);
 
@@ -236,7 +227,7 @@ export function AppHeader() {
 
     if (isCEO) {
       allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
-      currentTotalUnread += ceoNewUserRegNotifications.length; // All new user reg notifications are considered unread for the badge
+      currentTotalUnread += ceoNewUserRegNotifications.length; 
     }
 
     allNotifications = [...allNotifications, ...userSpecificNotifications];
@@ -249,10 +240,8 @@ export function AppHeader() {
     allNotifications.sort((a, b) => b.timestamp - a.timestamp);
     setCombinedNotifications(allNotifications);
     
-    // Limit badge display to 99
     const newBadgeUnreadCount = currentTotalUnread > 99 ? 99 : currentTotalUnread;
 
-    // Play sound only if new unread notifications have arrived
     if (newBadgeUnreadCount > prevUnreadCountRef.current && siteSettings?.globalNotificationToneDataUri && !loadingSettings) {
       try {
         const audio = new Audio(siteSettings.globalNotificationToneDataUri);
@@ -263,17 +252,15 @@ export function AppHeader() {
     }
     
     setUnreadCount(newBadgeUnreadCount);
-    prevUnreadCountRef.current = newBadgeUnreadCount; // Update previous count
+    prevUnreadCountRef.current = newBadgeUnreadCount; 
 
   }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings, loadingSettings]);
 
-  // Overdue task notification logic
   useEffect(() => {
     if (!currentUser || loadingSettings || siteSettings === null) return;
 
-    // Check if current user should receive task_overdue notifications based on settings
     const taskOverdueSetting = siteSettings.notificationSettings?.find(s => s.type === 'task_overdue');
-    const canReceiveOverdue = taskOverdueSetting?.allowedRoles.some(role => currentUser.roles?.includes(role));
+    const canReceiveOverdue = taskOverdueSetting?.allowedRoles.some(role => currentUser.roles?.includes(role as UserRole));
     
     if (!canReceiveOverdue) {
       return;
@@ -283,16 +270,11 @@ export function AppHeader() {
     const overdueCheckKey = `overdueCheckPerformed_${currentUser.id}_${todayString}`;
 
     if (sessionStorage.getItem(overdueCheckKey)) {
-      // console.log("Overdue check already performed today for user:", currentUser.id);
       return;
     }
     
-    setIsLoadingOverdueData(true);
     Promise.all([getTasksByUserId(currentUser.id), getAllProjects()])
       .then(([tasks, projects]) => {
-        setUserTasksForOverdueCheck(tasks); // Not strictly needed if processing here directly
-        setAllProjectsForOverdueCheck(projects); // Not strictly needed if processing here directly
-
         const today = startOfDay(new Date());
 
         tasks.forEach(task => {
@@ -305,8 +287,7 @@ export function AppHeader() {
           if (task.dueDate && task.columnId !== completedColumnId) {
             try {
               const taskDueDate = startOfDay(parseISO(task.dueDate));
-              if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) { // Task is overdue and not due today
-                // Send notification only if this specific overdue task notification hasn't been sent today
+              if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) { 
                 const overdueTaskNotifKey = `overdueNotifSent_${task.id}_${todayString}`;
                 if (!sessionStorage.getItem(overdueTaskNotifKey)) {
                   sendUserNotification(currentUser.id, {
@@ -320,27 +301,22 @@ export function AppHeader() {
                   sessionStorage.setItem(overdueTaskNotifKey, 'true');
                 }
               }
-            } catch (dateError) {
+            } catch(dateError) {
               console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
             }
           }
         });
-        sessionStorage.setItem(overdueCheckKey, 'true'); // Mark general check as done for the day
+        sessionStorage.setItem(overdueCheckKey, 'true'); 
       })
       .catch(error => {
         console.error("Error fetching data for overdue check:", error);
-      })
-      .finally(() => {
-        setIsLoadingOverdueData(false);
       });
-
   }, [currentUser, siteSettings, loadingSettings, toast]);
 
 
   const handleDismissCeoNewUserReg = async (notificationIdOrUserId: string) => {
     if (!currentUser || !isCEO) return;
     try {
-      // For new_user_registration, notificationId is often the newUserId itself
       await dismissCeoNewUserRegistrationNotification(notificationIdOrUserId);
       toast({ title: "Notification Dismissed" });
     } catch (error) {
@@ -362,7 +338,6 @@ export function AppHeader() {
     if (!currentUser || notification.isRead || notification.type === 'new_user_registration') return;
     try {
       await markUserNotificationAsRead(currentUser.id, notification.id);
-      // Toast not needed here as UI will update and unread count will change
     } catch (error) {
       toast({ title: "Error", description: "Could not mark as read.", variant: "destructive"});
     }
@@ -381,10 +356,9 @@ export function AppHeader() {
   const handleDismissAllUserSpecificNotifications = async () => {
     if (!currentUser) return;
     try {
-      // Filter out new_user_registration from combined to get only dismissable general notifications
       const generalNotificationsToDismiss = combinedNotifications.filter(n => n.type !== 'new_user_registration');
       if (generalNotificationsToDismiss.length > 0) {
-        await dismissAllUserNotifications(currentUser.id); // This function should handle only user_notifications path
+        await dismissAllUserNotifications(currentUser.id); 
         toast({ title: "All General Notifications Cleared"});
       } else {
         toast({ title: "No General Notifications", description: "There are no general notifications to clear."});
@@ -395,7 +369,6 @@ export function AppHeader() {
   };
 
   const handleViewNotification = (notification: AppUserNotification) => {
-    // Mark general notifications as read when viewed
     if (notification.type !== 'new_user_registration') {
       if (!notification.isRead && currentUser ) {
         handleMarkUserNotificationRead(notification);
@@ -405,11 +378,9 @@ export function AppHeader() {
     setIsViewNotificationDialogOpen(true);
   };
 
-  // Action when the notification item itself is clicked
   const handleNotificationItemClick = (notification: AppUserNotification) => {
-    handleViewNotification(notification); // Open the view dialog first
+    handleViewNotification(notification); 
 
-    // Then navigate if a path is provided and it's not a new_user_registration type (which has no direct nav target)
     if (notification.navigateTo && notification.navigateTo !== '#' && notification.type !== 'new_user_registration') {
       router.push(notification.navigateTo);
     }
@@ -417,13 +388,12 @@ export function AppHeader() {
 
   const getNavItems = () => {
     let items = [...baseNavItems];
-    const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager') || currentUser.email === CEO_EMAIL);
+    const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager' as UserRole) || currentUser.email === CEO_EMAIL);
     
     if (isCEO) {
         if (!items.some(item => item.href === userManagementNavItem.href)) {
             items.push(userManagementNavItem);
         }
-        // Site Settings is only in dropdown for CEO, not main nav
     }
     if (canAccessCrmForNav) {
         if (!items.some(item => item.href === crmNavItem.href)) {
@@ -440,7 +410,7 @@ export function AppHeader() {
       case 'announcement':
         return <Megaphone className="h-4 w-4 mr-1.5 text-primary" />;
       case 'new_user_registration':
-        return <Users className="h-4 w-4 mr-1.5 text-green-600" />; // Green for new user
+        return <Users className="h-4 w-4 mr-1.5 text-green-600" />; 
       case 'project_assignment':
         return <MailWarning className="h-4 w-4 mr-1.5 text-blue-500" />;
       case 'task_assignment':
@@ -459,6 +429,7 @@ export function AppHeader() {
   return (
     <>
     <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 shadow-sm">
+      {/* Desktop Navigation */}
       <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-5 md:text-sm lg:gap-6">
         <AppLogo />
         {currentUser && navItems.map(item => (
@@ -467,49 +438,20 @@ export function AppHeader() {
             href={item.href}
             className={cn(
                 "transition-colors hover:text-foreground",
-                pathname === item.href ? "text-foreground font-semibold" : "text-muted-foreground"
+                router.pathname === item.href ? "text-foreground font-semibold" : "text-muted-foreground"
             )}
           >
             {item.label}
           </Link>
         ))}
       </nav>
-      <Sheet>
-        <SheetTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon"
-            className="shrink-0 md:hidden"
-          >
-            <Menu className="h-5 w-5" />
-            <span className="sr-only">Toggle navigation menu</span>
-          </Button>
-        </SheetTrigger>
-        <SheetContent side="left" className="md:hidden p-0">
-           <SheetHeader className="p-4 border-b">
-             <SheetTitle>
-                <AppLogo />
-             </SheetTitle>
-          </SheetHeader>
-          <nav className="grid gap-6 text-lg font-medium p-4">
-            {currentUser && navItems.map(item => (
-               <SheetClose asChild key={item.href}>
-                 <Link
-                  href={item.href}
-                  className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2 transition-all hover:text-primary",
-                      pathname === item.href ? "bg-muted text-primary" : "text-muted-foreground"
-                  )}
-                >
-                  <item.icon className="h-5 w-5" />
-                  {item.label}
-                </Link>
-              </SheetClose>
-            ))}
-          </nav>
-        </SheetContent>
-      </Sheet>
-      <div className="ml-auto flex flex-wrap items-center gap-2"> {/* Added flex-wrap */}
+      
+      {/* Mobile: Hamburger Menu - Hidden on md and larger screens */}
+      <div className="md:hidden">
+         <AppLogo />
+      </div>
+
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         {isCEO && currentUser && (
           <TooltipProvider>
             <Tooltip>
@@ -549,7 +491,7 @@ export function AppHeader() {
                   <DropdownMenuGroup className="max-h-72 overflow-y-auto">
                   {combinedNotifications.map(notification => (
                     <DropdownMenuItem
-                      key={notification.id + (notification.type === 'new_user_registration' && notification.newUserId ? notification.newUserId : '')} // Ensure key uniqueness
+                      key={notification.id + (notification.type === 'new_user_registration' && notification.newUserId ? notification.newUserId : '')} 
                       className={cn(
                         "flex justify-between items-start pr-2 cursor-pointer focus:bg-accent/50 data-[highlighted]:bg-accent/50",
                         !notification.isRead && notification.type !== 'new_user_registration' && "bg-primary/5 font-medium"
@@ -664,3 +606,4 @@ export function AppHeader() {
     </>
   );
 }
+
