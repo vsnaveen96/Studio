@@ -4,7 +4,8 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import type { User } from "@/types";
+import type { User, UserRole } from "@/types"; // Ensure UserRole is imported
+import { ALL_AVAILABLE_ROLES } from "@/types"; // Import ALL_AVAILABLE_ROLES
 import { getUsers, updateUserRoles, deleteUser as deleteUserFromDB } from "@/lib/mock-data";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -36,7 +37,7 @@ import {
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
-const ALL_AVAILABLE_ROLES: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[] = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager'];
+// const ROLES_TO_ASSIGN: UserRole[] = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager']; // Replaced by ALL_AVAILABLE_ROLES
 
 export default function UserManagementPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -53,7 +54,6 @@ export default function UserManagementPage() {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // State for managing individual dropdown open states
   const [openDropdowns, setOpenDropdowns] = useState<Record<string, boolean>>({});
   const isDraggingRef = useRef(false);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -86,7 +86,6 @@ export default function UserManagementPage() {
       };
 
       allUsers.sort((a, b) => {
-        // Prioritize the CEO_EMAIL user to the top
         if (a.email === CEO_EMAIL && b.email !== CEO_EMAIL) return -1;
         if (a.email !== CEO_EMAIL && b.email === CEO_EMAIL) return 1;
 
@@ -108,19 +107,19 @@ export default function UserManagementPage() {
     }
   };
 
-  const handleRolesChange = async (userId: string, newRoles: User['roles']) => {
+  const handleRolesChange = async (userId: string, newRoles: UserRole[] | null) => {
     setUpdatingRolesForUserId(userId);
     try {
-      const updatedUser = await updateUserRoles(userId, newRoles);
+      const updatedUser = await updateUserRoles(userId, newRoles || []); // Pass empty array if null
       if (updatedUser) {
-        fetchUsers(); // Refetch to get sorted list and ensure consistency
+        fetchUsers(); 
         toast({ title: "Roles Updated", description: `${updatedUser.name}'s roles updated.` });
       } else {
          toast({ title: "Update Failed", description: "Could not update roles.", variant: "destructive" });
       }
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update roles.", variant: "destructive" });
-      fetchUsers(); // Refetch on error to revert optimistic UI if any (though not strictly optimistic here)
+      fetchUsers(); 
     } finally {
       setUpdatingRolesForUserId(null);
     }
@@ -147,7 +146,7 @@ export default function UserManagementPage() {
     setIsDeleting(true);
     try {
       await deleteUserFromDB(currentUser, userToDelete.id);
-      fetchUsers(); // Refetch users after deletion
+      fetchUsers(); 
       toast({
         title: "User Data Removed",
         description: `${userToDelete.name}'s data has been removed from the application database. Their authentication account may still exist. If re-registration with the same email is needed, the Firebase Auth record might require manual deletion from the Firebase Console.`,
@@ -164,8 +163,8 @@ export default function UserManagementPage() {
   };
 
   const handleDropdownTriggerPointerDown = (event: React.PointerEvent<HTMLButtonElement>, userId: string) => {
-    if (event.button !== 0) return;
-    // event.preventDefault(); // Keep this if Radix's default is still too aggressive
+    if (event.button !== 0) return; // Only process left clicks
+    event.preventDefault(); // Prevent default Radix trigger behavior and text selection
     (event.target as HTMLElement).setPointerCapture(event.pointerId);
     pointerDownPosRef.current = { x: event.clientX, y: event.clientY };
     isDraggingRef.current = false;
@@ -177,7 +176,7 @@ export default function UserManagementPage() {
     }
     const deltaX = Math.abs(event.clientX - pointerDownPosRef.current.x);
     const deltaY = Math.abs(event.clientY - pointerDownPosRef.current.y);
-    if (deltaX > 5 || deltaY > 5) {
+    if (deltaX > 5 || deltaY > 5) { // Threshold to detect drag
       isDraggingRef.current = true;
     }
   };
@@ -187,7 +186,7 @@ export default function UserManagementPage() {
       return;
     }
     (event.target as HTMLElement).releasePointerCapture(event.pointerId);
-    if (!isDraggingRef.current) {
+    if (!isDraggingRef.current) { // Only toggle if not dragging
       setOpenDropdowns(prev => ({ ...prev, [userId]: !prev[userId] }));
     }
     pointerDownPosRef.current = null;
@@ -204,7 +203,10 @@ export default function UserManagementPage() {
   }
 
   if (currentUser?.email !== CEO_EMAIL) {
-    return null; // Should be handled by the redirect in useEffect
+    // This case should ideally be handled by the redirect in useEffect,
+    // but it's good to have a fallback or clear indication.
+    // router.replace("/my-tasks"); // Already handled by useEffect
+    return null; 
   }
 
   return (
@@ -278,9 +280,9 @@ export default function UserManagementPage() {
                                 checked={user.roles?.includes(role)}
                                 onCheckedChange={(checked) => {
                                   const currentRoles = user.roles || [];
-                                  let newRoles: User['roles'];
+                                  let newRoles: UserRole[];
                                   if (checked) {
-                                    newRoles = [...currentRoles, role];
+                                    newRoles = [...new Set([...currentRoles, role])]; // Ensure unique roles
                                   } else {
                                     newRoles = currentRoles.filter(r => r !== role);
                                   }
@@ -357,3 +359,4 @@ export default function UserManagementPage() {
     </>
   );
 }
+
