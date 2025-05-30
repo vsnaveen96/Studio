@@ -11,17 +11,26 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Checkbox } from "@/components/ui/checkbox"; // Import Checkbox
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot, Music2, UserCheck } from "lucide-react"; // Added UserCheck
-import type { NotificationSetting, UserRole } from "@/types"; // Added UserRole
-import { ALL_AVAILABLE_ROLES } from "@/types"; // Import all available roles
+import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot, Music2, UserCheck, Search } from "lucide-react"; // Added Search
+import type { NotificationSetting, UserRole } from "@/types";
+import { ALL_AVAILABLE_ROLES } from "@/types";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const MAX_LOGO_SIZE_CHARS = 15000; // Approx 11KB for base64 logo
 const MAX_TONE_SIZE_CHARS = 67000; // Approx 50KB for base64 audio
+
+interface SettingSection {
+  id: string;
+  title: string;
+  description: string;
+  icon: React.ElementType;
+  content: React.ReactNode;
+}
+
 
 export default function SiteSettingsPage() {
   const { currentUser, loading: authLoading } = useAuth();
@@ -58,6 +67,8 @@ export default function SiteSettingsPage() {
   const [isSubmittingTone, setIsSubmittingTone] = useState(false);
   const toneFileInputRef = useRef<HTMLInputElement>(null);
 
+  const [searchTerm, setSearchTerm] = useState("");
+
 
   useEffect(() => {
     if (!authLoading && (!currentUser || currentUser.email !== CEO_EMAIL)) {
@@ -72,7 +83,6 @@ export default function SiteSettingsPage() {
       setGoogleDriveUrl(settings.googleDriveDocFolderUrl || "");
       setAppsScriptUrl(settings.appsScriptWebAppUrl || "");
       
-      // Ensure default notification settings are merged correctly with saved ones
       const mergedSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
         const savedSetting = settings.notificationSettings?.find(s => s.type === defaultSetting.type);
         return savedSetting 
@@ -307,8 +317,8 @@ export default function SiteSettingsPage() {
         if (setting.type === type) {
           const currentRoles = setting.allowedRoles || [];
           const newRoles = checked
-            ? [...new Set([...currentRoles, role])] // Add role, ensure uniqueness
-            : currentRoles.filter(r => r !== role); // Remove role
+            ? [...new Set([...currentRoles, role])]
+            : currentRoles.filter(r => r !== role);
           return { ...setting, allowedRoles: newRoles };
         }
         return setting;
@@ -325,7 +335,6 @@ export default function SiteSettingsPage() {
     }
     setIsSubmittingNotificationSettings(true);
     try {
-      // Ensure all settings have allowedRoles as an array, even if empty
       const settingsToSave = currentNotificationSettings.map(s => ({
         ...s,
         allowedRoles: s.allowedRoles || []
@@ -411,7 +420,7 @@ export default function SiteSettingsPage() {
     try {
       await updateGlobalNotificationTone(null, null);
       toast({ title: "Notification Tone Cleared", description: "The global notification tone has been removed." });
-      setCurrentToneFileName(null); // This will be updated by context re-fetch
+      setCurrentToneFileName(null);
       setStagedToneBase64(null);
       setStagedToneFileName(null);
       if (toneFileInputRef.current) toneFileInputRef.current.value = "";
@@ -421,6 +430,176 @@ export default function SiteSettingsPage() {
       setIsSubmittingTone(false);
     }
   };
+
+  const settingsSections: SettingSection[] = [
+    {
+      id: "logo",
+      title: "Website Logo",
+      description: `Upload a new logo for the application header. Max file size approx ${Math.round(MAX_LOGO_SIZE_CHARS * 3/4 / 1024)}KB.`,
+      icon: UploadCloud,
+      content: (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="logoFile">Upload Logo Image</Label>
+            <Input
+              id="logoFile" type="file" accept="image/*" ref={logoFileInputRef}
+              onChange={handleLogoFileChange} disabled={isSubmittingLogo} className="text-sm"
+            />
+            <p className="text-xs text-muted-foreground">
+              Current logo:
+              {logoPreview ? (
+                <span className="ml-2 inline-block p-1 border rounded-md bg-muted align-middle">
+                  <Image src={logoPreview} alt="Current Logo Preview" width={40} height={40} className="h-10 w-auto object-contain"/>
+                </span>
+              ) : (<span className="ml-2 text-muted-foreground italic">None set</span>)}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button onClick={handleSaveLogo} disabled={isSubmittingLogo || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl} className="w-full sm:w-auto">
+              {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save New Logo
+            </Button>
+            <Button onClick={handleClearLogo} variant="outline" disabled={isSubmittingLogo || !settings?.logoUrl} className="w-full sm:w-auto text-destructive hover:text-destructive">
+              {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} <Trash2 className="mr-2 h-4 w-4"/> Clear Current Logo
+            </Button>
+          </div>
+        </>
+      )
+    },
+    {
+      id: "drive",
+      title: "Google Drive Document Folder",
+      description: "Set the main Google Drive folder URL where project documents will be stored by Apps Script.",
+      icon: Link2,
+      content: (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="driveUrl">Google Drive Folder URL</Label>
+            <Input
+              id="driveUrl" type="url" value={googleDriveUrl} onChange={(e) => setGoogleDriveUrl(e.target.value)}
+              placeholder="https://drive.google.com/drive/folders/your-folder-id" disabled={isSubmittingDriveUrl} className="text-sm"
+            />
+            <p className="text-xs text-muted-foreground">
+              Current URL: {settings?.googleDriveDocFolderUrl ? (
+                <a href={settings.googleDriveDocFolderUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
+                  {settings.googleDriveDocFolderUrl}
+                </a>
+              ) : (<span className="ml-1 text-muted-foreground italic">None set</span>)}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button onClick={handleSaveDriveUrl} disabled={isSubmittingDriveUrl || googleDriveUrl.trim() === (settings?.googleDriveDocFolderUrl || "").trim()} className="w-full sm:w-auto">
+              {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save Drive URL
+            </Button>
+            <Button onClick={handleClearDriveUrl} variant="outline" disabled={isSubmittingDriveUrl || !settings?.googleDriveDocFolderUrl} className="w-full sm:w-auto text-destructive hover:text-destructive">
+              {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} <Trash2 className="mr-2 h-4 w-4"/> Clear Drive URL
+            </Button>
+          </div>
+        </>
+      )
+    },
+    {
+      id: "appsScript",
+      title: "Google Apps Script Web App",
+      description: "Set the URL for the Google Apps Script Web App that handles document creation in Drive.",
+      icon: Tv2,
+      content: (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="appsScriptUrl">Web App URL</Label>
+            <Input
+              id="appsScriptUrl" type="url" value={appsScriptUrl} onChange={(e) => setAppsScriptUrl(e.target.value)}
+              placeholder="https://script.google.com/macros/s/your-deployment-id/exec" disabled={isSubmittingAppsScriptUrl} className="text-sm"
+            />
+            <p className="text-xs text-muted-foreground">
+              Current URL: {settings?.appsScriptWebAppUrl ? (
+                <a href={settings.appsScriptWebAppUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
+                  {settings.appsScriptWebAppUrl}
+                </a>
+              ) : (<span className="ml-1 text-muted-foreground italic">None set</span>)}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button onClick={handleSaveAppsScriptUrl} disabled={isSubmittingAppsScriptUrl || appsScriptUrl.trim() === (settings?.appsScriptWebAppUrl || "").trim()} className="w-full sm:w-auto">
+              {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save Web App URL
+            </Button>
+            <Button onClick={handleClearAppsScriptUrl} variant="outline" disabled={isSubmittingAppsScriptUrl || !settings?.appsScriptWebAppUrl} className="w-full sm:w-auto text-destructive hover:text-destructive">
+              {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} <Trash2 className="mr-2 h-4 w-4"/> Clear Web App URL
+            </Button>
+          </div>
+        </>
+      )
+    },
+    {
+      id: "notificationPrefs",
+      title: "Notification Role Preferences",
+      description: "Define which user roles receive specific types of notifications.",
+      icon: UserCheck,
+      content: (
+        <>
+          {currentNotificationSettings.length > 0 ? (
+            currentNotificationSettings.map((setting) => (
+              <div key={setting.type} className="p-3 border rounded-md hover:bg-muted/50 mb-3">
+                <Label className="text-base font-medium mb-2 block">{setting.label}</Label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2">
+                  {ALL_AVAILABLE_ROLES.map(role => (
+                    <div key={role} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`notif-role-${setting.type}-${role}`}
+                        checked={(setting.allowedRoles || []).includes(role)}
+                        onCheckedChange={(checked) => handleAllowedRolesChange(setting.type, role, !!checked)}
+                        disabled={isSubmittingNotificationSettings}
+                        aria-label={`Toggle ${role} for ${setting.label}`}
+                      />
+                      <Label htmlFor={`notif-role-${setting.type}-${role}`} className="text-sm font-normal cursor-pointer">{role}</Label>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          ) : (<p className="text-sm text-muted-foreground italic">No notification types available.</p>)}
+          <div className="flex justify-end mt-4">
+            <Button onClick={handleSaveNotificationSettings} disabled={isSubmittingNotificationSettings || !hasNotificationSettingsChanged} className="w-full sm:w-auto">
+              {isSubmittingNotificationSettings && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save Notification Preferences
+            </Button>
+          </div>
+        </>
+      )
+    },
+    {
+      id: "globalTone",
+      title: "Global Notification Tone",
+      description: `Upload a global audio tone for all notifications. Max file size approx ${Math.round(MAX_TONE_SIZE_CHARS * 3/4 / 1024)}KB.`,
+      icon: Music2,
+      content: (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="toneFile">Upload Audio File (e.g., .mp3, .wav)</Label>
+            <Input
+              id="toneFile" type="file" accept="audio/*" ref={toneFileInputRef}
+              onChange={handleToneFileChange} disabled={isSubmittingTone} className="text-sm"
+            />
+            <p className="text-xs text-muted-foreground">
+              Current tone: {currentToneFileName || (settings?.globalNotificationToneFileName && `"${settings.globalNotificationToneFileName}"`) || <span className="italic">None set</span>}
+              {stagedToneFileName && <span className="ml-2 text-primary italic">(New: "{stagedToneFileName}")</span>}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button onClick={handleSaveTone} disabled={isSubmittingTone || !stagedToneBase64 || (stagedToneBase64 === settings?.globalNotificationToneDataUri && stagedToneFileName === settings?.globalNotificationToneFileName)} className="w-full sm:w-auto">
+              {isSubmittingTone && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save New Tone
+            </Button>
+            <Button onClick={handleClearTone} variant="outline" disabled={isSubmittingTone || !settings?.globalNotificationToneDataUri} className="w-full sm:w-auto text-destructive hover:text-destructive">
+              {isSubmittingTone && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} <Trash2 className="mr-2 h-4 w-4"/> Clear Current Tone
+            </Button>
+          </div>
+        </>
+      )
+    },
+  ];
+
+  const filteredSettingsSections = settingsSections.filter(section =>
+    section.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    section.description.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
 
   if (authLoading || loadingSettings || !currentUser || currentUser.email !== CEO_EMAIL) {
@@ -438,305 +617,45 @@ export default function SiteSettingsPage() {
         <h1 className="text-3xl font-bold tracking-tight">Site Settings</h1>
       </div>
 
-      <Accordion type="multiple" className="w-full space-y-4">
-        <AccordionItem value="item-1">
-          <Card>
-            <AccordionTrigger className="p-6">
-              <CardHeader className="p-0">
-                <CardTitle className="flex items-center text-xl">
-                  <UploadCloud className="mr-2 h-5 w-5 text-primary" />
-                  Website Logo
-                </CardTitle>
-                <CardDescription className="text-left pt-1">
-                  Upload a new logo for the application header. Max file size approx {Math.round(MAX_LOGO_SIZE_CHARS * 3/4 / 1024)}KB.
-                </CardDescription>
-              </CardHeader>
-            </AccordionTrigger>
-            <AccordionContent>
-              <CardContent className="space-y-6 pt-2">
-                <div className="space-y-2">
-                  <Label htmlFor="logoFile">Upload Logo Image</Label>
-                  <Input
-                    id="logoFile"
-                    type="file"
-                    accept="image/*"
-                    ref={logoFileInputRef}
-                    onChange={handleLogoFileChange}
-                    disabled={isSubmittingLogo}
-                    className="text-sm"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                      Current logo:
-                      {logoPreview ? (
-                          <span className="ml-2 inline-block p-1 border rounded-md bg-muted align-middle">
-                              <Image src={logoPreview} alt="Current Logo Preview" width={40} height={40} className="h-10 w-auto object-contain"/>
-                          </span>
-                      ) : (
-                          <span className="ml-2 text-muted-foreground italic">None set</span>
-                      )}
-                  </p>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Button
-                      onClick={handleSaveLogo}
-                      disabled={isSubmittingLogo || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl}
-                      className="w-full sm:w-auto"
-                  >
-                    {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Save New Logo
-                  </Button>
-                  <Button
-                      onClick={handleClearLogo}
-                      variant="outline"
-                      disabled={isSubmittingLogo || !settings?.logoUrl}
-                      className="w-full sm:w-auto text-destructive hover:text-destructive"
-                  >
-                    {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    <Trash2 className="mr-2 h-4 w-4"/>
-                    Clear Current Logo
-                  </Button>
-                </div>
-              </CardContent>
-            </AccordionContent>
-          </Card>
-        </AccordionItem>
+      <div className="mb-6 relative">
+        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input
+          type="search"
+          placeholder="Search settings..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="pl-8 w-full"
+        />
+      </div>
 
-        <AccordionItem value="item-2">
-          <Card>
-            <AccordionTrigger className="p-6">
-              <CardHeader className="p-0">
-                <CardTitle className="flex items-center text-xl">
-                  <Link2 className="mr-2 h-5 w-5 text-primary" />
-                  Google Drive Document Folder
-                </CardTitle>
-                <CardDescription className="text-left pt-1">
-                  Set the main Google Drive folder URL where project documents will be stored by Apps Script.
-                </CardDescription>
-              </CardHeader>
-            </AccordionTrigger>
-            <AccordionContent>
-              <CardContent className="space-y-6 pt-2">
-                <div className="space-y-2">
-                  <Label htmlFor="driveUrl">Google Drive Folder URL</Label>
-                  <Input
-                    id="driveUrl"
-                    type="url"
-                    value={googleDriveUrl}
-                    onChange={(e) => setGoogleDriveUrl(e.target.value)}
-                    placeholder="https://drive.google.com/drive/folders/your-folder-id"
-                    disabled={isSubmittingDriveUrl}
-                    className="text-sm"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                      Current URL: {settings?.googleDriveDocFolderUrl ? (
-                          <a href={settings.googleDriveDocFolderUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
-                              {settings.googleDriveDocFolderUrl}
-                          </a>
-                      ) : (
-                          <span className="ml-1 text-muted-foreground italic">None set</span>
-                      )}
-                  </p>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Button
-                      onClick={handleSaveDriveUrl}
-                      disabled={isSubmittingDriveUrl || googleDriveUrl.trim() === (settings?.googleDriveDocFolderUrl || "").trim()}
-                      className="w-full sm:w-auto"
-                  >
-                    {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Save Drive URL
-                  </Button>
-                  <Button
-                      onClick={handleClearDriveUrl}
-                      variant="outline"
-                      disabled={isSubmittingDriveUrl || !settings?.googleDriveDocFolderUrl}
-                      className="w-full sm:w-auto text-destructive hover:text-destructive"
-                  >
-                    {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    <Trash2 className="mr-2 h-4 w-4"/>
-                    Clear Drive URL
-                  </Button>
-                </div>
-              </CardContent>
-            </AccordionContent>
-          </Card>
-        </AccordionItem>
-
-        <AccordionItem value="item-3">
-          <Card>
-            <AccordionTrigger className="p-6">
-              <CardHeader className="p-0">
-                <CardTitle className="flex items-center text-xl">
-                  <Tv2 className="mr-2 h-5 w-5 text-primary" />
-                  Google Apps Script Web App
-                </CardTitle>
-                <CardDescription className="text-left pt-1">
-                  Set the URL for the Google Apps Script Web App that handles document creation in Drive.
-                </CardDescription>
-              </CardHeader>
-            </AccordionTrigger>
-            <AccordionContent>
-              <CardContent className="space-y-6 pt-2">
-                <div className="space-y-2">
-                  <Label htmlFor="appsScriptUrl">Web App URL</Label>
-                  <Input
-                    id="appsScriptUrl"
-                    type="url"
-                    value={appsScriptUrl}
-                    onChange={(e) => setAppsScriptUrl(e.target.value)}
-                    placeholder="https://script.google.com/macros/s/your-deployment-id/exec"
-                    disabled={isSubmittingAppsScriptUrl}
-                    className="text-sm"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                      Current URL: {settings?.appsScriptWebAppUrl ? (
-                          <a href={settings.appsScriptWebAppUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-primary hover:underline truncate max-w-xs inline-block align-bottom">
-                              {settings.appsScriptWebAppUrl}
-                          </a>
-                      ) : (
-                          <span className="ml-1 text-muted-foreground italic">None set</span>
-                      )}
-                  </p>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Button
-                      onClick={handleSaveAppsScriptUrl}
-                      disabled={isSubmittingAppsScriptUrl || appsScriptUrl.trim() === (settings?.appsScriptWebAppUrl || "").trim()}
-                      className="w-full sm:w-auto"
-                  >
-                    {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Save Web App URL
-                  </Button>
-                  <Button
-                      onClick={handleClearAppsScriptUrl}
-                      variant="outline"
-                      disabled={isSubmittingAppsScriptUrl || !settings?.appsScriptWebAppUrl}
-                      className="w-full sm:w-auto text-destructive hover:text-destructive"
-                  >
-                    {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    <Trash2 className="mr-2 h-4 w-4"/>
-                    Clear Web App URL
-                  </Button>
-                </div>
-              </CardContent>
-            </AccordionContent>
-          </Card>
-        </AccordionItem>
-
-        <AccordionItem value="item-4">
-          <Card>
-            <AccordionTrigger className="p-6">
-              <CardHeader className="p-0">
-                <CardTitle className="flex items-center text-xl">
-                  <UserCheck className="mr-2 h-5 w-5 text-primary" /> {/* Changed Icon */}
-                  Notification Role Preferences
-                </CardTitle>
-                <CardDescription className="text-left pt-1">
-                  Define which user roles receive specific types of notifications.
-                </CardDescription>
-              </CardHeader>
-            </AccordionTrigger>
-            <AccordionContent>
-              <CardContent className="space-y-4 pt-2">
-                {currentNotificationSettings.length > 0 ? (
-                  currentNotificationSettings.map((setting) => (
-                    <div key={setting.type} className="p-3 border rounded-md hover:bg-muted/50">
-                      <Label className="text-base font-medium mb-2 block">
-                        {setting.label}
-                      </Label>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2">
-                        {ALL_AVAILABLE_ROLES.map(role => (
-                          <div key={role} className="flex items-center space-x-2">
-                            <Checkbox
-                              id={`notif-role-${setting.type}-${role}`}
-                              checked={(setting.allowedRoles || []).includes(role)}
-                              onCheckedChange={(checked) => handleAllowedRolesChange(setting.type, role, !!checked)}
-                              disabled={isSubmittingNotificationSettings}
-                              aria-label={`Toggle ${role} for ${setting.label}`}
-                            />
-                            <Label htmlFor={`notif-role-${setting.type}-${role}`} className="text-sm font-normal cursor-pointer">
-                              {role}
-                            </Label>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm text-muted-foreground italic">No notification types available to configure.</p>
-                )}
-                 <div className="flex justify-end mt-4">
-                    <Button
-                        onClick={handleSaveNotificationSettings}
-                        disabled={isSubmittingNotificationSettings || !hasNotificationSettingsChanged}
-                        className="w-full sm:w-auto"
-                    >
-                        {isSubmittingNotificationSettings && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Save Notification Preferences
-                    </Button>
-                 </div>
-              </CardContent>
-            </AccordionContent>
-          </Card>
-        </AccordionItem>
-
-        <AccordionItem value="item-5">
-          <Card>
-            <AccordionTrigger className="p-6">
-              <CardHeader className="p-0">
-                <CardTitle className="flex items-center text-xl">
-                  <Music2 className="mr-2 h-5 w-5 text-primary" />
-                  Global Notification Tone
-                </CardTitle>
-                <CardDescription className="text-left pt-1">
-                  Upload a global audio tone for all notifications. Max file size approx {Math.round(MAX_TONE_SIZE_CHARS * 3/4 / 1024)}KB.
-                </CardDescription>
-              </CardHeader>
-            </AccordionTrigger>
-            <AccordionContent>
-              <CardContent className="space-y-6 pt-2">
-                <div className="space-y-2">
-                  <Label htmlFor="toneFile">Upload Audio File (e.g., .mp3, .wav)</Label>
-                  <Input
-                    id="toneFile"
-                    type="file"
-                    accept="audio/*"
-                    ref={toneFileInputRef}
-                    onChange={handleToneFileChange}
-                    disabled={isSubmittingTone}
-                    className="text-sm"
-                  />
-                   <p className="text-xs text-muted-foreground">
-                      Current tone: {currentToneFileName || (settings?.globalNotificationToneFileName && `"${settings.globalNotificationToneFileName}"`) || <span className="italic">None set</span>}
-                      {stagedToneFileName && <span className="ml-2 text-primary italic">(New: "{stagedToneFileName}")</span>}
-                  </p>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Button
-                      onClick={handleSaveTone}
-                      disabled={isSubmittingTone || !stagedToneBase64 || (stagedToneBase64 === settings?.globalNotificationToneDataUri && stagedToneFileName === settings?.globalNotificationToneFileName)}
-                      className="w-full sm:w-auto"
-                  >
-                    {isSubmittingTone && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Save New Tone
-                  </Button>
-                  <Button
-                      onClick={handleClearTone}
-                      variant="outline"
-                      disabled={isSubmittingTone || !settings?.globalNotificationToneDataUri}
-                      className="w-full sm:w-auto text-destructive hover:text-destructive"
-                  >
-                    {isSubmittingTone && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    <Trash2 className="mr-2 h-4 w-4"/>
-                    Clear Current Tone
-                  </Button>
-                </div>
-              </CardContent>
-            </AccordionContent>
-          </Card>
-        </AccordionItem>
-
-      </Accordion>
+      {filteredSettingsSections.length > 0 ? (
+        <Accordion type="multiple" className="w-full space-y-4">
+          {filteredSettingsSections.map(section => (
+            <AccordionItem value={section.id} key={section.id}>
+              <Card>
+                <AccordionTrigger className="p-6 hover:no-underline">
+                  <CardHeader className="p-0">
+                    <CardTitle className="flex items-center text-xl">
+                      <section.icon className="mr-2 h-5 w-5 text-primary" />
+                      {section.title}
+                    </CardTitle>
+                    <CardDescription className="text-left pt-1">
+                      {section.description}
+                    </CardDescription>
+                  </CardHeader>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <CardContent className="space-y-6 pt-2">
+                    {section.content}
+                  </CardContent>
+                </AccordionContent>
+              </Card>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      ) : (
+        <p className="text-center text-muted-foreground">No settings found matching your search.</p>
+      )}
     </div>
   );
 }

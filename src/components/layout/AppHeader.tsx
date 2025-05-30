@@ -30,7 +30,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import type { UserNotification as AppUserNotification, User as AppUser } from "@/types";
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
 import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog";
@@ -41,17 +41,13 @@ import {
   dismissCeoNewUserRegistrationNotification,
   dismissAllCeoNewUserRegistrationNotifications
 } from "@/lib/mock-data";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext"; // Import useSiteSettings
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
 const baseNavItems = [
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks },
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban },
-];
-
-// CEO only items for main navigation (if any, besides what's in dropdown)
-const ceoMainOnlyNavItems = [
-    // Site Settings is now only in dropdown, not here
 ];
 
 const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon };
@@ -62,6 +58,9 @@ interface CeoNewUserRegNotificationFromServer {
   email: string;
   timestamp: number;
   userId: string;
+  newUserId?: string; // For consistency with AppUserNotification
+  newUserEmail?: string;
+  newUserName?: string;
 }
 
 
@@ -152,6 +151,7 @@ function UserNav() {
 
 export function AppHeader() {
   const { currentUser } = useAuth();
+  const { settings: siteSettings } = useSiteSettings(); // Get site settings for tone
   const pathname = usePathname();
   const { toast } = useToast();
   const router = useRouter();
@@ -163,6 +163,8 @@ export function AppHeader() {
   const [isCreateAnnouncementDialogOpen, setIsCreateAnnouncementDialogOpen] = useState(false);
   const [isViewNotificationDialogOpen, setIsViewNotificationDialogOpen] = useState(false);
   const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null);
+  
+  const prevUnreadCountRef = useRef(0); // Ref to store previous unread count
 
 
   const isCEO = currentUser?.email === CEO_EMAIL;
@@ -177,15 +179,15 @@ export function AppHeader() {
           ? Object.keys(data).map(key => {
               const serverData = data[key] as CeoNewUserRegNotificationFromServer;
               return {
-                id: key,
+                id: key, // This should be the newUserId
                 type: 'new_user_registration',
                 title: "New User Registered",
-                messageSnippet: `${serverData.name || 'Unknown User'} (${serverData.email || 'No email'})`,
+                messageSnippet: `${serverData.newUserName || serverData.name || 'Unknown User'} (${serverData.newUserEmail || serverData.email || 'No email'})`,
                 timestamp: serverData.timestamp,
-                isRead: false, 
-                newUserId: serverData.userId,
-                newUserEmail: serverData.email,
-                newUserName: serverData.name,
+                isRead: false, // New user notifications are implicitly "unread" for the CEO until dismissed
+                newUserId: serverData.newUserId || serverData.userId,
+                newUserEmail: serverData.newUserEmail || serverData.email,
+                newUserName: serverData.newUserName || serverData.name,
               } as AppUserNotification;
             }).sort((a, b) => b.timestamp - a.timestamp)
           : [];
@@ -218,29 +220,45 @@ export function AppHeader() {
 
   useEffect(() => {
     let allNotifications: AppUserNotification[] = [];
-    let currentUnreadCount = 0;
+    let currentTotalUnread = 0;
 
     if (isCEO) {
       allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
-      currentUnreadCount += ceoNewUserRegNotifications.length; 
+      currentTotalUnread += ceoNewUserRegNotifications.length; // These are always considered "unread" for the badge count until dismissed
     }
 
     allNotifications = [...allNotifications, ...userSpecificNotifications];
     userSpecificNotifications.forEach(a => {
       if (!a.isRead) {
-        currentUnreadCount++;
+        currentTotalUnread++;
       }
     });
 
     allNotifications.sort((a, b) => b.timestamp - a.timestamp);
     setCombinedNotifications(allNotifications);
-    setUnreadCount(currentUnreadCount > 99 ? 99 : currentUnreadCount);
-  }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO]);
+    
+    const newBadgeUnreadCount = currentTotalUnread > 99 ? 99 : currentTotalUnread;
+
+    // Play sound if unread count increased and tone is set
+    if (newBadgeUnreadCount > prevUnreadCountRef.current && siteSettings?.globalNotificationToneDataUri) {
+      try {
+        const audio = new Audio(siteSettings.globalNotificationToneDataUri);
+        audio.play().catch(e => console.warn("Failed to play notification tone:", e));
+      } catch (e) {
+        console.warn("Error creating Audio object for notification tone:", e);
+      }
+    }
+    
+    setUnreadCount(newBadgeUnreadCount);
+    prevUnreadCountRef.current = newBadgeUnreadCount; // Update ref after setting state
+
+  }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings]);
 
 
   const handleDismissCeoNewUserReg = async (notificationIdOrUserId: string) => {
     if (!currentUser || !isCEO) return;
     try {
+      // The ID for ceo_new_user notifications is effectively the newUserId
       await dismissCeoNewUserRegistrationNotification(notificationIdOrUserId);
       toast({ title: "Notification Dismissed" });
     } catch (error) {
@@ -309,7 +327,6 @@ export function AppHeader() {
   const getNavItems = () => {
     let items = [...baseNavItems];
     if (isCEO) {
-      // Add main nav items specific to CEO (User Management)
       if (!items.some(item => item.href === "/admin/user-management")) {
         items.push({ href: "/admin/user-management", label: "User Management", icon: Users });
       }
@@ -509,7 +526,7 @@ export function AppHeader() {
                           onClick={handleDismissAllCeoNewUserReg}
                           className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs"
                         >
-                            All Clear
+                           All Clear
                         </DropdownMenuItem>
                     )}
                     {userSpecificNotifications.length > 0 && (
@@ -553,5 +570,3 @@ export function AppHeader() {
     </>
   );
 }
-
-    
