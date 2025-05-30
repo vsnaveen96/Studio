@@ -148,7 +148,7 @@ export interface ProjectDocument {
   categoryId: string;
   fileName: string;
   downloadURL: string; 
-  description?: string;
+  description?: string | null; // Allow null
   uploadedBy: string;
   uploadedByName: string;
   uploadedAt: number;
@@ -163,7 +163,6 @@ export interface NotificationSetting {
   type: UserNotificationType;
   label: string;
   enabled: boolean;
-  // Removed toneDataUri and toneFileName
 }
 
 export interface SiteSettings {
@@ -171,5 +170,6 @@ export interface SiteSettings {
   googleDriveDocFolderUrl?: string | null;
   appsScriptWebAppUrl?: string | null;
   notificationSettings?: NotificationSetting[];
+  globalNotificationToneDataUri?: string | null;
+  globalNotificationToneFileName?: string | null;
 }
-

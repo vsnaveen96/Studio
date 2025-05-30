@@ -39,6 +39,23 @@ export const sendUserNotification = async (userId: string, notificationPayload: 
     return;
   }
   
+  // Fetch site settings to check if this notification type is enabled
+  try {
+    const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
+    if (siteSettingsSnapshot.exists()) {
+      const settings = siteSettingsSnapshot.val() as SiteSettings;
+      const notificationSetting = settings.notificationSettings?.find(s => s.type === notificationPayload.type);
+      if (notificationSetting && !notificationSetting.enabled) {
+        // console.log(`Notification type "${notificationPayload.type}" is disabled. Not sending to user ${userId}.`);
+        return; // Do not send if this type is disabled
+      }
+    }
+  } catch (error) {
+    console.error("Error fetching site settings for notification preference check:", error);
+    // Proceed to send notification if settings cannot be checked, or handle as desired
+  }
+
+
   const userNotificationsRef = dbRef(db, `user_notifications/${userId}`);
   const newNotificationRef = push(userNotificationsRef);
 
@@ -284,7 +301,6 @@ export const addGroup = async (
 
   if (memberAccess === 'selected') {
     const finalSelectedIds = selectedMemberIds && selectedMemberIds.length > 0 ? [...selectedMemberIds] : [];
-    // Creator is always part of "selected" or "only_me"
     if (!finalSelectedIds.includes(creatorUserId)) { 
         finalSelectedIds.push(creatorUserId);
     }
@@ -292,7 +308,7 @@ export const addGroup = async (
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
   } else { 
-    membersToStore = null; // For 'all', members array is not explicitly stored or is null
+    membersToStore = null;
   }
 
   const newGroupData: Omit<Group, 'id'> = {
@@ -384,7 +400,6 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
     if (!groupSnapshot.exists()) {
       throw new Error("Group not found.");
     }
-    const groupData = {id: groupId, ...groupSnapshot.val()} as Group;
 
     if (currentUser.email !== CEO_EMAIL) {
       throw new Error("Unauthorized: You do not have permission to delete this group.");
@@ -589,7 +604,7 @@ export const editProject = async (
         throw new Error("Unauthorized: You do not have permission to edit this project.");
     }
 
-    const updates: Partial<Omit<Project, 'id' | 'createdBy'>> = {
+    const updates: Partial<Omit<Project, 'id' | 'createdBy' | 'createdAt'>> = {
       name: newName,
       description: newDescription || "" , 
     };
@@ -711,7 +726,7 @@ export const addTask = async (
   description?: string,
   assignedTo?: string,
   columnId?: string,
-  dueDate?: string
+  dueDate?: string | null // Allow null
 ): Promise<Task> => {
   const tasksCollRef = dbRef(db, 'tasks');
   const newTaskRef = push(tasksCollRef);
@@ -789,9 +804,10 @@ export const updateTask = async (
     if (updates.hasOwnProperty('assignedTo') && (updates.assignedTo === undefined || updates.assignedTo === 'unassigned')) {
         finalUpdates.assignedTo = null;
     }
-    if (updates.hasOwnProperty('dueDate') && updates.dueDate === undefined) {
+    if (updates.hasOwnProperty('dueDate') && updates.dueDate === undefined) { // Keep null if explicitly passed as null
         finalUpdates.dueDate = null;
     }
+
 
     await update(taskRef, finalUpdates);
     const updatedSnapshot = await get(taskRef); 
@@ -799,12 +815,17 @@ export const updateTask = async (
       const updatedTaskData = { id: taskId, ...updatedSnapshot.val() } as Task;
 
       const assigneeChanged = finalUpdates.assignedTo !== undefined && finalUpdates.assignedTo !== originalTaskData.assignedTo;
-      const relevantFieldChangedForCurrentAssignee = updatedTaskData.assignedTo && (
-        (finalUpdates.title && finalUpdates.title !== originalTaskData.title) ||
-        (finalUpdates.description && finalUpdates.description !== originalTaskData.description) ||
-        (finalUpdates.dueDate !== undefined && finalUpdates.dueDate !== originalTaskData.dueDate) || 
-        (finalUpdates.columnId && finalUpdates.columnId !== originalTaskData.columnId)
-      );
+      
+      let relevantFieldChangedForCurrentAssignee = false;
+      if (updatedTaskData.assignedTo && !assigneeChanged) { // Only send update if assignee didn't change to someone else
+        relevantFieldChangedForCurrentAssignee = (
+            (finalUpdates.title && finalUpdates.title !== originalTaskData.title) ||
+            (finalUpdates.description && finalUpdates.description !== originalTaskData.description) ||
+            (finalUpdates.dueDate !== undefined && finalUpdates.dueDate !== originalTaskData.dueDate) || 
+            (finalUpdates.columnId && finalUpdates.columnId !== originalTaskData.columnId)
+        );
+      }
+
 
       if (assigneeChanged && finalUpdates.assignedTo) { 
         sendUserNotification(finalUpdates.assignedTo, { 
@@ -815,8 +836,8 @@ export const updateTask = async (
           entityName: updatedTaskData.title,
           navigateTo: `/projects/${updatedTaskData.projectId}`,
         }).catch(console.error);
-      } else if (relevantFieldChangedForCurrentAssignee) { 
-        sendUserNotification(updatedTaskData.assignedTo!, { 
+      } else if (relevantFieldChangedForCurrentAssignee && updatedTaskData.assignedTo) { 
+        sendUserNotification(updatedTaskData.assignedTo, { 
           type: 'task_update',
           title: "Task Updated",
           messageSnippet: `Task '${updatedTaskData.title}' has been updated.`,
@@ -1325,19 +1346,19 @@ export const addProjectDocumentMetadata = async (
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: serverTimestamp(),
-    status: "processing",
+    status: "processing", // Initial status
     downloadURL: "placeholder_link_pending_gdrive_creation", // Placeholder
   };
 
   if (documentData.description && documentData.description.trim()) {
     docPayloadForFirebase.description = documentData.description.trim();
   } else {
-    docPayloadForFirebase.description = null; // Store null if description is empty
+    docPayloadForFirebase.description = null; 
   }
   
-  console.log("[addProjectDocumentMetadata] Saving initial metadata to Firebase:", JSON.stringify(docPayloadForFirebase));
+  console.log("[addProjectDocumentMetadata] Saving initial metadata to Firebase. Path:", `${docsMetadataPath}/${newDocId}`, "Payload:", JSON.stringify(docPayloadForFirebase));
   await set(newDocRef, docPayloadForFirebase);
-  console.log(`[addProjectDocumentMetadata] Initial metadata saved. Doc ID: ${newDocId}, Path: ${docsMetadataPath}/${newDocId}`);
+  console.log(`[addProjectDocumentMetadata] Initial metadata saved. Doc ID: ${newDocId}`);
 
   try {
     const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
@@ -1347,9 +1368,9 @@ export const addProjectDocumentMetadata = async (
     const payloadToAppsScript = {
       projectId: projectId,
       categoryId: categoryId,
-      documentId: newDocId, 
+      documentId: newDocId, // Pass the Firebase key of the metadata entry
       fileName: documentData.fileName.trim(),
-      description: docPayloadForFirebase.description || "", 
+      description: docPayloadForFirebase.description || "", // Send empty string if null
     };
     
     if (appsScriptUrl) {
@@ -1473,7 +1494,6 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
     const settingsSnapshot = await get(dbRef(db, 'site_settings'));
     if (settingsSnapshot.exists()) {
       const data = settingsSnapshot.val();
-      // Ensure notificationSettings are initialized with defaults if missing or incomplete
       const mergedNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
         const savedSetting = data.notificationSettings?.find((s: NotificationSetting) => s.type === defaultSetting.type);
         return savedSetting ? { ...defaultSetting, ...savedSetting } : defaultSetting;
@@ -1484,13 +1504,17 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
         googleDriveDocFolderUrl: data.googleDriveDocFolderUrl || null,
         appsScriptWebAppUrl: data.appsScriptWebAppUrl || null,
         notificationSettings: mergedNotificationSettings,
+        globalNotificationToneDataUri: data.globalNotificationToneDataUri || null,
+        globalNotificationToneFileName: data.globalNotificationToneFileName || null,
       } as SiteSettings;
     }
     return { 
         logoUrl: null, 
         googleDriveDocFolderUrl: null, 
         appsScriptWebAppUrl: null, 
-        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS 
+        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+        globalNotificationToneDataUri: null,
+        globalNotificationToneFileName: null,
     } as SiteSettings; 
   } catch (error: any) {
     console.error("Error fetching site settings from RTDB:", error);
@@ -1498,11 +1522,15 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
         logoUrl: null, 
         googleDriveDocFolderUrl: null, 
         appsScriptWebAppUrl: null, 
-        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS 
+        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+        globalNotificationToneDataUri: null,
+        globalNotificationToneFileName: null,
     } as SiteSettings; 
   }
 };
 
+// This function is less used now that SiteSettingsContext handles updates,
+// but kept for potential direct use or future refactoring.
 export const updateSiteSettings = async (adminUser: User, newSettings: Partial<SiteSettings>): Promise<void> => {
   if (adminUser.email !== CEO_EMAIL ) { 
     throw new Error("Unauthorized: Only designated administrators can update site settings.");
@@ -1520,6 +1548,12 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
     }
     if (newSettings.hasOwnProperty('notificationSettings')) {
         updates['notificationSettings'] = newSettings.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS;
+    }
+    if (newSettings.hasOwnProperty('globalNotificationToneDataUri')) {
+        updates['globalNotificationToneDataUri'] = newSettings.globalNotificationToneDataUri;
+    }
+    if (newSettings.hasOwnProperty('globalNotificationToneFileName')) {
+        updates['globalNotificationToneFileName'] = newSettings.globalNotificationToneFileName;
     }
 
 

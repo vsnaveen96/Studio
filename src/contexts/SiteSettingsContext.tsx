@@ -13,10 +13,11 @@ import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
 interface SiteSettingsContextType {
   settings: SiteSettings | null;
   loadingSettings: boolean;
-  updateLogoUrl: (newLogoUrl: string) => Promise<void>;
-  updateGoogleDriveDocFolderUrl: (newFolderUrl: string) => Promise<void>;
-  updateAppsScriptWebAppUrl: (newUrl: string) => Promise<void>;
+  updateLogoUrl: (newLogoUrl: string | null) => Promise<void>;
+  updateGoogleDriveDocFolderUrl: (newFolderUrl: string | null) => Promise<void>;
+  updateAppsScriptWebAppUrl: (newUrl: string | null) => Promise<void>;
   updateNotificationSettings: (newSettings: NotificationSetting[]) => Promise<void>;
+  updateGlobalNotificationTone: (toneDataUri: string | null, toneFileName: string | null) => Promise<void>;
 }
 
 export const SiteSettingsContext = createContext<SiteSettingsContextType | undefined>(undefined);
@@ -26,6 +27,8 @@ const INITIAL_SITE_SETTINGS: SiteSettings = {
   googleDriveDocFolderUrl: null,
   appsScriptWebAppUrl: null,
   notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+  globalNotificationToneDataUri: null,
+  globalNotificationToneFileName: null,
 };
 
 export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
@@ -58,6 +61,8 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
             googleDriveDocFolderUrl: data.googleDriveDocFolderUrl || null,
             appsScriptWebAppUrl: data.appsScriptWebAppUrl || null,
             notificationSettings: mergedNotificationSettings,
+            globalNotificationToneDataUri: data.globalNotificationToneDataUri || null,
+            globalNotificationToneFileName: data.globalNotificationToneFileName || null,
         });
       } else {
         setSettings(INITIAL_SITE_SETTINGS); 
@@ -89,12 +94,12 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [authLoading, toast]); 
 
-  const updateLogoUrl = useCallback(async (newLogoUrl: string) => {
-    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+  const updateLogoUrl = useCallback(async (newLogoUrl: string | null) => {
+    if (!currentUser || currentUser.email !== "ceo@saraswate.com") { // Ensure CEO_EMAIL is used
         toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
         throw new Error("Unauthorized");
     }
-    const updates: Partial<SiteSettings> = { logoUrl: newLogoUrl.trim() === "" ? null : newLogoUrl.trim() };
+    const updates: Partial<SiteSettings> = { logoUrl: newLogoUrl ? newLogoUrl.trim() : null };
     try {
       await update(dbRef(db, 'site_settings'), updates);
     } catch (error: any) {
@@ -104,12 +109,12 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [toast, currentUser]);
 
-  const updateGoogleDriveDocFolderUrl = useCallback(async (newFolderUrl: string) => {
-     if (!currentUser || currentUser.email !== CEO_EMAIL) {
+  const updateGoogleDriveDocFolderUrl = useCallback(async (newFolderUrl: string | null) => {
+     if (!currentUser || currentUser.email !== "ceo@saraswate.com") {
         toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
         throw new Error("Unauthorized");
     }
-    const updates: Partial<SiteSettings> = { googleDriveDocFolderUrl: newFolderUrl.trim() === "" ? null : newFolderUrl.trim() };
+    const updates: Partial<SiteSettings> = { googleDriveDocFolderUrl: newFolderUrl ? newFolderUrl.trim() : null };
     try {
       await update(dbRef(db, 'site_settings'), updates);
     } catch (error: any) {
@@ -119,12 +124,12 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [toast, currentUser]);
 
-  const updateAppsScriptWebAppUrl = useCallback(async (newUrl: string) => {
-    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+  const updateAppsScriptWebAppUrl = useCallback(async (newUrl: string | null) => {
+    if (!currentUser || currentUser.email !== "ceo@saraswate.com") {
         toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
         throw new Error("Unauthorized");
     }
-    const updates: Partial<SiteSettings> = { appsScriptWebAppUrl: newUrl.trim() === "" ? null : newUrl.trim() };
+    const updates: Partial<SiteSettings> = { appsScriptWebAppUrl: newUrl ? newUrl.trim() : null };
     try {
       await update(dbRef(db, 'site_settings'), updates);
     } catch (error: any) {
@@ -135,7 +140,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
   }, [toast, currentUser]);
 
   const updateNotificationSettings = useCallback(async (newSettings: NotificationSetting[]) => {
-    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+    if (!currentUser || currentUser.email !== "ceo@saraswate.com") {
         toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
         throw new Error("Unauthorized");
     }
@@ -154,6 +159,24 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [toast, currentUser]);
 
+  const updateGlobalNotificationTone = useCallback(async (toneDataUri: string | null, toneFileName: string | null) => {
+    if (!currentUser || currentUser.email !== "ceo@saraswate.com") {
+        toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
+        throw new Error("Unauthorized");
+    }
+    const updates: Partial<SiteSettings> = { 
+        globalNotificationToneDataUri: toneDataUri,
+        globalNotificationToneFileName: toneFileName,
+    };
+    try {
+      await update(dbRef(db, 'site_settings'), updates);
+    } catch (error: any) {
+      console.error("SiteSettingsContext: Error updating global notification tone:", error);
+      toast({ title: "Error Updating Tone", description: `Failed to update notification tone: ${error.message}`, variant: "destructive" });
+      throw error;
+    }
+  }, [toast, currentUser]);
+
   return (
     <SiteSettingsContext.Provider value={{ 
         settings, 
@@ -162,6 +185,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         updateGoogleDriveDocFolderUrl,
         updateAppsScriptWebAppUrl,
         updateNotificationSettings,
+        updateGlobalNotificationTone,
     }}>
       {children}
     </SiteSettingsContext.Provider>
@@ -175,4 +199,3 @@ export const useSiteSettings = () => {
   }
   return context;
 };
-

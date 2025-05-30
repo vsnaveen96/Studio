@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot } from "lucide-react";
+import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot, Music2 } from "lucide-react";
 import type { NotificationSetting } from "@/types";
 import { Switch } from "@/components/ui/switch";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
@@ -20,17 +20,26 @@ import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const MAX_LOGO_SIZE_CHARS = 15000; // Approx 11KB for base64 logo
+const MAX_TONE_SIZE_CHARS = 67000; // Approx 50KB for base64 audio
 
 export default function SiteSettingsPage() {
   const { currentUser, loading: authLoading } = useAuth();
-  const { settings, loadingSettings, updateLogoUrl, updateGoogleDriveDocFolderUrl, updateAppsScriptWebAppUrl, updateNotificationSettings } = useSiteSettings();
+  const { 
+    settings, 
+    loadingSettings, 
+    updateLogoUrl, 
+    updateGoogleDriveDocFolderUrl, 
+    updateAppsScriptWebAppUrl, 
+    updateNotificationSettings,
+    updateGlobalNotificationTone
+  } = useSiteSettings();
   const router = useRouter();
   const { toast } = useToast();
 
   const [stagedLogoBase64, setStagedLogoBase64] = useState<string | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [isSubmittingLogo, setIsSubmittingLogo] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const logoFileInputRef = useRef<HTMLInputElement>(null);
 
   const [googleDriveUrl, setGoogleDriveUrl] = useState<string>("");
   const [isSubmittingDriveUrl, setIsSubmittingDriveUrl] = useState(false);
@@ -41,6 +50,12 @@ export default function SiteSettingsPage() {
   const [currentNotificationSettings, setCurrentNotificationSettings] = useState<NotificationSetting[]>(DEFAULT_NOTIFICATION_SETTINGS);
   const [isSubmittingNotificationSettings, setIsSubmittingNotificationSettings] = useState(false);
   const [hasNotificationSettingsChanged, setHasNotificationSettingsChanged] = useState(false);
+
+  const [stagedToneBase64, setStagedToneBase64] = useState<string | null>(null);
+  const [stagedToneFileName, setStagedToneFileName] = useState<string | null>(null);
+  const [currentToneFileName, setCurrentToneFileName] = useState<string | null>(null);
+  const [isSubmittingTone, setIsSubmittingTone] = useState(false);
+  const toneFileInputRef = useRef<HTMLInputElement>(null);
 
 
   useEffect(() => {
@@ -55,27 +70,33 @@ export default function SiteSettingsPage() {
       setLogoPreview(settings.logoUrl || null);
       setGoogleDriveUrl(settings.googleDriveDocFolderUrl || "");
       setAppsScriptUrl(settings.appsScriptWebAppUrl || "");
-      // Ensure every notification type from DEFAULT_NOTIFICATION_SETTINGS is present
       const mergedSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
         const savedSetting = settings.notificationSettings?.find(s => s.type === defaultSetting.type);
         return savedSetting ? { ...defaultSetting, ...savedSetting } : defaultSetting;
       });
       setCurrentNotificationSettings(mergedSettings);
+      setCurrentToneFileName(settings.globalNotificationToneFileName || null);
     } else {
       setLogoPreview(null);
       setGoogleDriveUrl("");
       setAppsScriptUrl("");
       setCurrentNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS);
+      setCurrentToneFileName(null);
     }
     setStagedLogoBase64(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
+    if (logoFileInputRef.current) {
+      logoFileInputRef.current.value = "";
+    }
+    setStagedToneBase64(null);
+    setStagedToneFileName(null);
+    if (toneFileInputRef.current) {
+        toneFileInputRef.current.value = "";
     }
     setHasNotificationSettingsChanged(false); 
   }, [settings, loadingSettings]);
 
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleLogoFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
@@ -104,8 +125,8 @@ export default function SiteSettingsPage() {
           });
           setStagedLogoBase64(null);
           setLogoPreview(settings?.logoUrl || null); 
-          if (fileInputRef.current) {
-            fileInputRef.current.value = "";
+          if (logoFileInputRef.current) {
+            logoFileInputRef.current.value = "";
           }
         } else {
           setStagedLogoBase64(base64String);
@@ -148,8 +169,8 @@ export default function SiteSettingsPage() {
       await updateLogoUrl(stagedLogoBase64);
       toast({ title: "Logo Updated", description: "The site logo has been changed." });
       setStagedLogoBase64(null); 
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ""; 
+      if (logoFileInputRef.current) {
+        logoFileInputRef.current.value = ""; 
       }
     } catch (error) {
       // Error toast is handled within updateLogoUrl
@@ -169,12 +190,12 @@ export default function SiteSettingsPage() {
     }
     setIsSubmittingLogo(true);
     try {
-      await updateLogoUrl(""); 
+      await updateLogoUrl(null); 
       toast({ title: "Logo Cleared", description: "The site logo has been removed." });
       setLogoPreview(null); 
       setStagedLogoBase64(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
+      if (logoFileInputRef.current) {
+        logoFileInputRef.current.value = "";
       }
     } catch (error) {
       // Error handling in updateLogoUrl
@@ -199,7 +220,7 @@ export default function SiteSettingsPage() {
 
     setIsSubmittingDriveUrl(true);
     try {
-        await updateGoogleDriveDocFolderUrl(googleDriveUrl.trim());
+        await updateGoogleDriveDocFolderUrl(googleDriveUrl.trim() === "" ? null : googleDriveUrl.trim());
         toast({ title: "Google Drive URL Updated", description: "The Google Drive folder URL has been saved." });
     } catch (error) {
         // Error toast is handled within updateGoogleDriveDocFolderUrl
@@ -219,7 +240,7 @@ export default function SiteSettingsPage() {
     }
     setIsSubmittingDriveUrl(true);
     try {
-      await updateGoogleDriveDocFolderUrl("");
+      await updateGoogleDriveDocFolderUrl(null);
       toast({ title: "Google Drive URL Cleared", description: "The Google Drive folder URL has been removed." });
       setGoogleDriveUrl("");
     } catch (error) {
@@ -245,7 +266,7 @@ export default function SiteSettingsPage() {
 
     setIsSubmittingAppsScriptUrl(true);
     try {
-        await updateAppsScriptWebAppUrl(appsScriptUrl.trim());
+        await updateAppsScriptWebAppUrl(appsScriptUrl.trim() === "" ? null : appsScriptUrl.trim());
         toast({ title: "Apps Script URL Updated", description: "The Google Apps Script Web App URL has been saved." });
     } catch (error) {
         // Error toast is handled within updateAppsScriptWebAppUrl
@@ -265,7 +286,7 @@ export default function SiteSettingsPage() {
     }
     setIsSubmittingAppsScriptUrl(true);
     try {
-      await updateAppsScriptWebAppUrl("");
+      await updateAppsScriptWebAppUrl(null);
       toast({ title: "Apps Script URL Cleared", description: "The Google Apps Script Web App URL has been removed." });
       setAppsScriptUrl("");
     } catch (error) {
@@ -298,6 +319,88 @@ export default function SiteSettingsPage() {
       // Error toast is handled within updateNotificationSettings
     } finally {
       setIsSubmittingNotificationSettings(false);
+    }
+  };
+
+  const handleToneFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (!file.type.startsWith('audio/')) {
+        toast({ title: "Invalid File Type", description: "Please select an audio file (e.g., MP3, WAV).", variant: "destructive" });
+        if (toneFileInputRef.current) toneFileInputRef.current.value = "";
+        setStagedToneBase64(null);
+        setStagedToneFileName(null);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64String = reader.result as string;
+        if (base64String.length > MAX_TONE_SIZE_CHARS) {
+          toast({
+            title: "Tone File Too Large",
+            description: `Please use an audio file around ${Math.round(MAX_TONE_SIZE_CHARS * 3/4 / 1024)}KB. File size exceeds the limit.`,
+            variant: "destructive",
+            duration: Infinity,
+          });
+          setStagedToneBase64(null);
+          setStagedToneFileName(null);
+          if (toneFileInputRef.current) toneFileInputRef.current.value = "";
+        } else {
+          setStagedToneBase64(base64String);
+          setStagedToneFileName(file.name);
+        }
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setStagedToneBase64(null);
+      setStagedToneFileName(null);
+    }
+  };
+
+  const handleSaveTone = async () => {
+    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+      toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
+      return;
+    }
+    if (!stagedToneBase64 || !stagedToneFileName) {
+      toast({ title: "No Tone Selected", description: "Please select an audio file to save as the notification tone.", variant: "destructive" });
+      return;
+    }
+    setIsSubmittingTone(true);
+    try {
+      await updateGlobalNotificationTone(stagedToneBase64, stagedToneFileName);
+      toast({ title: "Notification Tone Updated", description: "The global notification tone has been changed." });
+      setStagedToneBase64(null);
+      setStagedToneFileName(null);
+      if (toneFileInputRef.current) toneFileInputRef.current.value = "";
+    } catch (error) {
+      // Error handling in updateGlobalNotificationTone
+    } finally {
+      setIsSubmittingTone(false);
+    }
+  };
+
+  const handleClearTone = async () => {
+    if (!currentUser || currentUser.email !== CEO_EMAIL) {
+      toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
+      return;
+    }
+    if (!settings?.globalNotificationToneDataUri) {
+      toast({ title: "No Tone Set", description: "There is no global notification tone currently set to clear." });
+      return;
+    }
+    setIsSubmittingTone(true);
+    try {
+      await updateGlobalNotificationTone(null, null);
+      toast({ title: "Notification Tone Cleared", description: "The global notification tone has been removed." });
+      setCurrentToneFileName(null); // This will be updated by context re-fetch
+      setStagedToneBase64(null);
+      setStagedToneFileName(null);
+      if (toneFileInputRef.current) toneFileInputRef.current.value = "";
+    } catch (error) {
+      // Error handling
+    } finally {
+      setIsSubmittingTone(false);
     }
   };
 
@@ -339,8 +442,8 @@ export default function SiteSettingsPage() {
                     id="logoFile"
                     type="file"
                     accept="image/*"
-                    ref={fileInputRef}
-                    onChange={handleFileChange}
+                    ref={logoFileInputRef}
+                    onChange={handleLogoFileChange}
                     disabled={isSubmittingLogo}
                     className="text-sm"
                   />
@@ -508,7 +611,7 @@ export default function SiteSettingsPage() {
               <CardHeader className="p-0">
                 <CardTitle className="flex items-center text-xl">
                   <BellDot className="mr-2 h-5 w-5 text-primary" />
-                  Notification Management
+                  Notification Preferences
                 </CardTitle>
                 <CardDescription className="text-left pt-1">
                   Enable or disable different types of application notifications.
@@ -549,8 +652,64 @@ export default function SiteSettingsPage() {
             </AccordionContent>
           </Card>
         </AccordionItem>
+
+        <AccordionItem value="item-5">
+          <Card>
+            <AccordionTrigger className="p-6">
+              <CardHeader className="p-0">
+                <CardTitle className="flex items-center text-xl">
+                  <Music2 className="mr-2 h-5 w-5 text-primary" />
+                  Global Notification Tone
+                </CardTitle>
+                <CardDescription className="text-left pt-1">
+                  Upload a global audio tone for all notifications. Max file size approx {Math.round(MAX_TONE_SIZE_CHARS * 3/4 / 1024)}KB.
+                </CardDescription>
+              </CardHeader>
+            </AccordionTrigger>
+            <AccordionContent>
+              <CardContent className="space-y-6 pt-2">
+                <div className="space-y-2">
+                  <Label htmlFor="toneFile">Upload Audio File (e.g., .mp3, .wav)</Label>
+                  <Input
+                    id="toneFile"
+                    type="file"
+                    accept="audio/*"
+                    ref={toneFileInputRef}
+                    onChange={handleToneFileChange}
+                    disabled={isSubmittingTone}
+                    className="text-sm"
+                  />
+                   <p className="text-xs text-muted-foreground">
+                      Current tone: {currentToneFileName || (settings?.globalNotificationToneFileName && `"${settings.globalNotificationToneFileName}"`) || <span className="italic">None set</span>}
+                      {stagedToneFileName && <span className="ml-2 text-primary italic">(New: "{stagedToneFileName}")</span>}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button 
+                      onClick={handleSaveTone} 
+                      disabled={isSubmittingTone || !stagedToneBase64 || (stagedToneBase64 === settings?.globalNotificationToneDataUri && stagedToneFileName === settings?.globalNotificationToneFileName)} 
+                      className="w-full sm:w-auto"
+                  >
+                    {isSubmittingTone && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Save New Tone
+                  </Button>
+                  <Button 
+                      onClick={handleClearTone} 
+                      variant="outline" 
+                      disabled={isSubmittingTone || !settings?.globalNotificationToneDataUri} 
+                      className="w-full sm:w-auto text-destructive hover:text-destructive"
+                  >
+                    {isSubmittingTone && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    <Trash2 className="mr-2 h-4 w-4"/>
+                    Clear Current Tone
+                  </Button>
+                </div>
+              </CardContent>
+            </AccordionContent>
+          </Card>
+        </AccordionItem>
+
       </Accordion>
     </div>
   );
 }
-
