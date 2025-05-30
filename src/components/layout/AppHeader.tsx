@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetClose, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -40,12 +40,12 @@ import {
   dismissAllUserNotifications,
   dismissCeoNewUserRegistrationNotification,
   dismissAllCeoNewUserRegistrationNotifications,
-  sendUserNotification, // Import sendUserNotification
-  getTasksByUserId,     // Import for fetching tasks
-  getAllProjects,       // Import for fetching projects
+  sendUserNotification, 
+  getTasksByUserId,     
+  getAllProjects,       
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
-import { isPast, parseISO, startOfDay, isSameDay } from "date-fns"; // Import date-fns functions
+import { isPast, parseISO, startOfDay, isSameDay } from "date-fns"; 
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -167,7 +167,6 @@ export function AppHeader() {
   
   const prevUnreadCountRef = useRef(0);
 
-  // State for overdue task notifications
   const [userTasksForOverdueCheck, setUserTasksForOverdueCheck] = useState<Task[]>([]);
   const [allProjectsForOverdueCheck, setAllProjectsForOverdueCheck] = useState<Project[]>([]);
   const [isLoadingOverdueData, setIsLoadingOverdueData] = useState(false);
@@ -259,29 +258,6 @@ export function AppHeader() {
 
   }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings]);
 
-  // Effect to fetch data for overdue task checks
-  useEffect(() => {
-    if (currentUser && (currentUser.roles?.includes('CEO') || currentUser.roles?.includes('CTO'))) {
-      setIsLoadingOverdueData(true);
-      Promise.all([
-        getTasksByUserId(currentUser.id),
-        getAllProjects()
-      ]).then(([tasks, projects]) => {
-        setUserTasksForOverdueCheck(tasks);
-        setAllProjectsForOverdueCheck(projects);
-      }).catch(error => {
-        console.error("Error fetching data for overdue check:", error);
-        toast({ title: "Error", description: "Could not load data for overdue task checks.", variant: "destructive"});
-      }).finally(() => {
-        setIsLoadingOverdueData(false);
-      });
-    } else {
-      setUserTasksForOverdueCheck([]);
-      setAllProjectsForOverdueCheck([]);
-    }
-  }, [currentUser, toast]);
-
-  // Effect to check for overdue tasks
   useEffect(() => {
     if (!currentUser || loadingSettings || isLoadingOverdueData || (!userTasksForOverdueCheck.length && !allProjectsForOverdueCheck.length)) {
       return;
@@ -298,11 +274,9 @@ export function AppHeader() {
     const overdueCheckKey = `overdueCheckPerformed_${currentUser.id}_${todayString}`;
 
     if (sessionStorage.getItem(overdueCheckKey)) {
-      // console.log("Overdue check already performed today for this session.");
       return;
     }
 
-    // console.log("Performing overdue task check...");
     const today = startOfDay(new Date());
 
     userTasksForOverdueCheck.forEach(task => {
@@ -316,7 +290,6 @@ export function AppHeader() {
         try {
           const taskDueDate = startOfDay(parseISO(task.dueDate));
 
-          // Overdue check
           if (canReceiveOverdue && isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
             sendUserNotification(currentUser.id, {
               type: 'task_overdue',
@@ -334,7 +307,6 @@ export function AppHeader() {
     });
 
     sessionStorage.setItem(overdueCheckKey, 'true');
-    // console.log("Overdue task check completed and marked for today's session.");
 
   }, [userTasksForOverdueCheck, allProjectsForOverdueCheck, currentUser, siteSettings, loadingSettings, isLoadingOverdueData, toast]);
 
@@ -412,9 +384,7 @@ export function AppHeader() {
       if (!items.some(item => item.href === "/admin/user-management")) {
         items.push({ href: "/admin/user-management", label: "User Management", icon: Users });
       }
-       if (!items.some(item => item.href === "/admin/settings")) { // Ensure settings link is added if CEO
-        items.push({ href: "/admin/settings", label: "Site Settings", icon: Settings });
-      }
+      // Site settings link is only in the UserNav dropdown for CEO
     }
     if (canAccessCrm) {
         if (!items.some(item => item.href === crmNavItem.href)) {
