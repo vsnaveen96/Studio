@@ -12,7 +12,7 @@ export function AppLogo({ className }: { className?: string }) {
   const { settings, loadingSettings } = useSiteSettings();
 
   return (
-    <Link href="/my-tasks" className={cn("flex flex-col items-center gap-0.5", className)}> {/* Reduced gap */}
+    <Link href="/my-tasks" className={cn("flex flex-col items-center gap-0", className)}> {/* Changed gap-0.5 to gap-0 */}
       {loadingSettings ? (
         <Skeleton className="h-7 w-7 rounded-sm" />
       ) : settings?.logoUrl ? (
