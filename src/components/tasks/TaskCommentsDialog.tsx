@@ -47,7 +47,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
       getUsers().then(users => {
         const filteredUsers = users.filter(u => u.id !== currentUser.id);
         setAllUsers(filteredUsers);
-        console.log("[TaskCommentsDialog] Users loaded for mentions:", filteredUsers);
+        // console.log("[TaskCommentsDialog] Users loaded for mentions:", filteredUsers);
       }).catch(err => {
         console.error("Failed to fetch users for mentions:", err);
         toast({ title: "Error", description: "Could not load users for mentions.", variant: "destructive" });
@@ -127,8 +127,13 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
     if (!userToMention) return;
 
     const currentText = textareaRef.current.value;
-    const cursorPos = textareaRef.current.selectionStart || currentText.length; // Default to end if no selection
-    const mention = `@${userToMention.name} `;
+    const cursorPos = textareaRef.current.selectionStart ?? currentText.length;
+    
+    let mention = `@${userToMention.name} `;
+    // Add a leading space if at the beginning or if the preceding char isn't a space
+    if (cursorPos === 0 || (cursorPos > 0 && currentText[cursorPos - 1] !== ' ')) {
+      mention = ' ' + mention;
+    }
     
     const newText = currentText.substring(0, cursorPos) + mention + currentText.substring(cursorPos);
     setNewCommentText(newText);
@@ -152,7 +157,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
         currentUser, 
         newCommentText.trim()
       );
-      setNewCommentText("");
+      setNewCommentText(""); // Clear textarea after successful send
     } catch (error: any) {
       toast({ title: "Error Adding Comment", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -219,7 +224,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
           
           {allUsers.length > 0 && (
             <div className="my-2">
-              <Select onValueChange={handleUserMentionSelect}>
+              <Select onValueChange={handleUserMentionSelect} value="">
                 <SelectTrigger className="w-full sm:w-[280px] h-9 text-xs">
                   <AtSign className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
                   <SelectValue placeholder="Mention a User..." />
@@ -227,7 +232,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
                 <SelectContent>
                   {allUsers.map(user => (
                     <SelectItem key={user.id} value={user.id} className="text-sm">
-                      <div className="flex items-center">
+                     <div className="flex items-center">
                         <Avatar className="h-5 w-5 mr-2">
                           <AvatarImage src={user.avatarUrl || undefined} alt={user.name || "U"} data-ai-hint={user.dataAiHint || "person"} />
                           <AvatarFallback className="text-[10px]">
