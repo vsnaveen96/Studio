@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users as UsersIcon, ShieldCheck, Edit3, Trash2, CalendarDays, Activity, ChevronLeft, ChevronRight, BarChart3 } from "lucide-react";
+import { Loader2, Users as UsersIcon, ShieldCheck, Edit3, Trash2, CalendarDays, Activity, ChevronLeft, ChevronRight, BarChart3, Download } from "lucide-react"; // Added Download
 import { EditUserDialog } from "@/components/admin/EditUserDialog";
 import {
   AlertDialog,
@@ -42,8 +42,9 @@ import { format, parseISO, startOfMonth, endOfMonth, eachDayOfInterval, getDay, 
 import { siteConfig } from "@/config/site";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input"; // Added Input for search
-import { ScrollArea } from "@/components/ui/scroll-area"; // Added ScrollArea
+import { Input } from "@/components/ui/input"; 
+import { ScrollArea } from "@/components/ui/scroll-area"; 
+import { useSiteSettings } from "@/contexts/SiteSettingsContext"; // Added for logo
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -57,6 +58,7 @@ interface DailyAttendanceSummary {
 
 export default function UserManagementPage() {
   const { currentUser, loading: authLoading } = useAuth();
+  const { settings: siteSettings } = useSiteSettings(); // Added for logo
   const router = useRouter();
   const { toast } = useToast();
 
@@ -80,7 +82,7 @@ export default function UserManagementPage() {
   const [monthlyAttendanceData, setMonthlyAttendanceData] = useState<DailyAttendanceSummary[]>([]);
   const [isLoadingAttendance, setIsLoadingAttendance] = useState(false);
   const [activeTab, setActiveTab] = useState("userList");
-  const [attendanceUserSearchTerm, setAttendanceUserSearchTerm] = useState(""); // State for user search in attendance
+  const [attendanceUserSearchTerm, setAttendanceUserSearchTerm] = useState(""); 
 
 
   const fetchUsers = useCallback(async () => {
@@ -122,7 +124,7 @@ export default function UserManagementPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [toast, selectedUserIdForAttendance]);
+  }, [toast, selectedUserIdForAttendance]); // Removed fetchUsers from its own dependency array
 
   useEffect(() => {
     if (!authLoading) {
@@ -261,11 +263,20 @@ export default function UserManagementPage() {
   };
   
   const chartData = monthlyAttendanceData.map(daySummary => ({
-    name: format(daySummary.date, 'd'), // Day of the month
-    Present: daySummary.isSunday ? 0 : (daySummary.isPresent ? 1 : 0), // 1 for present, 0 for absent (or Sunday)
-    // We could use logCount for a different type of chart if needed
+    name: format(daySummary.date, 'd'), 
+    Present: daySummary.isSunday ? 0 : (daySummary.isPresent ? 1 : 0), 
   }));
 
+  const handleDownloadReport = () => {
+    toast({
+      title: "Preparing Report",
+      description: "Your report will open in the print dialog. You can save as PDF from there.",
+    });
+    // Slight delay to allow toast to show before print dialog blocks UI
+    setTimeout(() => {
+      window.print();
+    }, 500);
+  };
 
   if (authLoading || isLoading) {
     return (
@@ -397,87 +408,112 @@ export default function UserManagementPage() {
 
   const renderAttendanceTab = () => (
     <Card>
-      <CardHeader>
-        <CardTitle>Monthly Attendance Report</CardTitle>
-        <CardDescription>View monthly attendance logs for users. Sundays are holidays.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <div className="flex flex-col sm:flex-row gap-4 items-end">
-          <div className="flex-grow space-y-1.5">
-            <Label htmlFor="attendanceUserSelect">Select User</Label>
-            <Select 
-              value={selectedUserIdForAttendance} 
-              onValueChange={setSelectedUserIdForAttendance}
-              onOpenChange={(isOpen) => {
-                if (!isOpen) {
-                  setAttendanceUserSearchTerm(""); // Clear search on close
-                }
-              }}
-            >
-              <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[240px]">
-                <SelectValue placeholder="Select a user" />
-              </SelectTrigger>
-              <SelectContent>
-                <div className="p-2">
-                  <Input
-                    placeholder="Search users..."
-                    value={attendanceUserSearchTerm}
-                    onChange={(e) => setAttendanceUserSearchTerm(e.target.value)}
-                    onClick={(e) => e.stopPropagation()} // Prevent closing Select
-                    className="mb-2 h-8"
-                  />
-                </div>
-                <ScrollArea className="max-h-60">
-                  {filteredAttendanceUsers.length > 0 ? filteredAttendanceUsers.map(user => (
-                    <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
-                  )) : (
-                    <div className="p-2 text-center text-sm text-muted-foreground">No users found.</div>
-                  )}
-                </ScrollArea>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Select Month</Label>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant={"outline"}
-                    className="w-[200px] justify-start text-left font-normal"
-                  >
-                    <CalendarDays className="mr-2 h-4 w-4" />
-                    {format(currentMonth, "MMMM yyyy")}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0">
-                  <Calendar
-                    mode="single"
-                    selected={currentMonth}
-                    onSelect={(date) => {
-                      if (date) setCurrentMonth(startOfMonth(date));
-                    }}
-                    month={currentMonth}
-                    onMonthChange={setCurrentMonth}
-                    captionLayout="dropdown-buttons"
-                    fromYear={2020}
-                    toYear={new Date().getFullYear() + 1}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-              <Button variant="outline" size="icon" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-          <Button onClick={handleFetchAttendance} disabled={isLoadingAttendance} className="w-full sm:w-auto">
-            {isLoadingAttendance && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            View Attendance
+      <CardHeader className="flex flex-row items-center justify-between">
+        <div>
+          <CardTitle>Monthly Attendance Report</CardTitle>
+          <CardDescription>View monthly attendance logs for users. Sundays are holidays.</CardDescription>
+        </div>
+        {monthlyAttendanceData.length > 0 && (
+          <Button variant="outline" size="sm" onClick={handleDownloadReport}>
+            <Download className="mr-2 h-4 w-4" />
+            Download Report
           </Button>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-6" id="attendance-report-content">
+        {/* This section is for the print layout */}
+        <div className="print-only hidden">
+          <div className="flex items-center justify-between mb-4">
+            {siteSettings?.logoUrl && (
+              <img src={siteSettings.logoUrl} alt="Company Logo" className="h-12 w-auto" />
+            )}
+            <h1 className="text-xl font-bold">{siteConfig.name} - Attendance Report</h1>
+          </div>
+          <div className="mb-2 text-sm">
+            <p><strong>Employee:</strong> {users.find(u => u.id === selectedUserIdForAttendance)?.name || 'N/A'}</p>
+            <p><strong>Month:</strong> {format(currentMonth, "MMMM yyyy")}</p>
+          </div>
+        </div>
+
+        {/* This is the interactive UI section */}
+        <div className="print-hidden">
+          <div className="flex flex-col sm:flex-row gap-4 items-end">
+            <div className="flex-grow space-y-1.5">
+              <Label htmlFor="attendanceUserSelect">Select User</Label>
+              <Select 
+                value={selectedUserIdForAttendance} 
+                onValueChange={setSelectedUserIdForAttendance}
+                onOpenChange={(isOpen) => {
+                  if (!isOpen) {
+                    setAttendanceUserSearchTerm(""); 
+                  }
+                }}
+              >
+                <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[240px]">
+                  <SelectValue placeholder="Select a user" />
+                </SelectTrigger>
+                <SelectContent>
+                  <div className="p-2">
+                    <Input
+                      placeholder="Search users..."
+                      value={attendanceUserSearchTerm}
+                      onChange={(e) => setAttendanceUserSearchTerm(e.target.value)}
+                      onClick={(e) => e.stopPropagation()} 
+                      className="mb-2 h-8"
+                    />
+                  </div>
+                  <ScrollArea className="max-h-60">
+                    {filteredAttendanceUsers.length > 0 ? filteredAttendanceUsers.map(user => (
+                      <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                    )) : (
+                      <div className="p-2 text-center text-sm text-muted-foreground">No users found.</div>
+                    )}
+                  </ScrollArea>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Select Month</Label>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant={"outline"}
+                      className="w-[200px] justify-start text-left font-normal"
+                    >
+                      <CalendarDays className="mr-2 h-4 w-4" />
+                      {format(currentMonth, "MMMM yyyy")}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={currentMonth}
+                      onSelect={(date) => {
+                        if (date) setCurrentMonth(startOfMonth(date));
+                      }}
+                      month={currentMonth}
+                      onMonthChange={setCurrentMonth}
+                      captionLayout="dropdown-buttons"
+                      fromYear={2020}
+                      toYear={new Date().getFullYear() + 1}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+                <Button variant="outline" size="icon" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            <Button onClick={handleFetchAttendance} disabled={isLoadingAttendance} className="w-full sm:w-auto">
+              {isLoadingAttendance && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              View Attendance
+            </Button>
+          </div>
         </div>
 
         {isLoadingAttendance ? (
@@ -485,14 +521,13 @@ export default function UserManagementPage() {
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
         ) : monthlyAttendanceData.length > 0 ? (
-          <div className="space-y-6">
-            <h3 className="text-xl font-semibold text-center">
+          <div className="space-y-6 mt-6"> {/* Added mt-6 for spacing */}
+            <h3 className="text-xl font-semibold text-center print-hidden">
               Attendance for {users.find(u => u.id === selectedUserIdForAttendance)?.name} - {format(currentMonth, "MMMM yyyy")}
             </h3>
             
-            {/* Graph Section */}
-            <Card>
-              <CardHeader>
+            <Card className="print-no-shadow print-no-border"> {/* Graph Section */}
+              <CardHeader className="print-hidden">
                 <CardTitle className="text-lg flex items-center">
                   <BarChart3 className="mr-2 h-5 w-5 text-primary"/> Presence Overview
                 </CardTitle>
@@ -515,9 +550,8 @@ export default function UserManagementPage() {
               </CardContent>
             </Card>
 
-            {/* Daily Summary Table */}
-            <Card>
-              <CardHeader><CardTitle className="text-lg">Daily Log Summary</CardTitle></CardHeader>
+            <Card className="print-no-shadow print-no-border"> {/* Daily Summary Table */}
+              <CardHeader className="print-hidden"><CardTitle className="text-lg">Daily Log Summary</CardTitle></CardHeader>
               <CardContent>
                 <Table>
                   <TableHeader>
@@ -552,71 +586,99 @@ export default function UserManagementPage() {
             
           </div>
         ) : (
-          !isLoadingAttendance && <p className="text-center text-muted-foreground py-6">No attendance data to display for the selected criteria. Click "View Attendance" to fetch.</p>
+          !isLoadingAttendance && <p className="text-center text-muted-foreground py-6 print-hidden">No attendance data to display for the selected criteria. Click "View Attendance" to fetch.</p>
         )}
-         <p className="text-xs text-muted-foreground pt-4 border-t mt-6">
+         <p className="text-xs text-muted-foreground pt-4 border-t mt-6 print-hidden">
           Note: This attendance system records manual login/logout events. Automatic session tracking, precise hour calculations, and full/half day determination are complex features ideally handled with server-side logic and are not fully implemented in this client-side view. The graph shows basic daily presence.
         </p>
       </CardContent>
     </Card>
   );
 
-
   return (
     <>
-    <div className="container mx-auto py-8">
-       <div className="flex items-center space-x-3 mb-6">
-          <UsersIcon className="h-8 w-8 text-primary" />
-          <h1 className="text-3xl font-bold tracking-tight">User Management</h1>
-        </div>
+      <style jsx global>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #attendance-report-content, #attendance-report-content * {
+            visibility: visible;
+          }
+          #attendance-report-content {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+          }
+          .print-hidden {
+            display: none !important;
+          }
+          .print-only {
+            display: block !important;
+          }
+          .print-no-shadow {
+             box-shadow: none !important;
+          }
+          .print-no-border {
+             border: none !important;
+          }
+          /* Add any other print-specific styles here */
+        }
+      `}</style>
+      <div className="container mx-auto py-8">
+        <div className="flex items-center space-x-3 mb-6">
+            <UsersIcon className="h-8 w-8 text-primary" />
+            <h1 className="text-3xl font-bold tracking-tight">User Management</h1>
+          </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-2 mb-4">
-          <TabsTrigger value="userList">
-            <UsersIcon className="mr-2 h-4 w-4" /> User List
-          </TabsTrigger>
-          <TabsTrigger value="attendance">
-            <Activity className="mr-2 h-4 w-4" /> Attendance
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="userList">
-          {renderUserListTab()}
-        </TabsContent>
-        <TabsContent value="attendance">
-          {renderAttendanceTab()}
-        </TabsContent>
-      </Tabs>
-    </div>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="grid w-full grid-cols-2 mb-4 print-hidden">
+            <TabsTrigger value="userList">
+              <UsersIcon className="mr-2 h-4 w-4" /> User List
+            </TabsTrigger>
+            <TabsTrigger value="attendance">
+              <Activity className="mr-2 h-4 w-4" /> Attendance
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="userList" className="print-hidden">
+            {renderUserListTab()}
+          </TabsContent>
+          <TabsContent value="attendance">
+            {renderAttendanceTab()}
+          </TabsContent>
+        </Tabs>
+      </div>
 
-    {userToEdit && currentUser && (
-      <EditUserDialog
-        ceoUser={currentUser}
-        userToEdit={userToEdit}
-        isOpen={isEditUserDialogOpen}
-        onClose={() => { setIsEditUserDialogOpen(false); setUserToEdit(null); }}
-        onUserUpdated={handleUserUpdated}
-      />
-    )}
+      {userToEdit && currentUser && (
+        <EditUserDialog
+          ceoUser={currentUser}
+          userToEdit={userToEdit}
+          isOpen={isEditUserDialogOpen}
+          onClose={() => { setIsEditUserDialogOpen(false); setUserToEdit(null); }}
+          onUserUpdated={handleUserUpdated}
+        />
+      )}
 
-    {userToDelete && (
-      <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This action will remove the user <span className="font-semibold">{userToDelete.name}</span> ({userToDelete.email}) from the application's database. Their authentication record may persist.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setUserToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
-              {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Remove User Data
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    )}
+      {userToDelete && (
+        <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This action will remove the user <span className="font-semibold">{userToDelete.name}</span> ({userToDelete.email}) from the application's database. Their authentication record may persist.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setUserToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
+                {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Remove User Data
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </>
   );
 }
