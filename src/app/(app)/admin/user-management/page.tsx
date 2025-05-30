@@ -42,6 +42,8 @@ import { format, parseISO, startOfMonth, endOfMonth, eachDayOfInterval, getDay, 
 import { siteConfig } from "@/config/site";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input"; // Added Input for search
+import { ScrollArea } from "@/components/ui/scroll-area"; // Added ScrollArea
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -78,6 +80,7 @@ export default function UserManagementPage() {
   const [monthlyAttendanceData, setMonthlyAttendanceData] = useState<DailyAttendanceSummary[]>([]);
   const [isLoadingAttendance, setIsLoadingAttendance] = useState(false);
   const [activeTab, setActiveTab] = useState("userList");
+  const [attendanceUserSearchTerm, setAttendanceUserSearchTerm] = useState(""); // State for user search in attendance
 
 
   const fetchUsers = useCallback(async () => {
@@ -388,6 +391,10 @@ export default function UserManagementPage() {
     </Card>
   );
 
+  const filteredAttendanceUsers = users.filter(user =>
+    user.name.toLowerCase().includes(attendanceUserSearchTerm.toLowerCase())
+  );
+
   const renderAttendanceTab = () => (
     <Card>
       <CardHeader>
@@ -398,14 +405,35 @@ export default function UserManagementPage() {
         <div className="flex flex-col sm:flex-row gap-4 items-end">
           <div className="flex-grow space-y-1.5">
             <Label htmlFor="attendanceUserSelect">Select User</Label>
-            <Select value={selectedUserIdForAttendance} onValueChange={setSelectedUserIdForAttendance}>
-              <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[280px]">
+            <Select 
+              value={selectedUserIdForAttendance} 
+              onValueChange={setSelectedUserIdForAttendance}
+              onOpenChange={(isOpen) => {
+                if (!isOpen) {
+                  setAttendanceUserSearchTerm(""); // Clear search on close
+                }
+              }}
+            >
+              <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[240px]">
                 <SelectValue placeholder="Select a user" />
               </SelectTrigger>
               <SelectContent>
-                {users.map(user => (
-                  <SelectItem key={user.id} value={user.id}>{user.name} ({user.email})</SelectItem>
-                ))}
+                <div className="p-2">
+                  <Input
+                    placeholder="Search users..."
+                    value={attendanceUserSearchTerm}
+                    onChange={(e) => setAttendanceUserSearchTerm(e.target.value)}
+                    onClick={(e) => e.stopPropagation()} // Prevent closing Select
+                    className="mb-2 h-8"
+                  />
+                </div>
+                <ScrollArea className="max-h-60">
+                  {filteredAttendanceUsers.length > 0 ? filteredAttendanceUsers.map(user => (
+                    <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                  )) : (
+                    <div className="p-2 text-center text-sm text-muted-foreground">No users found.</div>
+                  )}
+                </ScrollArea>
               </SelectContent>
             </Select>
           </div>
