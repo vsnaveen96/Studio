@@ -60,25 +60,26 @@ interface ColumnConfig {
   defaultVisible: boolean;
   alwaysVisible?: boolean;
   isAction?: boolean;
-  className?: string;
+  className?: string; // For TableHead
+  cellClassName?: string; // For TableCell
 }
 
 const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
-  { key: 'select', label: '', defaultVisible: true, alwaysVisible: true, className: "w-[50px] sticky left-0 bg-card z-10" },
-  { key: 'leadIndex', label: 'Lead ID', defaultVisible: true, className: "w-[100px]" },
-  { key: 'clientName', label: 'Client Name', defaultVisible: true, className: "min-w-[150px]" },
-  { key: 'companyName', label: 'Company', defaultVisible: true, className: "min-w-[150px]" },
-  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: true, className: "min-w-[150px]" },
-  { key: 'email', label: 'Email', defaultVisible: true, className: "min-w-[200px]" },
-  { key: 'phone', label: 'Phone', defaultVisible: false, className: "min-w-[120px]" },
-  { key: 'country', label: 'Country', defaultVisible: true, className: "min-w-[100px]" },
+  { key: 'select', label: '', defaultVisible: true, alwaysVisible: true, className: "w-[50px] sticky left-0 bg-card z-10", cellClassName: "sticky left-0 bg-card z-10 whitespace-nowrap" },
+  { key: 'leadIndex', label: 'Lead ID', defaultVisible: true, className: "w-[100px]", cellClassName: "whitespace-nowrap" },
+  { key: 'clientName', label: 'Client Name', defaultVisible: true, className: "min-w-[150px]", cellClassName: "whitespace-nowrap" },
+  { key: 'companyName', label: 'Company', defaultVisible: true, className: "min-w-[150px]", cellClassName: "whitespace-nowrap" },
+  { key: 'roleDesignation', label: 'Role/Designation', defaultVisible: true, className: "min-w-[150px]", cellClassName: "whitespace-nowrap" },
+  { key: 'email', label: 'Email', defaultVisible: true, className: "min-w-[200px]", cellClassName: "whitespace-nowrap" },
+  { key: 'phone', label: 'Phone', defaultVisible: false, className: "min-w-[120px]", cellClassName: "whitespace-nowrap" },
+  { key: 'country', label: 'Country', defaultVisible: true, className: "min-w-[100px]", cellClassName: "whitespace-nowrap" },
   { key: 'comments', label: 'Follow-ups', defaultVisible: true, className: "w-[120px] text-center" },
-  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: true, className: "min-w-[200px]" },
-  { key: 'status', label: 'Status', defaultVisible: true, className: "w-[180px]" },
-  { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true, className: "min-w-[200px]" },
-  { key: 'createdAt', label: 'Created At', defaultVisible: true, className: "min-w-[180px]" },
-  { key: 'address', label: 'Address', defaultVisible: false, className: "min-w-[200px]" },
-  { key: 'notes', label: 'Notes', defaultVisible: false, className: "min-w-[200px]" },
+  { key: 'linkedProjects', label: 'Linked Projects', defaultVisible: true, className: "min-w-[200px]" }, // cellClassName allows wrapping
+  { key: 'status', label: 'Status', defaultVisible: true, className: "w-[180px]", cellClassName: "whitespace-nowrap" },
+  { key: 'lastContactDate', label: 'Last Contact', defaultVisible: true, className: "min-w-[200px]", cellClassName: "whitespace-nowrap" },
+  { key: 'createdAt', label: 'Created At', defaultVisible: true, className: "min-w-[180px]", cellClassName: "whitespace-nowrap" },
+  { key: 'address', label: 'Address', defaultVisible: false, className: "min-w-[200px]" }, // cellClassName allows wrapping
+  { key: 'notes', label: 'Notes', defaultVisible: false, className: "min-w-[200px]" }, // cellClassName allows wrapping
 ];
 
 type TabValue = "activeLeads" | "customers" | "dropped";
@@ -101,7 +102,12 @@ export default function CrmPage() {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [updatingStatusLeadId, setUpdatingStatusLeadId] = useState<string | null>(null);
-  const [orderedColumns, setOrderedColumns] = useState<ColumnConfig[]>(DEFAULT_COLUMN_CONFIGS);
+  
+  const [orderedColumns, setOrderedColumns] = useState<ColumnConfig[]>(() => {
+    const nonFixedColumns = DEFAULT_COLUMN_CONFIGS.filter(c => c.key !== 'select');
+    const fixedColumn = DEFAULT_COLUMN_CONFIGS.find(c => c.key === 'select');
+    return fixedColumn ? [fixedColumn, ...nonFixedColumns] : nonFixedColumns;
+  });
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(() => {
     const initialVisibility: Record<string, boolean> = {};
     DEFAULT_COLUMN_CONFIGS.forEach(col => {
@@ -109,6 +115,7 @@ export default function CrmPage() {
     });
     return initialVisibility;
   });
+
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
@@ -212,8 +219,7 @@ export default function CrmPage() {
     if (!currentUser) return;
     setUpdatingStatusLeadId(leadId);
     try {
-      await updateLead(leadId, { status: newStatus }, currentUser.id);
-      // Optimistic update for faster UI feedback
+      await updateLead(leadId, { status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id }, currentUser.id);
       setAllLeads(prevLeads =>
         prevLeads.map(l =>
           l.id === leadId
@@ -224,7 +230,7 @@ export default function CrmPage() {
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData(); // Refetch on error to ensure consistency
+      fetchData(); 
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -240,23 +246,25 @@ export default function CrmPage() {
       const nonFixedColumns = newOrderedColumns.filter(c => c.key !== 'select');
       const currentIndexInNonFixed = nonFixedColumns.findIndex(c => c.key === colKeyToMove);
 
-      if (currentIndexInNonFixed === -1) return newOrderedColumns; // Should not happen if actualIndex is valid
+      if (currentIndexInNonFixed === -1) return newOrderedColumns; 
       
-      if (direction === 'up' && currentIndexInNonFixed === 0) return newOrderedColumns;
-      if (direction === 'down' && currentIndexInNonFixed === nonFixedColumns.length - 1) return newOrderedColumns;
+      let targetIndexInNonFixed;
+      if (direction === 'up') {
+        if (currentIndexInNonFixed === 0) return newOrderedColumns;
+        targetIndexInNonFixed = currentIndexInNonFixed - 1;
+      } else {
+        if (currentIndexInNonFixed === nonFixedColumns.length - 1) return newOrderedColumns;
+        targetIndexInNonFixed = currentIndexInNonFixed + 1;
+      }
+            
+      const colToMoveOriginalConfig = nonFixedColumns[currentIndexInNonFixed];
+      const colToSwapWithOriginalConfig = nonFixedColumns[targetIndexInNonFixed];
 
-      const targetIndexInNonFixed = direction === 'up' ? currentIndexInNonFixed - 1 : currentIndexInNonFixed + 1;
-      
-      const colToMove = nonFixedColumns[currentIndexInNonFixed];
-      const colToSwapWith = nonFixedColumns[targetIndexInNonFixed];
-
-      // Find original indices in newOrderedColumns
-      const originalIndexOfColToMove = newOrderedColumns.findIndex(c => c.key === colToMove.key);
-      const originalIndexOfColToSwapWith = newOrderedColumns.findIndex(c => c.key === colToSwapWith.key);
+      const originalIndexOfColToMove = newOrderedColumns.findIndex(c => c.key === colToMoveOriginalConfig.key);
+      const originalIndexOfColToSwapWith = newOrderedColumns.findIndex(c => c.key === colToSwapWithOriginalConfig.key);
 
       if (originalIndexOfColToMove === -1 || originalIndexOfColToSwapWith === -1) return newOrderedColumns;
 
-      // Perform swap
       const temp = newOrderedColumns[originalIndexOfColToMove];
       newOrderedColumns[originalIndexOfColToMove] = newOrderedColumns[originalIndexOfColToSwapWith];
       newOrderedColumns[originalIndexOfColToSwapWith] = temp;
@@ -317,7 +325,6 @@ export default function CrmPage() {
     try {
       await updateMultipleLeadsStatus(selectedLeadIds, newStatus, currentUser.id);
       toast({ title: "Status Updated", description: `${selectedLeadIds.length} lead(s) status updated to ${newStatus}.`});
-      // Optimistic update
       setAllLeads(prevLeads =>
         prevLeads.map(lead =>
           selectedLeadIds.includes(lead.id) ? { ...lead, status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id } : lead
@@ -430,8 +437,34 @@ export default function CrmPage() {
             </SelectContent>
           </Select>
         );
-      case 'lastContactDate':
+      case 'lastContactDate': {
         const contactUser = lead.lastContactBy ? allSystemUsers.find(u => u.id === lead.lastContactBy) : null;
+        let formattedDateDisplay: string = '-';
+
+        if (lead.lastContactDate) {
+          let isoDateString: string | undefined;
+          if (typeof lead.lastContactDate === 'string') {
+            isoDateString = lead.lastContactDate;
+          } else if (typeof lead.lastContactDate === 'number') {
+            isoDateString = new Date(lead.lastContactDate).toISOString();
+          } else if (lead.lastContactDate instanceof Date) { 
+            isoDateString = lead.lastContactDate.toISOString();
+            console.warn(`[CRM] lastContactDate for lead ${lead.id} was a Date object. Converting.`);
+          }
+
+          if (isoDateString) {
+            try {
+              formattedDateDisplay = format(parseISO(isoDateString), "PP");
+            } catch (e) {
+              console.error("Error parsing ISO string for lastContactDate:", isoDateString, "Lead ID:", lead.id, e);
+              formattedDateDisplay = 'Invalid Date';
+            }
+          } else {
+            console.warn("Could not convert lastContactDate to ISO string for lead:", lead.id, "Value:", lead.lastContactDate);
+            formattedDateDisplay = 'Invalid Date';
+          }
+        }
+
         return (
           <div className="flex items-center space-x-2">
             {contactUser && (
@@ -441,17 +474,16 @@ export default function CrmPage() {
               </Avatar>
             )}
             <div className="flex flex-col">
-                <span>
-                    {lead.lastContactDate ? format(parseISO(lead.lastContactDate), "PP") : '-'}
+              <span>{formattedDateDisplay}</span>
+              {contactUser && (
+                <span className="text-xs text-muted-foreground">
+                  by {currentUser?.id === contactUser.id ? 'You' : contactUser.name}
                 </span>
-                {contactUser && (
-                    <span className="text-xs text-muted-foreground">
-                        by {currentUser?.id === contactUser.id ? 'You' : contactUser.name}
-                    </span>
-                )}
+              )}
             </div>
           </div>
         );
+      }
       case 'createdAt':
         return format(new Date(lead.createdAt), "PP pp");
       case 'address':
@@ -500,7 +532,7 @@ export default function CrmPage() {
                   {leadsForTab.map((lead, leadIndex) => (
                     <TableRow key={lead.id} data-state={selectedLeadIds.includes(lead.id) ? "selected" : ""}>
                       {displayedColumns.map(colConfig => (
-                        <TableCell key={`${lead.id}-${colConfig.key}`} className={cn(colConfig.className, colConfig.key === 'select' && "sticky left-0 bg-card z-10")}>
+                        <TableCell key={`${lead.id}-${colConfig.key}`} className={cn(colConfig.cellClassName, colConfig.key === 'select' && "sticky left-0 bg-card z-10")}>
                           {renderCellContent(lead, colConfig.key, leadIndex, tabKey)}
                         </TableCell>
                       ))}
@@ -583,13 +615,12 @@ export default function CrmPage() {
   return (
     <>
       <div className="container mx-auto py-8">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
-          <div className="flex items-center space-x-3">
+        <div className="mb-6">
+          <div className="flex items-center space-x-3 mb-4">
             <Briefcase className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold tracking-tight">CRM - Leads & Customers</h1>
           </div>
-          {/* Action Buttons Group */}
-          <div className="flex items-center gap-2 overflow-x-auto py-1 whitespace-nowrap w-full sm:w-auto justify-start sm:justify-end">
+          <div className="flex items-center gap-2 overflow-x-auto py-1 whitespace-nowrap">
              <div className="flex items-center border rounded-md shrink-0">
                 <Button
                   variant={viewMode === 'table' ? 'secondary' : 'ghost'}
@@ -598,7 +629,7 @@ export default function CrmPage() {
                   className="rounded-r-none"
                   title="Table View"
                 >
-                  <List className="h-4 w-4" />
+                  <List className="mr-1 sm:mr-2" /> <span className="hidden sm:inline">Table</span>
                 </Button>
                 <Button
                   variant={viewMode === 'card' ? 'secondary' : 'ghost'}
@@ -607,23 +638,23 @@ export default function CrmPage() {
                   className="rounded-l-none border-l"
                   title="Card View"
                 >
-                  <LayoutGrid className="h-4 w-4" />
+                  <LayoutGrid className="mr-1 sm:mr-2" /> <span className="hidden sm:inline">Card</span>
                 </Button>
             </div>
             {selectedLeadIds.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="shrink-0">
-                    Actions ({selectedLeadIds.length}) <ChevronDown className="ml-2 h-4 w-4" />
+                  <Button variant="outline" size="sm" className="shrink-0">
+                    Actions ({selectedLeadIds.length}) <ChevronDown className="ml-1 sm:ml-2" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={handleOpenBulkDeleteDialog} className="text-destructive focus:text-destructive">
-                    <Trash2 className="mr-2 h-4 w-4" /> Delete Selected
+                    <Trash2 className="mr-2" /> Delete Selected
                   </DropdownMenuItem>
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
-                      <CheckSquare className="mr-2 h-4 w-4" /> Change Status
+                      <CheckSquare className="mr-2" /> Change Status
                     </DropdownMenuSubTrigger>
                     <DropdownMenuPortal>
                        <DropdownMenuSubContent>
@@ -644,8 +675,8 @@ export default function CrmPage() {
             {viewMode === 'table' && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="shrink-0">
-                    <ListFilter className="mr-2 h-4 w-4" /> Columns <ChevronDown className="ml-2 h-4 w-4" />
+                  <Button variant="outline" size="sm" className="shrink-0">
+                    <ListFilter className="mr-1 sm:mr-2" /> <span className="hidden sm:inline">Columns</span> <ChevronDown className="ml-1 sm:ml-2" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-64">
@@ -653,10 +684,10 @@ export default function CrmPage() {
                   <DropdownMenuSeparator />
                   {orderedColumns
                     .filter(col => col.key !== 'select') 
-                    .map((column) => {
-                      const nonFixedColumns = orderedColumns.filter(c => c.key !== 'select');
-                      const isFirstNonFixed = nonFixedColumns.length > 0 && column.key === nonFixedColumns[0].key;
-                      const isLastNonFixed = nonFixedColumns.length > 0 && column.key === nonFixedColumns[nonFixedColumns.length - 1].key;
+                    .map((column, index) => {
+                      const nonFixedCols = orderedColumns.filter(c => c.key !== 'select');
+                      const isFirstNonFixed = nonFixedCols.length > 0 && column.key === nonFixedCols[0].key;
+                      const isLastNonFixed = nonFixedCols.length > 0 && column.key === nonFixedCols[nonFixedCols.length - 1].key;
                       
                       return (
                         <DropdownMenuItem key={column.key} onSelect={(e) => e.preventDefault()} className="focus:bg-transparent p-1">
@@ -676,10 +707,10 @@ export default function CrmPage() {
                               </Label>
                             </div>
                             <div className="flex items-center space-x-0.5 shrink-0">
-                              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'up')} disabled={isFirstNonFixed || column.key === 'select'} title="Move up">
+                              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'up')} disabled={isFirstNonFixed || column.alwaysVisible} title="Move up">
                                 <ArrowUp className="h-3.5 w-3.5" />
                               </Button>
-                              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'down')} disabled={isLastNonFixed || column.key === 'select'} title="Move down">
+                              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'down')} disabled={isLastNonFixed || column.alwaysVisible} title="Move down">
                                 <ArrowDown className="h-3.5 w-3.5" />
                               </Button>
                             </div>
@@ -690,8 +721,8 @@ export default function CrmPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            <Button variant="default" onClick={() => setIsAddLeadDialogOpen(true)} className="shrink-0">
-              <PlusCircle className="mr-2 h-4 w-4" /> Add New Lead
+            <Button variant="default" size="sm" onClick={() => setIsAddLeadDialogOpen(true)} className="shrink-0">
+              <PlusCircle className="mr-1 sm:mr-2" /> <span className="hidden sm:inline">Add New</span> Lead
             </Button>
           </div>
         </div>
