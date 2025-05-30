@@ -32,7 +32,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSetting[] = [
   { type: 'task_overdue', label: 'Task Overdue Alerts', allowedRoles: ['CEO', 'CTO'] },
   { type: 'task_due_soon', label: 'Task Due Soon Alerts', allowedRoles: ['CTO'] },
   { type: 'task_comment_mention', label: 'Task Comment Mentions', allowedRoles: [...ALL_AVAILABLE_ROLES] },
-  { type: 'lead_comment_mention', label: 'Lead Comment Mentions', allowedRoles: ['CEO', 'CRM Manager'] },
+  { type: 'lead_comment_mention', label: 'Lead Comment Mentions', allowedRoles: [...ALL_AVAILABLE_ROLES] },
 ];
 
 
@@ -45,42 +45,53 @@ export const sendUserNotification = async (
     console.warn("sendUserNotification: Attempted to send notification to undefined userId.");
     return;
   }
+  console.log(`[sendUserNotification] Attempting to send notification of type '${notificationPayload.type}' to user ${userId}`);
 
   try {
     const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
     const userSnapshot = await get(dbRef(db, `users/${userId}`));
 
-    if (!siteSettingsSnapshot.exists()) {
-      console.warn("Site settings not found. Cannot check notification preferences. Notification will not be sent for type:", notificationPayload.type);
-      return;
+    let currentSiteSettings: SiteSettings | null = null;
+    if (siteSettingsSnapshot.exists()) {
+      currentSiteSettings = siteSettingsSnapshot.val() as SiteSettings;
+    } else {
+      console.warn("Site settings not found in DB. Using DEFAULT_NOTIFICATION_SETTINGS as fallback for permission check.");
+      currentSiteSettings = { // Construct a minimal SiteSettings object for fallback
+        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}))
+      };
     }
+    
     if (!userSnapshot.exists()) {
       console.warn(`User data for ${userId} not found. Cannot check roles for notification type:`, notificationPayload.type);
       return;
     }
 
-    const settings = siteSettingsSnapshot.val() as SiteSettings;
     const userToNotify = userSnapshot.val() as User;
     const userRoles = userToNotify.roles || [];
 
-    const notificationTypeSetting = settings.notificationSettings?.find(
+    const effectiveNotificationSettings = currentSiteSettings?.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}));
+
+    const notificationTypeSetting = effectiveNotificationSettings.find(
       s => s.type === notificationPayload.type
     );
+    
+    console.log(`[sendUserNotification] User ${userId} roles: ${userRoles.join(',')}. Notification type: ${notificationPayload.type}.`);
 
     if (!notificationTypeSetting) {
-      console.warn(`Notification setting for type "${notificationPayload.type}" not found. Notification not sent to user ${userId}.`);
+      console.warn(`[sendUserNotification] Notification setting for type "${notificationPayload.type}" not found. Notification not sent to user ${userId}.`);
       return; 
     }
     
+    console.log(`[sendUserNotification] Setting for type "${notificationPayload.type}": Allowed roles: ${notificationTypeSetting.allowedRoles.join(',') || 'None'}`);
+
     if (notificationTypeSetting.allowedRoles && notificationTypeSetting.allowedRoles.length > 0) {
       const canReceive = userRoles.some(role => notificationTypeSetting.allowedRoles.includes(role as UserRole));
       if (!canReceive) {
-        // console.log(`User ${userId} (roles: ${userRoles.join(',')}) not allowed to receive notification type "${notificationPayload.type}" (allowed: ${notificationTypeSetting.allowedRoles.join(',')}). Notification not sent.`);
+        console.log(`[sendUserNotification] User ${userId} (roles: ${userRoles.join(',')}) not allowed to receive notification type "${notificationPayload.type}" (allowed: ${notificationTypeSetting.allowedRoles.join(',')}). Notification not sent.`);
         return; 
       }
     } else {
-      // If allowedRoles is empty or not defined for this type, assume no one should receive it.
-      // console.log(`No allowed roles defined for notification type "${notificationPayload.type}". Notification not sent to user ${userId}.`);
+      console.log(`[sendUserNotification] No allowed roles defined or empty for notification type "${notificationPayload.type}". Notification not sent to user ${userId}.`);
       return;
     }
 
@@ -93,9 +104,10 @@ export const sendUserNotification = async (
       isRead: false,
     };
     await set(newNotificationRef, fullPayload);
+    console.log(`[sendUserNotification] Notification of type '${notificationPayload.type}' successfully sent to user ${userId}, notification ID: ${newNotificationRef.key}`);
 
   } catch (error) {
-    console.error(`Failed to send notification or check preferences for user ${userId}, type ${notificationPayload.type}:`, error);
+    console.error(`[sendUserNotification] Failed to send notification or check preferences for user ${userId}, type ${notificationPayload.type}:`, error);
   }
 };
 
@@ -134,7 +146,7 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
     console.error(`Error fetching user ${userId} from RTDB:`, error);
      if (error.code === 'PERMISSION_DENIED') {
        console.error(`RTDB Permission denied fetching user ${userId}.`);
-       throw error; // Re-throw
+       // Not throwing here to allow UI to degrade gracefully if user is not found
     }
   }
   return undefined;
@@ -222,7 +234,7 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
                 updates[`/groups/${groupSnapshot.key}/members`] = updatedMembers.length > 0 ? updatedMembers : null;
             }
              if (group.createdBy === targetUserId) {
-                updates[`/groups/${groupSnapshot.key}/createdBy`] = null; // Or assign to a default admin
+                updates[`/groups/${groupSnapshot.key}/createdBy`] = null; 
             }
         });
     }
@@ -236,14 +248,14 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
                 updates[`/projects/${projectSnapshot.key}/members`] = updatedMembers.length > 0 ? updatedMembers : null;
             }
             if (project.createdBy === targetUserId) {
-                updates[`/projects/${projectSnapshot.key}/createdBy`] = null; // Or assign to a default admin
+                updates[`/projects/${projectSnapshot.key}/createdBy`] = null; 
             }
         });
     }
 
     updates[`/users/${targetUserId}`] = null;
     updates[`/attendance/${targetUserId}`] = null; 
-    updates[`/user_notifications/${targetUserId}`] = null; // Also remove user-specific notifications
+    updates[`/user_notifications/${targetUserId}`] = null; 
 
 
     await update(dbRef(db), updates);
@@ -276,7 +288,7 @@ export const getGroups = async (currentUser: User | null): Promise<Group[]> => {
         if (!group.memberAccess || group.memberAccess === 'all') return true;
         if (group.memberAccess === 'only_me') return group.createdBy === currentUser.id;
         if (group.memberAccess === 'selected') {
-            if (group.createdBy === currentUser.id) return true; // Creator always has access if selected or only_me
+            if (group.createdBy === currentUser.id) return true; 
             return Array.isArray(group.members) && group.members.includes(currentUser.id);
         }
         return false;
@@ -332,15 +344,14 @@ export const addGroup = async (
 
   if (memberAccess === 'selected') {
     const finalSelectedIds = selectedMemberIds && selectedMemberIds.length > 0 ? [...selectedMemberIds] : [];
-    // Creator is always implicitly a member if they choose 'selected' or 'only_me'
     if (!finalSelectedIds.includes(creatorUserId)) {
         finalSelectedIds.push(creatorUserId);
     }
     membersToStore = finalSelectedIds.length > 0 ? [...new Set(finalSelectedIds)] : null;
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
-  } else { // 'all'
-    membersToStore = null; // Or an empty array [] if you prefer consistency, but null is fine for RTDB.
+  } else { 
+    membersToStore = null; 
   }
 
   const newGroupData: Omit<Group, 'id'> = {
@@ -355,7 +366,7 @@ export const addGroup = async (
     return {
         id: newGroupId,
         ...newGroupData,
-        members: membersToStore || [], // Ensure members is an array in the returned object
+        members: membersToStore || [], 
     };
   } catch (error: any) {
     console.error(`Error adding group ${groupName} to RTDB:`, error);
@@ -379,7 +390,7 @@ export const editGroup = async (
     }
     const groupData = {id: groupId, ...groupSnapshot.val()} as Group;
 
-    if (currentUser.email !== CEO_EMAIL ) { // Only CEO can edit groups for now
+    if (currentUser.email !== CEO_EMAIL ) { 
       throw new Error("Unauthorized: You do not have permission to edit this group.");
     }
 
@@ -393,16 +404,16 @@ export const editGroup = async (
       let membersToStore: string[] | null = null;
       if (newMemberAccess === 'selected') {
         const finalSelectedIds = newSelectedMemberIds && newSelectedMemberIds.length > 0 ? [...newSelectedMemberIds] : [];
-        if (groupData.createdBy && !finalSelectedIds.includes(groupData.createdBy)) { // Ensure creator is always part of 'selected' if selected
+        if (groupData.createdBy && !finalSelectedIds.includes(groupData.createdBy)) { 
             finalSelectedIds.push(groupData.createdBy);
         }
         membersToStore = finalSelectedIds.length > 0 ? [...new Set(finalSelectedIds)] : null;
       } else if (newMemberAccess === 'only_me' && groupData.createdBy) {
         membersToStore = [groupData.createdBy];
       } else if (newMemberAccess === 'all') {
-        membersToStore = null; // Clear specific members if access becomes 'all'
+        membersToStore = null; 
       }
-      updates.members = membersToStore; 
+      updates.members = membersToStore === undefined ? null : membersToStore; 
     }
 
 
@@ -414,8 +425,8 @@ export const editGroup = async (
       return {
         id: groupId,
         ...data,
-        members: data.members || [], // Ensure members is an array
-        createdBy: data.createdBy, // createdBy should not change on edit
+        members: data.members || [], 
+        createdBy: data.createdBy, 
       } as Group;
     }
   } catch (error: any) {
@@ -433,7 +444,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
       throw new Error("Group not found.");
     }
 
-    if (currentUser.email !== CEO_EMAIL) { // Only CEO can delete groups
+    if (currentUser.email !== CEO_EMAIL) { 
       throw new Error("Unauthorized: You do not have permission to delete this group.");
     }
 
@@ -525,10 +536,9 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     console.error(`Error fetching project ${projectId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
        console.error(`RTDB Permission denied fetching project ${projectId}.`);
-        throw error;
     }
+    throw error; 
   }
-  return undefined;
 };
 
 export const addProject = async (
@@ -645,9 +655,8 @@ export const editProject = async (
 
     if (newMembersInput !== undefined) {
       let finalNewMembers = new Set<string>(newMembersInput);
-      if (currentUser.roles?.includes('CTO') && canEdit) { // Ensure creator (if CTO) is part of members
+      if (currentUser.roles?.includes('CTO') && canEdit) { 
         finalNewMembers.add(currentUser.id);
-        // Auto-add CEO/CGO if they were originally part or if CTO is editing
         try {
             const allUsers = await getUsers();
             const ceo = allUsers.find(u => u.email === CEO_EMAIL || u.roles?.includes('CEO'));
@@ -680,11 +689,11 @@ export const editProject = async (
       updates.columns = newColumns;
     }
 
-    if (newDocCategoryAccess !== undefined && currentUser.email === CEO_EMAIL) { // Only CEO can change doc access
+    if (newDocCategoryAccess !== undefined && currentUser.email === CEO_EMAIL) { 
       updates.docCategoryAccess = newDocCategoryAccess;
     }
 
-    if (newDueDate !== undefined) { // Allow dueDate to be set to null or a new date
+    if (newDueDate !== undefined) { 
         updates.dueDate = newDueDate;
     }
 
@@ -941,10 +950,9 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
     console.error(`Error fetching task ${taskId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
         console.error(`RTDB Permission denied fetching task ${taskId}.`);
-         throw error;
     }
+    throw error; 
   }
-  return undefined;
 };
 
 export const getTasksByProjectId = async (projectId: string): Promise<Task[]> => {
@@ -955,16 +963,15 @@ export const getTasksByProjectId = async (projectId: string): Promise<Task[]> =>
       const tasksData = snapshot.val();
       return Object.keys(tasksData)
         .map(key => ({ id: key, ...tasksData[key], createdAt: tasksData[key].createdAt || 0 } as Task))
-        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); // Sort by oldest first for display
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
     }
     return [];
   } catch (error: any) {
     console.error(`Error fetching tasks for project ${projectId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`RTDB Permission denied fetching tasks for project ${projectId}.`);
-       throw error;
     }
-    return [];
+    throw error; 
   }
 };
 
@@ -976,16 +983,15 @@ export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
       const tasksData = snapshot.val();
       return Object.keys(tasksData)
         .map(key => ({ id: key, ...tasksData[key], createdAt: tasksData[key].createdAt || 0 } as Task))
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); // Newest first for "My Tasks"
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); 
     }
     return [];
   } catch (error: any) {
     console.error(`Error fetching tasks for user ${userId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`RTDB Permission denied fetching tasks for user ${userId}.`);
-       throw error;
     }
-    return [];
+    throw error; 
   }
 };
 
@@ -1007,7 +1013,7 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
 async function parseMentionsAndNotify(
   text: string,
   allUsers: User[],
-  commenter: User, // Changed from individual fields to full User object
+  commenter: User, 
   entityType: 'task' | 'lead',
   entityId: string,
   entityName: string,
@@ -1017,11 +1023,23 @@ async function parseMentionsAndNotify(
   let match;
   const mentionedUserIds = new Set<string>();
 
+  console.log(`[parseMentionsAndNotify] Parsing comment: "${text}" for mentions. Commenter: ${commenter.name}`);
+
   while ((match = mentionRegex.exec(text)) !== null) {
     const mentionedName = match[1].trim();
-    const foundUser = allUsers.find(u => u.name.toLowerCase() === mentionedName.toLowerCase());
-    if (foundUser && foundUser.id !== commenter.id) { // Ensure user exists and is not self-mention
-      mentionedUserIds.add(foundUser.id);
+    console.log(`[parseMentionsAndNotify] Found potential mention: "@${mentionedName}"`);
+    const foundUser = allUsers.find(u => u.name && u.name.toLowerCase() === mentionedName.toLowerCase());
+    
+    if (foundUser) {
+      console.log(`[parseMentionsAndNotify] Matched user: ${foundUser.name} (ID: ${foundUser.id})`);
+      if (foundUser.id !== commenter.id) { 
+        mentionedUserIds.add(foundUser.id);
+        console.log(`[parseMentionsAndNotify] Added ${foundUser.name} to mentionedUserIds.`);
+      } else {
+        console.log(`[parseMentionsAndNotify] User ${foundUser.name} mentioned themselves. Skipping notification.`);
+      }
+    } else {
+      console.log(`[parseMentionsAndNotify] No user found matching name: "${mentionedName}"`);
     }
   }
 
@@ -1030,19 +1048,23 @@ async function parseMentionsAndNotify(
     const title = entityType === 'task' ? "Mention in Task Comment" : "Mention in Lead Follow-up";
     
     const messageSnippet = `${commenter.name} mentioned you in a ${entityType === 'task' ? 'comment on' : 'follow-up for'} ${entityName}.`;
+    console.log(`[parseMentionsAndNotify] Preparing to send ${mentionedUserIds.size} notifications. Type: ${notificationType}, Title: ${title}`);
 
     for (const userId of mentionedUserIds) {
+      console.log(`[parseMentionsAndNotify] Sending mention notification to user ID: ${userId}`);
       sendUserNotification(userId, {
         type: notificationType,
         title: title,
         messageSnippet: messageSnippet,
-        commentText: text, // Send full comment text
+        commentText: text, 
         mentionedBy: commenter.name,
         entityId: entityId,
         entityName: entityName,
         navigateTo: navigateTo,
       }).catch(console.error);
     }
+  } else {
+    console.log("[parseMentionsAndNotify] No valid users mentioned (excluding self-mentions).");
   }
 }
 
@@ -1050,7 +1072,7 @@ async function parseMentionsAndNotify(
 // --- Task Comments Functions ---
 export const addTaskComment = async (
   taskId: string,
-  commenter: User, // Changed to full User object
+  commenter: User, 
   text: string
 ): Promise<TaskComment> => {
   const commentsRef = dbRef(db, `task_comments/${taskId}`);
@@ -1070,21 +1092,22 @@ export const addTaskComment = async (
   try {
     await set(newCommentRef, newComment);
     const taskRef = dbRef(db, `tasks/${taskId}/commentCount`);
-    await set(taskRef, increment(1)); // Atomically increment comment count
+    await set(taskRef, increment(1)); 
 
-    // Fetch task details for mention notification
     const taskData = await getTaskById(taskId);
-    const allUsers = await getUsers(); // Fetch all users for mention parsing
-    if (taskData) {
+    const allUsers = await getUsers(); 
+    if (taskData && allUsers) {
       parseMentionsAndNotify(
         text,
         allUsers,
-        commenter, // Pass full commenter object
+        commenter, 
         'task',
         taskId,
         taskData.title,
         `/projects/${taskData.projectId}`
       ).catch(console.error);
+    } else {
+        console.warn("[addTaskComment] Could not fetch task details or all users for mention parsing.");
     }
 
     const commentSnapshot = await get(newCommentRef);
@@ -1114,9 +1137,8 @@ export const getTaskComments = async (taskId: string): Promise<TaskComment[]> =>
     console.error(`Error fetching comments for task ${taskId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`RTDB Permission denied fetching comments for task ${taskId}.`);
-       throw error;
     }
-    return [];
+    throw error; 
   }
 };
 
@@ -1158,9 +1180,9 @@ export const addAnnouncement = async (
     type: 'announcement',
     title: "New Announcement",
     messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
-    fullMessage: message, // Store the full message for viewing later
+    fullMessage: message, 
     announcementId: newAnnouncementId,
-    navigateTo: '#', // No specific navigation for general announcements, or link to a dedicated announcements page
+    navigateTo: '#', 
   };
 
   const notificationPromises = finalTargetUserIds.map(userId => {
@@ -1176,7 +1198,6 @@ export const markUserNotificationAsRead = async (userId: string, notificationId:
     await update(notificationRef, { isRead: true });
   } catch (error: any) {
     console.error(`Error marking notification ${notificationId} as read for user ${userId}:`, error);
-    // Do not throw, as this is a non-critical UI update
   }
 };
 
@@ -1186,7 +1207,6 @@ export const dismissUserNotification = async (userId: string, notificationId: st
     await remove(notificationRef);
   } catch (error: any) {
     console.error(`Error dismissing notification ${notificationId} for user ${userId}:`, error);
-    // Do not throw
   }
 };
 
@@ -1197,7 +1217,6 @@ export const dismissAllUserNotifications = async (userId: string): Promise<void>
     if (snapshot.exists()) {
         const updates: Record<string, null> = {};
         snapshot.forEach(childSnapshot => {
-            // Keep new_user_registration notifications if this function is only for general ones
             if (childSnapshot.val().type !== 'new_user_registration') { 
                  updates[childSnapshot.key!] = null;
             }
@@ -1212,7 +1231,6 @@ export const dismissAllUserNotifications = async (userId: string): Promise<void>
 };
 
 export const dismissCeoNewUserRegistrationNotification = async (newUserId: string): Promise<void> => {
-    // The newUserId is the key for this specific notification type
     const notificationRef = dbRef(db, `notifications/ceo_new_users/${newUserId}`);
     try {
         await remove(notificationRef);
@@ -1241,8 +1259,7 @@ export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt'>, creatorI
     ...leadData,
     projectIds: leadData.projectIds || [],
     createdAt: serverTimestamp(),
-    commentCount: 0, // Initialize comment count
-    // lastContactBy is set based on lastContactDate in the dialog, or null if no date.
+    commentCount: 0, 
     lastContactBy: leadData.lastContactDate ? creatorId : null,
   };
 
@@ -1279,9 +1296,8 @@ export const getLeads = async (): Promise<Lead[]> => {
     console.error("Error fetching leads from RTDB:", error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error("RTDB Permission denied while fetching leads.");
-       throw error;
     }
-    return [];
+    throw error; 
   }
 };
 
@@ -1298,16 +1314,15 @@ export const getLeadById = async (leadId: string): Promise<Lead | undefined> => 
     console.error(`Error fetching lead ${leadId} from RTDB:`, error);
      if (error.code === 'PERMISSION_DENIED') {
       console.error(`RTDB Permission denied fetching lead ${leadId}.`);
-       throw error;
     }
+    throw error; 
   }
-  return undefined;
 };
 
 export const updateLead = async (
   leadId: string,
   updates: Partial<Omit<Lead, 'id' | 'createdAt'>>,
-  currentUserId: string // User performing the update
+  currentUserId: string 
 ): Promise<Lead | undefined> => {
   const leadRef = dbRef(db, `crm/leads/${leadId}`);
   try {
@@ -1318,18 +1333,14 @@ export const updateLead = async (
 
     const finalUpdates: Partial<Omit<Lead, 'id' | 'createdAt'>> = { ...updates };
 
-    // If lastContactDate is being explicitly updated or set, update lastContactBy.
-    // If lastContactDate is being cleared (set to null), clear lastContactBy.
-    // If lastContactDate is not in 'updates', lastContactBy is not touched.
     if (updates.hasOwnProperty('lastContactDate')) {
-      if (updates.lastContactDate) { // If a new date is provided
+      if (updates.lastContactDate) { 
         finalUpdates.lastContactBy = currentUserId;
-      } else { // If lastContactDate is being set to null
+      } else { 
         finalUpdates.lastContactBy = null;
       }
     }
     
-    // Ensure projectIds is always an array if provided
     if (updates.hasOwnProperty('projectIds')) {
       finalUpdates.projectIds = Array.isArray(updates.projectIds) ? updates.projectIds : [];
     }
@@ -1351,7 +1362,7 @@ export const updateLead = async (
 export const deleteLead = async (leadId: string): Promise<void> => {
   const updates: Record<string, null> = {};
   updates[`/crm/leads/${leadId}`] = null;
-  updates[`/crm_lead_comments/${leadId}`] = null; // Also delete associated comments
+  updates[`/crm_lead_comments/${leadId}`] = null; 
   try {
     await update(dbRef(db), updates);
   } catch (error: any) {
@@ -1364,7 +1375,7 @@ export const deleteMultipleLeadsFromDB = async (leadIds: string[]): Promise<void
   const updates: Record<string, null> = {};
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}`] = null;
-    updates[`/crm_lead_comments/${id}`] = null; // Also delete associated comments
+    updates[`/crm_lead_comments/${id}`] = null; 
   });
   try {
     await update(dbRef(db), updates);
@@ -1377,15 +1388,11 @@ export const deleteMultipleLeadsFromDB = async (leadIds: string[]): Promise<void
 export const updateMultipleLeadsStatus = async (
   leadIds: string[],
   newStatus: LeadStatus,
-  currentUserId: string // User performing the update
+  currentUserId: string 
 ): Promise<void> => {
   const updates: Record<string, any> = {};
-  const timestamp = serverTimestamp(); // Use a consistent timestamp for all updates
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}/status`] = newStatus;
-    // Optionally, update lastContactDate and lastContactBy for bulk status changes
-    // updates[`/crm/leads/${id}/lastContactDate`] = timestamp;
-    // updates[`/crm/leads/${id}/lastContactBy`] = currentUserId;
   });
   try {
     await update(dbRef(db), updates);
@@ -1399,7 +1406,7 @@ export const updateMultipleLeadsStatus = async (
 // --- CRM Lead Comments Functions ---
 export const addLeadComment = async (
   leadId: string,
-  commenter: User, // Changed to full User object
+  commenter: User, 
   text: string
 ): Promise<LeadComment> => {
   const commentsRef = dbRef(db, `crm_lead_comments/${leadId}`);
@@ -1419,27 +1426,27 @@ export const addLeadComment = async (
   try {
     await set(newCommentRef, newComment);
 
-    // Update lastContactDate, lastContactBy, and increment commentCount on the lead
     const leadRef = dbRef(db, `crm/leads/${leadId}`);
     await update(leadRef, {
-      commentCount: increment(1), // Atomically increment comment count
+      commentCount: increment(1), 
       lastContactDate: serverTimestamp(),
       lastContactBy: commenter.id,
     });
 
-    // Fetch lead details for mention notification
     const leadData = await getLeadById(leadId);
-    const allUsers = await getUsers(); // Fetch all users for mention parsing
-    if (leadData) {
+    const allUsers = await getUsers(); 
+    if (leadData && allUsers) {
       parseMentionsAndNotify(
         text,
         allUsers,
-        commenter, // Pass full commenter object
+        commenter, 
         'lead',
         leadId,
         leadData.clientName,
-        `/crm` // Navigate to general CRM page, or a specific lead page if available
+        `/crm` 
       ).catch(console.error);
+    } else {
+        console.warn("[addLeadComment] Could not fetch lead details or all users for mention parsing.");
     }
 
     const commentSnapshot = await get(newCommentRef);
@@ -1469,9 +1476,8 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
     console.error(`Error fetching comments for lead ${leadId} from RTDB:`, error);
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`RTDB Permission denied fetching comments for lead ${leadId}.`);
-       throw error;
     }
-    return [];
+    throw error; 
   }
 };
 
@@ -1495,14 +1501,14 @@ export const addProjectDocumentMetadata = async (
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: serverTimestamp(),
-    status: "processing", // Initial status
-    downloadURL: "placeholder_link_pending_gdrive_creation", // Placeholder
+    status: "processing", 
+    downloadURL: "placeholder_link_pending_gdrive_creation", 
   };
 
   if (documentData.description && documentData.description.trim()) {
     docPayload.description = documentData.description.trim();
   } else {
-    docPayload.description = null; // Explicitly set to null if empty
+    docPayload.description = null; 
   }
   
   console.log("[addProjectDocumentMetadata] Saving initial metadata to Firebase. Path:", `${docsMetadataPath}/${newDocId}`, "Payload:", JSON.stringify(docPayload));
@@ -1524,6 +1530,8 @@ export const addProjectDocumentMetadata = async (
     };
 
     console.log("[addProjectDocumentMetadata] Payload to send to Apps Script:", JSON.stringify(payloadToAppsScript));
+    console.log("[addProjectDocumentMetadata] Apps Script URL from settings:", appsScriptUrl);
+
 
     if (appsScriptUrl) {
       console.log("[addProjectDocumentMetadata] Calling Apps Script. URL:", appsScriptUrl);
@@ -1545,7 +1553,7 @@ export const addProjectDocumentMetadata = async (
         const errorMessage = `Apps Script HTTP Error: ${response.status} ${errorText.substring(0,200)}`;
         console.error(`[addProjectDocumentMetadata] Apps Script call failed: ${errorMessage}`);
         await update(newDocRef, { status: "failed_gdrive_creation", error: errorMessage });
-        throw new Error(`Failed to trigger document creation. Server script error. Details: ${errorMessage}. Check browser console for more.`);
+        throw new Error(`Failed to trigger document creation. Server script error. Details: ${errorMessage}. Check browser console for more, AND Google Apps Script Execution Logs.`);
       } else {
         const appsScriptResponse = await response.json();
         console.log("[addProjectDocumentMetadata] Response from Apps Script:", appsScriptResponse);
@@ -1553,9 +1561,8 @@ export const addProjectDocumentMetadata = async (
             const scriptErrorMessage = `Apps Script Internal Error: ${String(appsScriptResponse.message).substring(0,200)}`;
             console.error(`[addProjectDocumentMetadata] Apps Script reported an error: ${scriptErrorMessage}`);
             await update(newDocRef, { status: "failed_gdrive_creation", error: scriptErrorMessage });
-            throw new Error(`Google Apps Script reported an error during document creation: ${scriptErrorMessage}. Check browser console for more.`);
+            throw new Error(`Google Apps Script reported an error during document creation: ${scriptErrorMessage}. Check browser console for more, AND Google Apps Script Execution Logs.`);
         }
-        // Apps Script should update Firebase with downloadURL and status: "completed"
         console.log("[addProjectDocumentMetadata] Apps Script call successful. Script should update Firebase with the real link and status.");
       }
     } else {
@@ -1583,7 +1590,7 @@ export const addProjectDocumentMetadata = async (
    } catch (updateError) {
      console.error("[addProjectDocumentMetadata] Failed to update error status in Firebase after fetch error:", updateError);
    }
-    throw new Error(`Failed to process document creation. Error: ${errorDetails.substring(0, 150)}... Check browser console for full diagnostic steps.`);
+    throw new Error(`Failed to process document creation. Issue likely with Apps Script or Network. Check browser console for detailed steps, or Google Apps Script Execution Logs.`);
   }
 
   const snapshot = await get(newDocRef);
@@ -1617,9 +1624,8 @@ export const getProjectDocuments = async (projectId: string, categoryId: string)
     console.error(`Error fetching documents for project ${projectId}, category ${categoryId} from RTDB:`, error);
      if (error.code === 'PERMISSION_DENIED') {
        console.error(`RTDB Permission denied fetching documents for project ${projectId}, category ${categoryId}.`);
-        throw error;
     }
-    return [];
+    throw error; 
   }
 };
 
@@ -1659,7 +1665,6 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
         globalNotificationToneFileName: data.globalNotificationToneFileName || null,
       } as SiteSettings;
     }
-    // Return defaults if no settings found in DB
     return {
         logoUrl: null,
         googleDriveDocFolderUrl: null,
@@ -1670,7 +1675,6 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
     } as SiteSettings;
   } catch (error: any) {
     console.error("Error fetching site settings from RTDB:", error);
-    // Return defaults on error
     return {
         logoUrl: null,
         googleDriveDocFolderUrl: null,
@@ -1682,7 +1686,6 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
   }
 };
 
-// This function is less used now that SiteSettingsContext handles updates, but kept for potential direct use.
 export const updateSiteSettings = async (adminUser: User, newSettings: Partial<SiteSettings>): Promise<void> => {
   if (adminUser.email !== CEO_EMAIL ) {
     throw new Error("Unauthorized: Only designated administrators can update site settings.");
@@ -1702,10 +1705,10 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
         updates['notificationSettings'] = newSettings.notificationSettings?.map(s => ({...s, allowedRoles: s.allowedRoles || []})) || DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}));
     }
     if (newSettings.hasOwnProperty('globalNotificationToneDataUri')) {
-        updates['globalNotificationToneDataUri'] = newSettings.globalNotificationToneDataUri; // Allow null
+        updates['globalNotificationToneDataUri'] = newSettings.globalNotificationToneDataUri; 
     }
     if (newSettings.hasOwnProperty('globalNotificationToneFileName')) {
-        updates['globalNotificationToneFileName'] = newSettings.globalNotificationToneFileName; // Allow null
+        updates['globalNotificationToneFileName'] = newSettings.globalNotificationToneFileName; 
     }
 
 
