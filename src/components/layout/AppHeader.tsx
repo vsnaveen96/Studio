@@ -2,8 +2,8 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetClose, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"; // Added SheetTrigger
-import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2 } from "lucide-react";
+import { Sheet, SheetContent, SheetClose, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"; 
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -42,7 +42,8 @@ import {
   dismissAllCeoNewUserRegistrationNotifications,
   sendUserNotification, 
   getTasksByUserId,     
-  getAllProjects,       
+  getAllProjects,  
+  recordLogout,     
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay } from "date-fns"; 
@@ -71,7 +72,10 @@ function UserNav() {
   const router = useRouter();
   const { toast } = useToast();
 
-  const handleLogout = async () => {
+  const handleLogoutClick = async () => {
+    if (currentUser) {
+      await recordLogout(currentUser.id); // Record logout before signing out
+    }
     try {
       await signOut(auth);
       router.push("/login");
@@ -83,7 +87,7 @@ function UserNav() {
 
   if (!currentUser) return null;
 
-  const canAccessCrm = currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
+  const canAccessCrm = currentUser.roles?.includes('CRM Manager') || currentUser.email === CEO_EMAIL;
   const isCEO = currentUser.email === CEO_EMAIL;
 
   return (
@@ -141,7 +145,7 @@ function UserNav() {
             </DropdownMenuItem>
          )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={handleLogout}>
+        <DropdownMenuItem onClick={handleLogoutClick}>
           <LogOut className="mr-2 h-4 w-4" />
           <span>Log out</span>
         </DropdownMenuItem>
@@ -258,14 +262,12 @@ export function AppHeader() {
 
   }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings, loadingSettings]);
 
-  // Global Overdue Task Check
   useEffect(() => {
     if (!currentUser || loadingSettings || siteSettings === null) return;
 
     const canReceiveOverdue = currentUser.roles?.includes('CEO') || currentUser.roles?.includes('CTO');
-    const canReceiveDueSoon = currentUser.roles?.includes('CTO'); // Not implemented fully yet
-
-    if (!canReceiveOverdue && !canReceiveDueSoon) {
+    
+    if (!canReceiveOverdue) {
       return;
     }
 
@@ -294,7 +296,7 @@ export function AppHeader() {
           if (task.dueDate && task.columnId !== completedColumnId) {
             try {
               const taskDueDate = startOfDay(parseISO(task.dueDate));
-              if (canReceiveOverdue && isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
+              if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
                 sendUserNotification(currentUser.id, {
                   type: 'task_overdue',
                   title: "Task Overdue",
@@ -304,7 +306,6 @@ export function AppHeader() {
                   navigateTo: `/projects/${projectForTask.id}`,
                 }).catch(console.error);
               }
-              // Placeholder for due soon logic if needed
             } catch (dateError) {
               console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
             }
@@ -391,13 +392,12 @@ export function AppHeader() {
 
   const getNavItems = () => {
     let items = [...baseNavItems];
-    const canAccessCrmForNav = currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager'));
+    const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager') || currentUser.email === CEO_EMAIL);
     
     if (isCEO) {
       if (!items.some(item => item.href === "/admin/user-management")) {
         items.push({ href: "/admin/user-management", label: "User Management", icon: Users });
       }
-      // Site settings link is only in the UserNav dropdown for CEO
     }
     if (canAccessCrmForNav) {
         if (!items.some(item => item.href === crmNavItem.href)) {

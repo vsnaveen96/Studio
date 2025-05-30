@@ -7,13 +7,14 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "fire
 import { auth, db } from "@/lib/firebase";
 import { ref as dbRef, set, serverTimestamp } from "firebase/database"; 
 import type { User as AppUser } from "@/types";
+import { recordLogin } from "@/lib/mock-data"; // Import recordLogin
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { AppLogo } from "@/components/AppLogo"; // Import AppLogo
+import { AppLogo } from "@/components/AppLogo"; 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, Image as ImageIcon } from "lucide-react";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -101,21 +102,17 @@ export default function LoginPage() {
           email: firebaseUser.email!,
           avatarUrl: photoBase64 || `https://placehold.co/100x100.png?text=${name[0]?.toUpperCase() || 'U'}`,
           dataAiHint: photoBase64 ? 'custom portrait' : 'person letter',
-          roles: [],
+          roles: [], // Initialize with empty roles array
         };
 
         await set(dbRef(db, `users/${firebaseUser.uid}`), newAppUser);
 
-        // Send notification to CEO
         const ceoNotificationRef = dbRef(db, `notifications/ceo_new_users/${firebaseUser.uid}`);
         await set(ceoNotificationRef, {
-          name: newAppUser.name,
-          email: newAppUser.email,
-          timestamp: serverTimestamp(),
-          userId: firebaseUser.uid,
-          newUserId: firebaseUser.uid, // Ensure newUserId is present for notification type
-          newUserEmail: newAppUser.email,
+          newUserId: firebaseUser.uid,
           newUserName: newAppUser.name,
+          newUserEmail: newAppUser.email,
+          timestamp: serverTimestamp(),
         });
         console.log(`Notification sent (from login/page) for new user: ${newAppUser.name}`);
 
@@ -131,7 +128,8 @@ export default function LoginPage() {
         setActiveTab("login"); 
 
       } else { // Login
-        await signInWithEmailAndPassword(auth, email, password);
+        const userCredential = await signInWithEmailAndPassword(auth, email, password);
+        await recordLogin(userCredential.user.uid); // Record login
         router.push("/my-tasks"); 
       }
     } catch (error: any) {
@@ -148,7 +146,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
       <div className="mb-8">
-        <AppLogo className="text-2xl" /> {/* Use AppLogo component here */}
+        <AppLogo /> 
       </div>
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full max-w-md">
         <TabsList className="grid w-full grid-cols-2">
@@ -159,7 +157,7 @@ export default function LoginPage() {
           <Card>
             <CardHeader>
               <CardTitle>Login to Your Account</CardTitle>
-              <CardDescription>Enter your credentials to access Saraswate TaskFlow.</CardDescription>
+              <CardDescription>Enter your credentials to access {auth.app.name}.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -183,7 +181,7 @@ export default function LoginPage() {
            <Card>
             <CardHeader>
               <CardTitle>Create an Account</CardTitle>
-              <CardDescription>Join Saraswate TaskFlow to manage your tasks efficiently.</CardDescription>
+              <CardDescription>Join {auth.app.name} to manage your tasks efficiently.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -226,5 +224,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-    

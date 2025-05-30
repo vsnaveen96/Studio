@@ -1,8 +1,9 @@
 
-import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment, ProjectDocument, SiteSettings, NotificationSetting, UserNotificationType, UserRole } from '@/types';
+import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment, ProjectDocument, SiteSettings, NotificationSetting, UserNotificationType, UserRole, AttendanceLog } from '@/types';
 import { ALL_AVAILABLE_ROLES } from '@/types'; // Import ALL_AVAILABLE_ROLES
 import { db } from '@/lib/firebase';
 import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe, off, increment } from 'firebase/database';
+import { format } from 'date-fns';
 
 const CEO_EMAIL = "ceo@saraswate.com";
 export const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
@@ -65,22 +66,20 @@ export const sendUserNotification = async (
 
     if (!notificationTypeSetting) {
       // console.log(`No specific notification setting found for type "${notificationPayload.type}". Not sending to user ${userId}.`);
-      return; // If no specific setting, assume not allowed unless a global default is decided otherwise
+      return; 
     }
 
     if (notificationTypeSetting.allowedRoles && notificationTypeSetting.allowedRoles.length > 0) {
       const canReceive = userRoles.some(role => notificationTypeSetting.allowedRoles.includes(role as UserRole));
       if (!canReceive) {
         // console.log(`User ${userId} (roles: ${userRoles.join(', ')}) not allowed to receive notification type "${notificationPayload.type}" based on allowed roles: ${notificationTypeSetting.allowedRoles.join(', ')}`);
-        return; // Do not send
+        return; 
       }
     } else {
-      // If allowedRoles is empty, it means NO ONE (except perhaps super admin if such logic existed) can get this type.
       // console.log(`Notification type "${notificationPayload.type}" has no allowed roles configured (empty list). Not sending to user ${userId}.`);
       return;
     }
 
-    // If all checks pass, proceed to send
     const userNotificationsRef = dbRef(db, `user_notifications/${userId}`);
     const newNotificationRef = push(userNotificationsRef);
 
@@ -238,6 +237,7 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
     }
 
     updates[`/users/${targetUserId}`] = null;
+    updates[`/attendance/${targetUserId}`] = null; // Also remove attendance data
 
     await update(dbRef(db), updates);
     return true;
@@ -331,7 +331,7 @@ export const addGroup = async (
   } else if (memberAccess === 'only_me') {
     membersToStore = [creatorUserId];
   } else {
-    membersToStore = null; // For 'all' access, members array is not explicitly set or is empty
+    membersToStore = null; 
   }
 
   const newGroupData: Omit<Group, 'id'> = {
@@ -346,7 +346,7 @@ export const addGroup = async (
     return {
         id: newGroupId,
         ...newGroupData,
-        members: membersToStore || [], // Ensure members is an array in the returned object
+        members: membersToStore || [], 
     };
   } catch (error: any) {
     console.error(`Error adding group ${groupName} to RTDB:`, error);
@@ -393,7 +393,7 @@ export const editGroup = async (
       } else if (newMemberAccess === 'all') {
         membersToStore = null;
       }
-      updates.members = membersToStore === undefined ? null : membersToStore; // Ensure null if undefined
+      updates.members = membersToStore === undefined ? null : membersToStore; 
     }
 
 
@@ -438,7 +438,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
 
       Object.keys(projectsData).forEach(projectId => {
         updates[`/projects/${projectId}`] = null;
-        updates[`/project_documents/${projectId}`] = null; // Also delete project documents metadata
+        updates[`/project_documents/${projectId}`] = null; 
 
         const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
         projectDeletionPromises.push(
@@ -446,7 +446,7 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
             if (tasksSnapshot.exists()) {
                 tasksSnapshot.forEach(taskSnapshot => {
                     updates[`/tasks/${taskSnapshot.key}`] = null;
-                    updates[`/task_comments/${taskSnapshot.key}`] = null; // Also delete task comments
+                    updates[`/task_comments/${taskSnapshot.key}`] = null; 
                 });
             }
           })
@@ -489,8 +489,7 @@ export const getAllProjects = async (): Promise<Project[]> => {
     if (error.code === 'PERMISSION_DENIED') {
         console.error("RTDB Permission denied while fetching all projects.");
     }
-    // throw error; // Re-throw if you want calling components to handle it
-    return []; // Or return empty on error
+    return []; 
   }
 };
 
@@ -499,16 +498,12 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     const projectSnapshot = await get(dbRef(db, `projects/${projectId}`));
     if (projectSnapshot.exists()) {
       let projectData = projectSnapshot.val();
-
-      // Ensure project has columns, creating default if necessary and saving back
       projectData = await ensureProjectHasColumns({ id: projectId, ...projectData } as Project);
-
 
       return {
         id: projectId,
         ...projectData,
         members: projectData.members || [],
-        // columns: projectData.columns, // Already handled by ensureProjectHasColumns
         docCategoryAccess: projectData.docCategoryAccess || DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS,
         createdBy: projectData.createdBy,
         createdAt: projectData.createdAt || 0,
@@ -521,7 +516,6 @@ export const getProjectById = async (projectId: string): Promise<Project | undef
     if (error.code === 'PERMISSION_DENIED') {
        console.error(`RTDB Permission denied fetching project ${projectId}.`);
     }
-    // throw error; // Re-throw if you want calling components to handle it
   }
   return undefined;
 };
@@ -917,6 +911,8 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
     return { id: taskId, columnId: newColumnId };
   } catch (error: any) {
     console.error(`Error updating task ${taskId} columnId to ${newColumnId} in RTDB:`, error);
+    // Revert on error (optional, depending on desired behavior)
+    // await update(taskRef, { columnId: originalTaskData.columnId });
     throw error;
   }
 };
@@ -934,7 +930,6 @@ export const getTaskById = async (taskId: string): Promise<Task | undefined> => 
     if (error.code === 'PERMISSION_DENIED') {
         console.error(`RTDB Permission denied fetching task ${taskId}.`);
     }
-    // throw error;
   }
   return undefined;
 };
@@ -955,7 +950,6 @@ export const getTasksByProjectId = async (projectId: string): Promise<Task[]> =>
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`RTDB Permission denied fetching tasks for project ${projectId}.`);
     }
-    // throw error;
     return [];
   }
 };
@@ -976,7 +970,6 @@ export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
     if (error.code === 'PERMISSION_DENIED') {
       console.error(`RTDB Permission denied fetching tasks for user ${userId}.`);
     }
-    // throw error;
     return [];
   }
 };
@@ -989,7 +982,7 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
       return projectWithDefaultColumns;
     } catch (error: any) {
       console.error(`Error ensuring project ${projectData.id} has columns in RTDB:`, error);
-      return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS }; // Return with default columns even if update fails
+      return { ...projectData, columns: DEFAULT_PROJECT_COLUMNS }; 
     }
   }
   return projectData;
@@ -1094,7 +1087,7 @@ export const addAnnouncement = async (
     messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
     fullMessage: message,
     announcementId: newAnnouncementId,
-    navigateTo: '#', // Or a link to a page where all announcements can be viewed
+    navigateTo: '#', 
   };
 
   const notificationPromises = finalTargetUserIds.map(userId => {
@@ -1129,7 +1122,7 @@ export const dismissAllUserNotifications = async (userId: string): Promise<void>
     if (snapshot.exists()) {
         const updates: Record<string, null> = {};
         snapshot.forEach(childSnapshot => {
-            if (childSnapshot.val().type !== 'new_user_registration') { // Keep new_user_registration for CEO to see separately
+            if (childSnapshot.val().type !== 'new_user_registration') { 
                  updates[childSnapshot.key!] = null;
             }
         });
@@ -1283,9 +1276,6 @@ export const updateMultipleLeadsStatus = async (
   const updates: Record<string, any> = {};
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}/status`] = newStatus;
-    // Optionally update lastContactDate and lastContactBy for bulk status change
-    // updates[`/crm/leads/${id}/lastContactDate`] = serverTimestamp();
-    // updates[`/crm/leads/${id}/lastContactBy`] = currentUserId;
   });
   try {
     await update(dbRef(db), updates);
@@ -1380,19 +1370,20 @@ export const addProjectDocumentMetadata = async (
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: serverTimestamp(),
-    status: "processing",
-    downloadURL: "placeholder_link_pending_gdrive_creation",
+    status: "processing", 
+    downloadURL: "placeholder_link_pending_gdrive_creation", 
   };
 
   if (documentData.description && documentData.description.trim()) {
     docPayload.description = documentData.description.trim();
   } else {
-    docPayload.description = null;
+    docPayload.description = null; 
   }
-
+  
   console.log("[addProjectDocumentMetadata] Saving initial metadata to Firebase. Path:", `${docsMetadataPath}/${newDocId}`, "Payload:", JSON.stringify(docPayload));
   await set(newDocRef, docPayload);
   console.log(`[addProjectDocumentMetadata] Initial metadata saved. Doc ID: ${newDocId}`);
+
 
   try {
     const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
@@ -1402,23 +1393,25 @@ export const addProjectDocumentMetadata = async (
     const payloadToAppsScript = {
       projectId: projectId,
       categoryId: categoryId,
-      documentId: newDocId,
+      documentId: newDocId, // This is the Firebase key of the metadata record
       fileName: documentData.fileName.trim(),
-      description: docPayload.description || "",
+      description: docPayload.description || "", 
     };
+
+    console.log("[addProjectDocumentMetadata] Payload to send to Apps Script:", JSON.stringify(payloadToAppsScript));
+
 
     if (appsScriptUrl) {
       console.log("[addProjectDocumentMetadata] Calling Apps Script. URL:", appsScriptUrl);
-      console.log("[addProjectDocumentMetadata] Payload to Apps Script:", JSON.stringify(payloadToAppsScript));
-
+      
       const response = await fetch(appsScriptUrl, {
         method: 'POST',
-        mode: 'cors',
+        mode: 'cors', 
         cache: 'no-cache',
         headers: {
-          'Content-Type': 'application/json',
+          'Content-Type': 'application/json', 
         },
-        body: JSON.stringify(payloadToAppsScript),
+        body: JSON.stringify(payloadToAppsScript), 
       });
 
       console.log("[addProjectDocumentMetadata] Apps Script fetch response status:", response.status, "StatusText:", response.statusText);
@@ -1455,17 +1448,17 @@ export const addProjectDocumentMetadata = async (
             "3. DEPLOYMENT: After ANY Code.gs change, you MUST deploy a NEW VERSION of the web app.\n" +
             "4. EXECUTION LOGS: Check Google Apps Script Execution Logs for server-side errors when called from your website.\n" +
             "5. URL: Verify the Web App URL in Site Settings is the correct '/exec' URL from the LATEST deployment.";
-        console.error(errorDetails); // This detailed message is for the developer console
+        console.error(errorDetails); 
     } else {
       errorDetails = `Client-side error during Apps Script call: ${String(error.message || error).substring(0,200)}`;
-      console.error("[addProjectDocumentMetadata] CRITICAL: Error during Apps Script call or processing: ", error);
+      console.error("[addProjectDocumentMetadata] CRITICAL: Error during Apps Script call or processing: ", error); 
     }
     try {
       await update(newDocRef, { status: "failed_gdrive_creation", error: errorDetails });
     } catch (updateError) {
       console.error("[addProjectDocumentMetadata] Failed to update error status in Firebase after fetch error:", updateError);
     }
-     throw new Error(`Failed to process document. Check browser console for detailed steps to diagnose Apps Script issues. Client error: ${errorDetails}`);
+     throw new Error(`Failed to process document creation via Apps Script. Please check browser console for detailed steps to diagnose potential Apps Script issues. Client error: ${errorDetails}`);
   }
 
   const snapshot = await get(newDocRef);
@@ -1523,10 +1516,12 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
   try {
     const settingsSnapshot = await get(dbRef(db, 'site_settings'));
     if (settingsSnapshot.exists()) {
-      const data = settingsSnapshot.val() as SiteSettings; // Cast to SiteSettings
+      const data = settingsSnapshot.val() as SiteSettings; 
       const mergedNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
         const savedSetting = data.notificationSettings?.find((s: NotificationSetting) => s.type === defaultSetting.type);
-        return savedSetting ? { ...defaultSetting, ...savedSetting, allowedRoles: savedSetting.allowedRoles || defaultSetting.allowedRoles } : defaultSetting;
+        return savedSetting 
+          ? { ...defaultSetting, ...savedSetting, allowedRoles: savedSetting.allowedRoles || defaultSetting.allowedRoles || [] } 
+          : { ...defaultSetting, allowedRoles: defaultSetting.allowedRoles || [] };
       });
 
       return {
@@ -1542,7 +1537,7 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
         logoUrl: null,
         googleDriveDocFolderUrl: null,
         appsScriptWebAppUrl: null,
-        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []})),
         globalNotificationToneDataUri: null,
         globalNotificationToneFileName: null,
     } as SiteSettings;
@@ -1552,15 +1547,13 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
         logoUrl: null,
         googleDriveDocFolderUrl: null,
         appsScriptWebAppUrl: null,
-        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+        notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []})),
         globalNotificationToneDataUri: null,
         globalNotificationToneFileName: null,
     } as SiteSettings;
   }
 };
 
-// This function is less used now that SiteSettingsContext handles updates,
-// but kept for potential direct use or future refactoring.
 export const updateSiteSettings = async (adminUser: User, newSettings: Partial<SiteSettings>): Promise<void> => {
   if (adminUser.email !== CEO_EMAIL ) {
     throw new Error("Unauthorized: Only designated administrators can update site settings.");
@@ -1577,7 +1570,7 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
         updates['appsScriptWebAppUrl'] = newSettings.appsScriptWebAppUrl === "" || newSettings.appsScriptWebAppUrl === undefined ? null : newSettings.appsScriptWebAppUrl;
     }
     if (newSettings.hasOwnProperty('notificationSettings')) {
-        updates['notificationSettings'] = newSettings.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS;
+        updates['notificationSettings'] = newSettings.notificationSettings?.map(s => ({...s, allowedRoles: s.allowedRoles || []})) || DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}));
     }
     if (newSettings.hasOwnProperty('globalNotificationToneDataUri')) {
         updates['globalNotificationToneDataUri'] = newSettings.globalNotificationToneDataUri;
@@ -1593,5 +1586,52 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
   } catch (error: any) {
     console.error("Error updating site settings in RTDB:", error);
     throw error;
+  }
+};
+
+// --- Attendance Logging ---
+export const recordLogin = async (userId: string): Promise<void> => {
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const logPath = `attendance/${userId}/${today}/logs`;
+  const newLogRef = push(dbRef(db, logPath));
+  try {
+    await set(newLogRef, {
+      timestamp: serverTimestamp(),
+      type: 'login'
+    });
+  } catch (error) {
+    console.error(`Error recording login for user ${userId}:`, error);
+  }
+};
+
+export const recordLogout = async (userId: string): Promise<void> => {
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const logPath = `attendance/${userId}/${today}/logs`;
+  const newLogRef = push(dbRef(db, logPath));
+  try {
+    await set(newLogRef, {
+      timestamp: serverTimestamp(),
+      type: 'logout'
+    });
+  } catch (error) {
+    console.error(`Error recording logout for user ${userId}:`, error);
+  }
+};
+
+export const getAttendanceLogsForUserAndDate = async (userId: string, date: string): Promise<AttendanceLog[]> => {
+  const logPath = `attendance/${userId}/${date}/logs`;
+  try {
+    const snapshot = await get(query(dbRef(db, logPath), orderByChild('timestamp')));
+    if (snapshot.exists()) {
+      const logsData = snapshot.val();
+      return Object.keys(logsData).map(key => ({
+        id: key,
+        ...logsData[key]
+      } as AttendanceLog));
+    }
+    return [];
+  } catch (error) {
+    console.error(`Error fetching attendance logs for user ${userId} on date ${date}:`, error);
+    return [];
   }
 };

@@ -166,7 +166,6 @@ export interface ProjectDocument {
 export interface NotificationSetting {
   type: UserNotificationType;
   label: string;
-  // enabled: boolean; // Replaced by allowedRoles
   allowedRoles: UserRole[];
 }
 
@@ -177,4 +176,10 @@ export interface SiteSettings {
   notificationSettings?: NotificationSetting[];
   globalNotificationToneDataUri?: string | null;
   globalNotificationToneFileName?: string | null;
+}
+
+export interface AttendanceLog {
+  id: string; // Firebase push key
+  timestamp: number; // serverTimestamp
+  type: 'login' | 'logout';
 }
