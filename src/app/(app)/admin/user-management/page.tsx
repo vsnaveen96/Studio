@@ -66,7 +66,7 @@ export default function UserManagementPage() {
   const { toast } = useToast();
 
   const [users, setUsers] = useState<User[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true); // For user list loading
   const [updatingRolesForUserId, setUpdatingRolesForUserId] = useState<string | null>(null);
 
   const [userToEdit, setUserToEdit] = useState<User | null>(null);
@@ -327,7 +327,7 @@ export default function UserManagementPage() {
     </div>
   );
 
-  if (authLoading || (isLoading && users.length === 0)) { // Show main loader if auth or initial user list is loading
+  if (authLoading) { // Show main loader only if auth is loading
     return (
       <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -335,9 +335,16 @@ export default function UserManagementPage() {
     );
   }
 
+  // Redirect for non-CEOs is handled by useEffect, but prevent rendering if not CEO
+  // This also covers the case where currentUser is null after authLoading is false
   if (!currentUser || currentUser.email !== CEO_EMAIL) {
-    return null; 
+    return ( // Could also return null, or a specific "Access Denied" message component
+      <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
   }
+
 
   const renderUserListTab = () => (
     <Card>
@@ -357,7 +364,7 @@ export default function UserManagementPage() {
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
-            {isLoading && users.length === 0 ? renderUserTableSkeleton() : (
+            { (isLoading && users.length === 0) ? renderUserTableSkeleton() : (
               <TableBody>
                 {users.map((user) => (
                   <TableRow key={user.id}>
@@ -405,14 +412,19 @@ export default function UserManagementPage() {
                                   id={`role-${user.id}-${role}`}
                                   checked={user.roles?.includes(role)}
                                   onCheckedChange={(checked) => {
-                                    const currentRoles = user.roles || [];
-                                    let newRoles: UserRole[];
+                                    let currentRoles = [...(user.roles || [])];
                                     if (checked) {
-                                      newRoles = [...new Set([...currentRoles, role])]; 
+                                      currentRoles.push(role);
                                     } else {
-                                      newRoles = currentRoles.filter(r => r !== role);
+                                      currentRoles = currentRoles.filter(r => r !== role);
                                     }
-                                    handleRolesChange(user.id, newRoles);
+                                    // Ensure CEO role logic for the CEO account
+                                    if (user.email === CEO_EMAIL && role === 'CEO' && !checked) {
+                                       // Keep CEO role if trying to uncheck for main CEO
+                                        currentRoles.push('CEO'); 
+                                        toast({title: "Action Restricted", description: "Primary CEO account must retain the CEO role.", variant: "destructive"});
+                                    }
+                                    handleRolesChange(user.id, [...new Set(currentRoles)]);
                                   }}
                                   disabled={updatingRolesForUserId === user.id}
                                 />
@@ -425,7 +437,13 @@ export default function UserManagementPage() {
                           <DropdownMenuSeparator />
                             <DropdownMenuItem 
                               onSelect={() => {
-                                  handleRolesChange(user.id, []); 
+                                  // Prevent removing CEO role from primary CEO account via "Clear All"
+                                  if (user.email === CEO_EMAIL) {
+                                      handleRolesChange(user.id, ['CEO']);
+                                      toast({title: "Action Restricted", description: "Primary CEO account must retain the CEO role.", variant: "destructive"});
+                                  } else {
+                                      handleRolesChange(user.id, []); 
+                                  }
                               }} 
                               className="text-destructive focus:text-destructive"
                               disabled={updatingRolesForUserId === user.id}
@@ -738,3 +756,5 @@ export default function UserManagementPage() {
   );
 }
     
+
+      
