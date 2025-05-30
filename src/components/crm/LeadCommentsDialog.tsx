@@ -22,7 +22,7 @@ import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
-import { Popover, PopoverContent } from "@/components/ui/popover"; // PopoverAnchor removed
+import { Popover, PopoverContent } from "@/components/ui/popover"; 
 
 
 interface LeadCommentsDialogProps {
@@ -53,7 +53,9 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   useEffect(() => {
     if (isOpen && currentUser) {
       getUsers().then(users => {
-        setAllUsers(users.filter(u => u.id !== currentUser.id));
+        const filteredUsers = users.filter(u => u.id !== currentUser.id);
+        setAllUsers(filteredUsers);
+        console.log("[LeadCommentsDialog] Users loaded for mentions:", filteredUsers); 
       }).catch(err => {
         console.error("Failed to fetch users for mentions:", err);
         toast({ title: "Error", description: "Could not load users for mentions.", variant: "destructive" });
@@ -135,23 +137,28 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
 
     const cursorPos = e.target.selectionStart;
     const textBeforeCursor = text.substring(0, cursorPos);
-    const atMatch = textBeforeCursor.match(/@([\w\s.-]*)$/);
+    console.log("[LeadCommentsDialog] handleCommentTextChange - text:", text, "cursorPos:", cursorPos, "textBeforeCursor:", textBeforeCursor);
 
-    if (atMatch && cursorPos === textBeforeCursor.length) {
+    const atMatch = textBeforeCursor.match(/@([\w\s.-]*)$/);
+    console.log("[LeadCommentsDialog] handleCommentTextChange - atMatch:", atMatch);
+
+    if (atMatch && cursorPos === textBeforeCursor.length) { // Check if cursor is at the end of the typed mention
       const query = atMatch[1];
       setMentionQuery(query);
-      setMentionStartIndex(atMatch.index as number);
+      console.log("[LeadCommentsDialog] handleCommentTextChange - mentionQuery:", query);
       
       const suggestions = allUsers.filter(user =>
         user.name.toLowerCase().includes(query.toLowerCase())
       );
       setMentionSuggestions(suggestions);
-      setActiveSuggestionIndex(0);
+      setActiveSuggestionIndex(0); // Reset active suggestion
+      setMentionStartIndex(atMatch.index as number); // Store where the "@" starts
       setIsMentionPopoverOpen(suggestions.length > 0);
+      console.log("[LeadCommentsDialog] handleCommentTextChange - suggestions:", suggestions, "isPopoverOpen:", suggestions.length > 0);
     } else {
       setIsMentionPopoverOpen(false);
-      setMentionQuery("");
-      setMentionStartIndex(null);
+      // Do not clear mentionQuery or mentionStartIndex here
+      console.log("[LeadCommentsDialog] handleCommentTextChange - No match or cursor moved, potentially closing popover. Current query:", mentionQuery);
     }
   };
 
@@ -159,11 +166,11 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     if (mentionStartIndex === null || !textareaRef.current) return;
 
     const text = newCommentText;
-    const textBeforeMention = text.substring(0, mentionStartIndex);
-    const mentionTriggerAndQuery = "@" + mentionQuery;
-    const textAfterMention = text.substring(mentionStartIndex + mentionTriggerAndQuery.length);
-    
-    const newText = `${textBeforeMention}@${user.name} ${textAfterMention}`;
+    const currentCursorPos = textareaRef.current.selectionStart;
+    const textBeforeMentionTrigger = text.substring(0, mentionStartIndex);
+    const textAfterOriginalQuery = text.substring(currentCursorPos);
+
+    const newText = `${textBeforeMentionTrigger}@${user.name} ${textAfterOriginalQuery.trimStart()}`;
     setNewCommentText(newText);
     
     setIsMentionPopoverOpen(false);
@@ -171,7 +178,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     setMentionStartIndex(null);
     setMentionSuggestions([]);
 
-    const newCursorPos = (textBeforeMention + "@" + user.name + " ").length;
+    const newCursorPos = (textBeforeMentionTrigger + "@" + user.name + " ").length;
      setTimeout(() => {
         textareaRef.current?.focus();
         textareaRef.current?.setSelectionRange(newCursorPos, newCursorPos);
@@ -211,7 +218,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
         newCommentText.trim()
       );
       setNewCommentText("");
-      setIsMentionPopoverOpen(false);
+      setIsMentionPopoverOpen(false); // Ensure popover closes after sending
     } catch (error: any) {
       toast({ title: "Error Adding Comment", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -281,7 +288,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
               {isMentionPopoverOpen && mentionSuggestions.length > 0 && (
                 <PopoverContent 
                   className="w-[calc(100%-2rem)] sm:w-80 p-0 max-h-48 overflow-y-auto" 
-                  side="top" 
+                  side="bottom" // Changed from top to bottom
                   align="start" 
                   sideOffset={5}
                   onOpenAutoFocus={(e) => e.preventDefault()} 
