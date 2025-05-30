@@ -15,12 +15,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { addLeadComment } from "@/lib/mock-data"; // Assuming getLeadComments will also be here
+import { addLeadComment } from "@/lib/mock-data"; 
 import type { LeadComment, Lead, User } from "@/types";
 import { Loader2, Send, UserCircle } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { db } from "@/lib/firebase"; // For real-time listener
+import { db } from "@/lib/firebase"; 
 import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
 
 interface LeadCommentsDialogProps {
@@ -173,6 +173,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
             disabled={isAddingComment}
             className="mb-2"
           />
+          <p className="text-xs text-muted-foreground mb-2">Hint: Type @ and a user's full name to mention them (e.g., @Jane Doe). They will be notified.</p>
           <Button onClick={handleAddComment} disabled={isAddingComment || !newCommentText.trim()} className="w-full">
             {isAddingComment ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
             Add Comment

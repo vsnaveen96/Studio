@@ -4,7 +4,7 @@ export interface User {
   name: string;
   email: string;
   avatarUrl?: string | null;
-  roles?: UserRole[]; // Changed from single role to array of roles
+  roles?: UserRole[];
   dataAiHint?: string;
   createdBy?: string;
 }
@@ -49,7 +49,7 @@ export interface Task {
   description?: string;
   projectId: string;
   assignedTo?: string | null;
-  columnId: string; // Changed from status
+  columnId: string;
   dueDate?: string | null;
   createdAt?: number;
   commentCount?: number;
@@ -87,23 +87,27 @@ export type UserNotificationType =
   | 'task_assignment'
   | 'task_update'
   | 'task_overdue'
-  | 'task_due_soon';
+  | 'task_due_soon'
+  | 'task_comment_mention'
+  | 'lead_comment_mention';
 
 export interface UserNotification {
   id: string;
   type: UserNotificationType;
   title: string;
   messageSnippet: string;
-  fullMessage?: string;
+  fullMessage?: string; // For announcements
   timestamp: number;
   isRead: boolean;
   announcementId?: string;
   newUserId?: string;
   newUserEmail?: string;
   newUserName?: string;
-  entityId?: string;
-  entityName?: string;
+  entityId?: string; // projectId, taskId, leadId
+  entityName?: string; // project name, task title, lead client name
   navigateTo?: string;
+  mentionedBy?: string; // Name of the user who made the mention
+  commentText?: string; // Full text of the comment where mention occurred
 }
 
 export const LEAD_STATUSES = [
@@ -156,9 +160,9 @@ export interface ProjectDocument {
   uploadedBy: string;
   uploadedByName: string;
   uploadedAt: number;
-  fileType?: string;    // Optional
-  fileSize?: number;    // Optional
-  gDriveFileId?: string; // Optional: if you want to store the GDrive specific ID
+  fileType?: string;
+  fileSize?: number;
+  gDriveFileId?: string;
   status?: 'processing' | 'completed' | 'failed_gdrive_creation' | 'pending_configuration';
   error?: string;
 }

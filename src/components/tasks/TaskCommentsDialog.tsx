@@ -176,6 +176,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
             disabled={isAddingComment}
             className="mb-2"
           />
+           <p className="text-xs text-muted-foreground mb-2">Hint: Type @ and a user's full name to mention them (e.g., @Jane Doe). They will be notified.</p>
           <Button onClick={handleAddComment} disabled={isAddingComment || !newCommentText.trim()} className="w-full">
             {isAddingComment ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
             Add Comment

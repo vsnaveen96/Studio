@@ -20,6 +20,7 @@ export const DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS: Project['docCategoryA
   'dev_meetings': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'testing': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
   'closure': ['CGO'],
+  // Invoices are CEO only by UI logic, not defined here by default roles
 };
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSetting[] = [
@@ -30,6 +31,8 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSetting[] = [
   { type: 'task_update', label: 'Task Updates', allowedRoles: [...ALL_AVAILABLE_ROLES] },
   { type: 'task_overdue', label: 'Task Overdue Alerts', allowedRoles: ['CEO', 'CTO'] },
   { type: 'task_due_soon', label: 'Task Due Soon Alerts', allowedRoles: ['CTO'] },
+  { type: 'task_comment_mention', label: 'Task Comment Mentions', allowedRoles: [...ALL_AVAILABLE_ROLES] },
+  { type: 'lead_comment_mention', label: 'Lead Comment Mentions', allowedRoles: ['CEO', 'CRM Manager'] },
 ];
 
 
@@ -65,18 +68,15 @@ export const sendUserNotification = async (
     );
 
     if (!notificationTypeSetting) {
-      // console.log(`No specific notification setting found for type "${notificationPayload.type}". Not sending to user ${userId}.`);
       return; 
     }
 
     if (notificationTypeSetting.allowedRoles && notificationTypeSetting.allowedRoles.length > 0) {
       const canReceive = userRoles.some(role => notificationTypeSetting.allowedRoles.includes(role as UserRole));
       if (!canReceive) {
-        // console.log(`User ${userId} (roles: ${userRoles.join(', ')}) not allowed to receive notification type "${notificationPayload.type}" based on allowed roles: ${notificationTypeSetting.allowedRoles.join(', ')}`);
         return; 
       }
     } else {
-      // console.log(`Notification type "${notificationPayload.type}" has no allowed roles configured (empty list). Not sending to user ${userId}.`);
       return;
     }
 
@@ -237,7 +237,7 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
     }
 
     updates[`/users/${targetUserId}`] = null;
-    updates[`/attendance/${targetUserId}`] = null; // Also remove attendance data
+    updates[`/attendance/${targetUserId}`] = null; 
 
     await update(dbRef(db), updates);
     return true;
@@ -339,7 +339,7 @@ export const addGroup = async (
     description: description || "",
     createdBy: creatorUserId,
     memberAccess: memberAccess,
-    members: membersToStore || undefined,
+    members: membersToStore === undefined ? null : membersToStore,
   };
   try {
     await set(newGroupRef, newGroupData);
@@ -911,8 +911,6 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
     return { id: taskId, columnId: newColumnId };
   } catch (error: any) {
     console.error(`Error updating task ${taskId} columnId to ${newColumnId} in RTDB:`, error);
-    // Revert on error (optional, depending on desired behavior)
-    // await update(taskRef, { columnId: originalTaskData.columnId });
     throw error;
   }
 };
@@ -955,9 +953,9 @@ export const getTasksByProjectId = async (projectId: string): Promise<Task[]> =>
 };
 
 export const getTasksByUserId = async (userId: string): Promise<Task[]> => {
-  const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(userId));
+  const tasksRef = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(userId));
   try {
-    const snapshot = await get(tasksQuery);
+    const snapshot = await get(tasksRef);
     if (snapshot.exists()) {
       const tasksData = snapshot.val();
       return Object.keys(tasksData)
@@ -988,6 +986,51 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
   return projectData;
 };
 
+// --- Mention Parsing and Notification Helper ---
+async function parseMentionsAndNotify(
+  text: string,
+  allUsers: User[],
+  currentUser: User,
+  entityType: 'task' | 'lead',
+  entityId: string,
+  entityName: string,
+  navigateTo: string
+): Promise<void> {
+  const mentionRegex = /@([\w\s.-]+)/g; // Finds @Name, @Name Surname, @Name.Surname
+  let match;
+  const mentionedUserIds = new Set<string>();
+
+  while ((match = mentionRegex.exec(text)) !== null) {
+    const mentionedName = match[1].trim();
+    // Find user by name - This is a simple match, could be ambiguous for non-unique names
+    const foundUser = allUsers.find(u => u.name.toLowerCase() === mentionedName.toLowerCase());
+    if (foundUser && foundUser.id !== currentUser.id) {
+      mentionedUserIds.add(foundUser.id);
+    }
+  }
+
+  if (mentionedUserIds.size > 0) {
+    const notificationType: UserNotificationType = entityType === 'task' ? 'task_comment_mention' : 'lead_comment_mention';
+    const title = entityType === 'task' ? "Mention in Task Comment" : "Mention in Lead Follow-up";
+    
+    const messageSnippet = `${currentUser.name} mentioned you in a ${entityType === 'task' ? 'comment on' : 'follow-up for'} ${entityName}.`;
+
+    for (const userId of mentionedUserIds) {
+      sendUserNotification(userId, {
+        type: notificationType,
+        title: title,
+        messageSnippet: messageSnippet,
+        commentText: text,
+        mentionedBy: currentUser.name,
+        entityId: entityId,
+        entityName: entityName,
+        navigateTo: navigateTo,
+      }).catch(console.error);
+    }
+  }
+}
+
+
 // --- Task Comments Functions ---
 export const addTaskComment = async (
   taskId: string,
@@ -1014,6 +1057,21 @@ export const addTaskComment = async (
     await set(newCommentRef, newComment);
     const taskRef = dbRef(db, `tasks/${taskId}/commentCount`);
     await set(taskRef, increment(1));
+
+    // Fetch task details for mention notification
+    const taskData = await getTaskById(taskId);
+    const allUsers = await getUsers();
+    if (taskData) {
+      parseMentionsAndNotify(
+        text,
+        allUsers,
+        { id: userId, name: userName, email: '', avatarUrl: userAvatarUrl, roles: [] }, // Construct a partial current user for the helper
+        'task',
+        taskId,
+        taskData.title,
+        `/projects/${taskData.projectId}`
+      ).catch(console.error);
+    }
 
     const commentSnapshot = await get(newCommentRef);
     if (commentSnapshot.exists()) {
@@ -1204,6 +1262,23 @@ export const getLeads = async (): Promise<Lead[]> => {
   }
 };
 
+export const getLeadById = async (leadId: string): Promise<Lead | undefined> => {
+  const leadRef = dbRef(db, `crm/leads/${leadId}`);
+  try {
+    const snapshot = await get(leadRef);
+    if (snapshot.exists()) {
+      return { id: leadId, ...snapshot.val(), projectIds: snapshot.val().projectIds || [] } as Lead;
+    }
+    return undefined;
+  } catch (error: any) {
+    console.error(`Error fetching lead ${leadId} from RTDB:`, error);
+     if (error.code === 'PERMISSION_DENIED') {
+      console.error(`RTDB Permission denied fetching lead ${leadId}.`);
+    }
+  }
+  return undefined;
+};
+
 export const updateLead = async (
   leadId: string,
   updates: Partial<Omit<Lead, 'id' | 'createdAt'>>,
@@ -1276,6 +1351,9 @@ export const updateMultipleLeadsStatus = async (
   const updates: Record<string, any> = {};
   leadIds.forEach(id => {
     updates[`/crm/leads/${id}/status`] = newStatus;
+    // For bulk updates, we are not automatically updating lastContactDate/By
+    // This could be added if needed, but might require fetching each lead first
+    // or a more complex multi-path update if we want to set the same date for all.
   });
   try {
     await update(dbRef(db), updates);
@@ -1317,6 +1395,21 @@ export const addLeadComment = async (
       lastContactDate: serverTimestamp(),
       lastContactBy: userId,
     });
+
+    // Fetch lead details for mention notification
+    const leadData = await getLeadById(leadId);
+    const allUsers = await getUsers();
+    if (leadData) {
+      parseMentionsAndNotify(
+        text,
+        allUsers,
+        { id: userId, name: userName, email: '', avatarUrl: userAvatarUrl, roles: [] }, // Construct a partial current user for the helper
+        'lead',
+        leadId,
+        leadData.clientName,
+        `/crm` // Could be lead specific page in future
+      ).catch(console.error);
+    }
 
     const commentSnapshot = await get(newCommentRef);
     if (commentSnapshot.exists()) {
@@ -1384,7 +1477,7 @@ export const addProjectDocumentMetadata = async (
   await set(newDocRef, docPayload);
   console.log(`[addProjectDocumentMetadata] Initial metadata saved. Doc ID: ${newDocId}`);
 
-
+  // Call Google Apps Script
   try {
     const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
     const siteSettings = siteSettingsSnapshot.exists() ? siteSettingsSnapshot.val() as SiteSettings : null;
@@ -1393,13 +1486,12 @@ export const addProjectDocumentMetadata = async (
     const payloadToAppsScript = {
       projectId: projectId,
       categoryId: categoryId,
-      documentId: newDocId, // This is the Firebase key of the metadata record
-      fileName: documentData.fileName.trim(),
+      documentId: newDocId, 
+      fileName: docPayload.fileName,
       description: docPayload.description || "", 
     };
 
     console.log("[addProjectDocumentMetadata] Payload to send to Apps Script:", JSON.stringify(payloadToAppsScript));
-
 
     if (appsScriptUrl) {
       console.log("[addProjectDocumentMetadata] Calling Apps Script. URL:", appsScriptUrl);
@@ -1431,6 +1523,7 @@ export const addProjectDocumentMetadata = async (
             await update(newDocRef, { status: "failed_gdrive_creation", error: scriptErrorMessage });
             throw new Error(`Google Apps Script reported an error during document creation: ${scriptErrorMessage}. Check browser console for more.`);
         }
+        // Assuming Apps Script updates Firebase with downloadURL and status: "completed"
         console.log("[addProjectDocumentMetadata] Apps Script call successful. Script should update Firebase with the real link and status.");
       }
     } else {
@@ -1440,25 +1533,29 @@ export const addProjectDocumentMetadata = async (
     }
   } catch (error: any) {
     let errorDetails: string;
-     if (error.name === 'TypeError' && error.message.toLowerCase().includes('failed to fetch')) {
-        errorDetails = "[addProjectDocumentMetadata] 'Failed to fetch' error. This is a NETWORK or CORS issue. \n" +
-            "IMPERATIVE: CHECK THESE ON YOUR GOOGLE APPS SCRIPT:\n" +
-            "1. Web App DEPLOYMENT -> 'Who has access': MUST BE 'Anyone' or 'Anyone, even anonymous'.\n" +
-            "2. Code.gs -> 'doPost(e)' function: MUST RETURN 'Access-Control-Allow-Origin' header. Example: output.setHeader('Access-Control-Allow-Origin', '*');\n" +
-            "3. DEPLOYMENT: After ANY Code.gs change, you MUST deploy a NEW VERSION of the web app.\n" +
-            "4. EXECUTION LOGS: Check Google Apps Script Execution Logs for server-side errors when called from your website.\n" +
-            "5. URL: Verify the Web App URL in Site Settings is the correct '/exec' URL from the LATEST deployment.";
-        console.error(errorDetails); 
-    } else {
-      errorDetails = `Client-side error during Apps Script call: ${String(error.message || error).substring(0,200)}`;
-      console.error("[addProjectDocumentMetadata] CRITICAL: Error during Apps Script call or processing: ", error); 
-    }
-    try {
-      await update(newDocRef, { status: "failed_gdrive_creation", error: errorDetails });
-    } catch (updateError) {
-      console.error("[addProjectDocumentMetadata] Failed to update error status in Firebase after fetch error:", updateError);
-    }
-     throw new Error(`Failed to process document creation via Apps Script. Please check browser console for detailed steps to diagnose potential Apps Script issues. Client error: ${errorDetails}`);
+    if (error.name === 'TypeError' && error.message.toLowerCase().includes('failed to fetch')) {
+       errorDetails = "[addProjectDocumentMetadata] 'Failed to fetch' error. This is a NETWORK or CORS issue. \n" +
+           "IMPERATIVE: CHECK THESE ON YOUR GOOGLE APPS SCRIPT:\n" +
+           "1. Web App DEPLOYMENT -> 'Who has access': MUST BE 'Anyone' or 'Anyone, even anonymous'.\n" +
+           "2. Code.gs -> 'doPost(e)' function: MUST RETURN 'Access-Control-Allow-Origin' header. Example: output.setHeader('Access-Control-Allow-Origin', '*');\n" +
+           "3. DEPLOYMENT: After ANY Code.gs change, you MUST deploy a NEW VERSION of the web app.\n" +
+           "4. EXECUTION LOGS: Check Google Apps Script Execution Logs for server-side errors when called from your website.\n" +
+           "5. URL: Verify the Web App URL in Site Settings is the correct '/exec' URL from the LATEST deployment.";
+       console.error(errorDetails); 
+        if (typeof toast === 'function') { // Check if toast is available (it won't be in this file)
+            // This toast call is problematic here, UI feedback should be in UI components.
+            // Consider returning an error object or throwing to be caught by UI.
+        }
+   } else {
+     errorDetails = `Client-side error during Apps Script call: ${String(error.message || error).substring(0,200)}`;
+     console.error("[addProjectDocumentMetadata] CRITICAL: Error during Apps Script call or processing: ", error); 
+   }
+   try {
+     await update(newDocRef, { status: "failed_gdrive_creation", error: errorDetails });
+   } catch (updateError) {
+     console.error("[addProjectDocumentMetadata] Failed to update error status in Firebase after fetch error:", updateError);
+   }
+    throw new Error(`Failed to process document creation. Error: ${errorDetails.substring(0, 150)}... Check browser console for full diagnostic steps.`);
   }
 
   const snapshot = await get(newDocRef);

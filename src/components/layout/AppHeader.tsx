@@ -2,13 +2,13 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2 } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { ref as dbRef, onValue, off, serverTimestamp } from "firebase/database";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { AppLogo } from "@/components/AppLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -381,8 +381,10 @@ export function AppHeader() {
   const handleNotificationItemClick = (notification: AppUserNotification) => {
     handleViewNotification(notification); 
 
-    if (notification.navigateTo && notification.navigateTo !== '#' && notification.type !== 'new_user_registration') {
-      router.push(notification.navigateTo);
+    if (notification.navigateTo && notification.navigateTo !== '#') {
+      if (notification.type !== 'new_user_registration' || (notification.type === 'new_user_registration' && isCEO) ) {
+         router.push(notification.navigateTo);
+      }
     }
   };
 
@@ -421,6 +423,9 @@ export function AppHeader() {
         return <ListChecks className="h-4 w-4 mr-1.5 text-red-500" />;
       case 'task_due_soon':
         return <Clock className="h-4 w-4 mr-1.5 text-yellow-500" />;
+      case 'task_comment_mention':
+      case 'lead_comment_mention':
+        return <AtSign className="h-4 w-4 mr-1.5 text-teal-500" />;
       default:
         return <Bell className="h-4 w-4 mr-1.5 text-muted-foreground" />;
     }
@@ -446,7 +451,7 @@ export function AppHeader() {
         ))}
       </nav>
       
-      {/* Mobile: Hamburger Menu - Hidden on md and larger screens */}
+      {/* Mobile: AppLogo - Appears here instead of SheetTrigger if preferred */}
       <div className="md:hidden">
          <AppLogo />
       </div>
@@ -606,4 +611,3 @@ export function AppHeader() {
     </>
   );
 }
-
