@@ -296,7 +296,7 @@ export default function UserManagementPage() {
         <CardDescription>Manage roles and accounts for users in {siteConfig.name}.</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="overflow-x-auto"> {/* Added overflow-x-auto here */}
+        <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -321,7 +321,7 @@ export default function UserManagementPage() {
                         <AvatarFallback>{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
                       </Avatar>
                       <span className="font-medium">{user.name}</span>
-                      {user.roles?.includes('CEO') && user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" title="Primary CEO Account"/>}
+                      {(user.email === CEO_EMAIL && user.roles?.includes('CEO')) && <ShieldCheck className="h-5 w-5 text-primary" title="Primary CEO Account"/>}
                     </div>
                   </TableCell>
                   <TableCell>{user.email}</TableCell>
@@ -363,7 +363,7 @@ export default function UserManagementPage() {
                                   }
                                   handleRolesChange(user.id, newRoles);
                                 }}
-                                disabled={updatingRolesForUserId === user.id}
+                                disabled={updatingRolesForUserId === user.id || (user.email === CEO_EMAIL && role === 'CEO' && user.roles?.includes('CEO') && user.roles.length === 1)}
                               />
                               <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
                                 {role}
@@ -372,7 +372,17 @@ export default function UserManagementPage() {
                           </DropdownMenuItem>
                         ))}
                         <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => handleRolesChange(user.id, [])} className="text-destructive focus:text-destructive">
+                          <DropdownMenuItem 
+                            onSelect={() => {
+                                if (user.email === CEO_EMAIL) {
+                                     toast({title: "Action Restricted", description: "CEO role cannot be entirely removed for the primary CEO account.", variant: "destructive"});
+                                } else {
+                                    handleRolesChange(user.id, []);
+                                }
+                            }} 
+                            className="text-destructive focus:text-destructive"
+                            disabled={user.email === CEO_EMAIL && user.roles?.includes('CEO') && user.roles.length === 1}
+                           >
                             Clear All Roles
                           </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -380,7 +390,7 @@ export default function UserManagementPage() {
                   </TableCell>
                   <TableCell className="text-right">
                     {user.email !== CEO_EMAIL ? (
-                      <div className="flex items-center justify-end space-x-2">
+                      <div className="flex items-center justify-end space-x-0.5">
                         <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit User">
                           <Edit3 className="h-4 w-4" />
                         </Button>
@@ -409,13 +419,13 @@ export default function UserManagementPage() {
 
   const renderAttendanceTab = () => (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
+      <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
         <div>
           <CardTitle>Monthly Attendance Report</CardTitle>
           <CardDescription>View monthly attendance logs for users. Sundays are holidays.</CardDescription>
         </div>
         {monthlyAttendanceData.length > 0 && (
-          <Button variant="outline" size="sm" onClick={handleDownloadReport}>
+          <Button variant="outline" size="sm" onClick={handleDownloadReport} className="w-full md:w-auto">
             <Download className="mr-2 h-4 w-4" />
             Download Report
           </Button>
@@ -437,7 +447,7 @@ export default function UserManagementPage() {
 
         <div className="print-hidden">
           <div className="flex flex-col sm:flex-row gap-4 items-end">
-            <div className="flex-grow space-y-1.5">
+            <div className="flex-grow space-y-1.5 w-full sm:w-auto">
               <Label htmlFor="attendanceUserSelect">Select User</Label>
               <Select 
                 value={selectedUserIdForAttendance} 
@@ -471,7 +481,7 @@ export default function UserManagementPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 w-full sm:w-auto">
               <Label>Select Month</Label>
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
@@ -481,7 +491,7 @@ export default function UserManagementPage() {
                   <PopoverTrigger asChild>
                     <Button
                       variant={"outline"}
-                      className="w-[200px] justify-start text-left font-normal"
+                      className="w-full sm:w-[200px] justify-start text-left font-normal"
                     >
                       <CalendarDays className="mr-2 h-4 w-4" />
                       {format(currentMonth, "MMMM yyyy")}
@@ -552,7 +562,7 @@ export default function UserManagementPage() {
             <Card className="print-no-shadow print-no-border"> 
               <CardHeader className="print-hidden"><CardTitle className="text-lg">Daily Log Summary</CardTitle></CardHeader>
               <CardContent>
-                <div className="overflow-x-auto"> {/* Added overflow-x-auto here */}
+                <div className="overflow-x-auto"> 
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -682,3 +692,5 @@ export default function UserManagementPage() {
     </>
   );
 }
+
+    
