@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users as UsersIcon, ShieldCheck, Edit3, Trash2, CalendarDays, Activity, ChevronLeft, ChevronRight, BarChart3, Download } from "lucide-react"; // Added Download
+import { Loader2, Users as UsersIcon, ShieldCheck, Edit3, Trash2, CalendarDays, Activity, ChevronLeft, ChevronRight, BarChart3, Download } from "lucide-react";
 import { EditUserDialog } from "@/components/admin/EditUserDialog";
 import {
   AlertDialog,
@@ -44,7 +44,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input"; 
 import { ScrollArea } from "@/components/ui/scroll-area"; 
-import { useSiteSettings } from "@/contexts/SiteSettingsContext"; // Added for logo
+import { useSiteSettings } from "@/contexts/SiteSettingsContext"; 
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -58,7 +58,7 @@ interface DailyAttendanceSummary {
 
 export default function UserManagementPage() {
   const { currentUser, loading: authLoading } = useAuth();
-  const { settings: siteSettings } = useSiteSettings(); // Added for logo
+  const { settings: siteSettings } = useSiteSettings(); 
   const router = useRouter();
   const { toast } = useToast();
 
@@ -272,7 +272,6 @@ export default function UserManagementPage() {
       title: "Preparing Report",
       description: "Your report will open in the print dialog. You can save as PDF from there.",
     });
-    // Slight delay to allow toast to show before print dialog blocks UI
     setTimeout(() => {
       window.print();
     }, 500);
@@ -297,107 +296,109 @@ export default function UserManagementPage() {
         <CardDescription>Manage roles and accounts for users in {siteConfig.name}.</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>User</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Current Roles</TableHead>
-              <TableHead>Assign Roles</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((user) => (
-              <TableRow key={user.id}>
-                <TableCell>
-                  <div className="flex items-center space-x-3">
-                    <Avatar className="h-9 w-9">
-                      <AvatarImage
-                        src={user.avatarUrl || undefined}
-                        alt={user.name || "User"}
-                        data-ai-hint={user.dataAiHint || "person"}
-                      />
-                      <AvatarFallback>{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
-                    </Avatar>
-                    <span className="font-medium">{user.name}</span>
-                    {user.roles?.includes('CEO') && user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" title="Primary CEO Account"/>}
-                  </div>
-                </TableCell>
-                <TableCell>{user.email}</TableCell>
-                <TableCell>{(user.roles && user.roles.length > 0) ? user.roles.join(', ') : "Not Assigned"}</TableCell>
-                <TableCell>
-                  <DropdownMenu
-                    open={openDropdowns[user.id] || false}
-                    onOpenChange={(isOpen) => setOpenDropdowns(prev => ({ ...prev, [user.id]: isOpen }))}
-                  >
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className="w-[180px]"
-                        disabled={updatingRolesForUserId === user.id}
-                        onPointerDown={(e) => handleDropdownTriggerPointerDown(e, user.id)}
-                        onPointerMove={handleDropdownTriggerPointerMove}
-                        onPointerUp={(e) => handleDropdownTriggerPointerUp(e, user.id)}
-                      >
-                        {updatingRolesForUserId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                        Select Roles
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-56" align="start">
-                      <DropdownMenuLabel>Assign Roles</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      {ALL_AVAILABLE_ROLES.map((role) => (
-                        <DropdownMenuItem key={role} onSelect={(e) => e.preventDefault()}>
-                          <div className="flex items-center space-x-2 w-full">
-                            <Checkbox
-                              id={`role-${user.id}-${role}`}
-                              checked={user.roles?.includes(role)}
-                              onCheckedChange={(checked) => {
-                                const currentRoles = user.roles || [];
-                                let newRoles: UserRole[];
-                                if (checked) {
-                                  newRoles = [...new Set([...currentRoles, role])]; 
-                                } else {
-                                  newRoles = currentRoles.filter(r => r !== role);
-                                }
-                                handleRolesChange(user.id, newRoles);
-                              }}
-                              disabled={updatingRolesForUserId === user.id}
-                            />
-                            <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
-                              {role}
-                            </Label>
-                          </div>
-                        </DropdownMenuItem>
-                      ))}
-                       <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => handleRolesChange(user.id, [])} className="text-destructive focus:text-destructive">
-                          Clear All Roles
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-                <TableCell className="text-right">
-                  {user.email !== CEO_EMAIL ? (
-                    <div className="flex items-center justify-end space-x-2">
-                      <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit User">
-                        <Edit3 className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(user)} title="Delete User" className="text-destructive hover:text-destructive">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ) : (
-                     <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit CEO Details">
-                        <Edit3 className="h-4 w-4" />
-                      </Button>
-                  )}
-                </TableCell>
+        <div className="overflow-x-auto"> {/* Added overflow-x-auto here */}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>User</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Current Roles</TableHead>
+                <TableHead>Assign Roles</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {users.map((user) => (
+                <TableRow key={user.id}>
+                  <TableCell>
+                    <div className="flex items-center space-x-3">
+                      <Avatar className="h-9 w-9">
+                        <AvatarImage
+                          src={user.avatarUrl || undefined}
+                          alt={user.name || "User"}
+                          data-ai-hint={user.dataAiHint || "person"}
+                        />
+                        <AvatarFallback>{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</AvatarFallback>
+                      </Avatar>
+                      <span className="font-medium">{user.name}</span>
+                      {user.roles?.includes('CEO') && user.email === CEO_EMAIL && <ShieldCheck className="h-5 w-5 text-primary" title="Primary CEO Account"/>}
+                    </div>
+                  </TableCell>
+                  <TableCell>{user.email}</TableCell>
+                  <TableCell>{(user.roles && user.roles.length > 0) ? user.roles.join(', ') : "Not Assigned"}</TableCell>
+                  <TableCell>
+                    <DropdownMenu
+                      open={openDropdowns[user.id] || false}
+                      onOpenChange={(isOpen) => setOpenDropdowns(prev => ({ ...prev, [user.id]: isOpen }))}
+                    >
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          className="w-[180px]"
+                          disabled={updatingRolesForUserId === user.id}
+                          onPointerDown={(e) => handleDropdownTriggerPointerDown(e, user.id)}
+                          onPointerMove={handleDropdownTriggerPointerMove}
+                          onPointerUp={(e) => handleDropdownTriggerPointerUp(e, user.id)}
+                        >
+                          {updatingRolesForUserId === user.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                          Select Roles
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent className="w-56" align="start">
+                        <DropdownMenuLabel>Assign Roles</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        {ALL_AVAILABLE_ROLES.map((role) => (
+                          <DropdownMenuItem key={role} onSelect={(e) => e.preventDefault()}>
+                            <div className="flex items-center space-x-2 w-full">
+                              <Checkbox
+                                id={`role-${user.id}-${role}`}
+                                checked={user.roles?.includes(role)}
+                                onCheckedChange={(checked) => {
+                                  const currentRoles = user.roles || [];
+                                  let newRoles: UserRole[];
+                                  if (checked) {
+                                    newRoles = [...new Set([...currentRoles, role])]; 
+                                  } else {
+                                    newRoles = currentRoles.filter(r => r !== role);
+                                  }
+                                  handleRolesChange(user.id, newRoles);
+                                }}
+                                disabled={updatingRolesForUserId === user.id}
+                              />
+                              <Label htmlFor={`role-${user.id}-${role}`} className="font-normal flex-grow cursor-pointer">
+                                {role}
+                              </Label>
+                            </div>
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => handleRolesChange(user.id, [])} className="text-destructive focus:text-destructive">
+                            Clear All Roles
+                          </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {user.email !== CEO_EMAIL ? (
+                      <div className="flex items-center justify-end space-x-2">
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit User">
+                          <Edit3 className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(user)} title="Delete User" className="text-destructive hover:text-destructive">
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(user)} title="Edit CEO Details">
+                          <Edit3 className="h-4 w-4" />
+                        </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </CardContent>
     </Card>
   );
@@ -421,7 +422,6 @@ export default function UserManagementPage() {
         )}
       </CardHeader>
       <CardContent className="space-y-6" id="attendance-report-content">
-        {/* This section is for the print layout */}
         <div className="print-only hidden">
           <div className="flex items-center justify-between mb-4">
             {siteSettings?.logoUrl && (
@@ -435,7 +435,6 @@ export default function UserManagementPage() {
           </div>
         </div>
 
-        {/* This is the interactive UI section */}
         <div className="print-hidden">
           <div className="flex flex-col sm:flex-row gap-4 items-end">
             <div className="flex-grow space-y-1.5">
@@ -521,12 +520,12 @@ export default function UserManagementPage() {
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
         ) : monthlyAttendanceData.length > 0 ? (
-          <div className="space-y-6 mt-6"> {/* Added mt-6 for spacing */}
+          <div className="space-y-6 mt-6"> 
             <h3 className="text-xl font-semibold text-center print-hidden">
               Attendance for {users.find(u => u.id === selectedUserIdForAttendance)?.name} - {format(currentMonth, "MMMM yyyy")}
             </h3>
             
-            <Card className="print-no-shadow print-no-border"> {/* Graph Section */}
+            <Card className="print-no-shadow print-no-border"> 
               <CardHeader className="print-hidden">
                 <CardTitle className="text-lg flex items-center">
                   <BarChart3 className="mr-2 h-5 w-5 text-primary"/> Presence Overview
@@ -534,7 +533,7 @@ export default function UserManagementPage() {
               </CardHeader>
               <CardContent className="h-[300px] p-2">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}> {/* Adjusted left margin */}
+                  <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}> 
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                     <YAxis allowDecimals={false} tickFormatter={(value) => (value === 1 ? 'Present' : 'Absent')} ticks={[0,1]} domain={[0,1]}/>
@@ -550,37 +549,39 @@ export default function UserManagementPage() {
               </CardContent>
             </Card>
 
-            <Card className="print-no-shadow print-no-border"> {/* Daily Summary Table */}
+            <Card className="print-no-shadow print-no-border"> 
               <CardHeader className="print-hidden"><CardTitle className="text-lg">Daily Log Summary</CardTitle></CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Day</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-center">Log Events</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {monthlyAttendanceData.map(summary => (
-                      <TableRow key={summary.date.toISOString()}>
-                        <TableCell>{format(summary.date, "MMM dd, yyyy")}</TableCell>
-                        <TableCell>{format(summary.date, "EEEE")}</TableCell>
-                        <TableCell>
-                          {summary.isSunday ? (
-                            <Badge variant="secondary" className="bg-gray-300 text-gray-700">Holiday</Badge>
-                          ) : summary.isPresent ? (
-                            <Badge variant="default" className="bg-green-500 hover:bg-green-600">Present</Badge>
-                          ) : (
-                            <Badge variant="destructive">Absent</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-center">{summary.isSunday ? "-" : summary.logCount}</TableCell>
+                <div className="overflow-x-auto"> {/* Added overflow-x-auto here */}
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Day</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-center">Log Events</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {monthlyAttendanceData.map(summary => (
+                        <TableRow key={summary.date.toISOString()}>
+                          <TableCell>{format(summary.date, "MMM dd, yyyy")}</TableCell>
+                          <TableCell>{format(summary.date, "EEEE")}</TableCell>
+                          <TableCell>
+                            {summary.isSunday ? (
+                              <Badge variant="secondary" className="bg-gray-300 text-gray-700">Holiday</Badge>
+                            ) : summary.isPresent ? (
+                              <Badge variant="default" className="bg-green-500 hover:bg-green-600">Present</Badge>
+                            ) : (
+                              <Badge variant="destructive">Absent</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center">{summary.isSunday ? "-" : summary.logCount}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </CardContent>
             </Card>
             
@@ -623,7 +624,6 @@ export default function UserManagementPage() {
           .print-no-border {
              border: none !important;
           }
-          /* Add any other print-specific styles here */
         }
       `}</style>
       <div className="container mx-auto py-8">
@@ -633,7 +633,7 @@ export default function UserManagementPage() {
           </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-2 mb-4 print-hidden">
+          <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 mb-4 print-hidden">
             <TabsTrigger value="userList">
               <UsersIcon className="mr-2 h-4 w-4" /> User List
             </TabsTrigger>
@@ -682,4 +682,3 @@ export default function UserManagementPage() {
     </>
   );
 }
-

@@ -14,7 +14,7 @@ import type { Lead, LeadStatus, User, Project, Group } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
 import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
 import { LeadCommentsDialog } from "@/components/crm/LeadCommentsDialog";
@@ -63,7 +63,7 @@ interface ColumnConfig {
 }
 
 const DEFAULT_COLUMN_CONFIGS: ColumnConfig[] = [
-  { key: 'select', label: '', defaultVisible: true, alwaysVisible: true, className: "w-[50px]" },
+  { key: 'select', label: '', defaultVisible: true, alwaysVisible: true, className: "w-[50px] sticky left-0 bg-card z-10" },
   { key: 'leadIndex', label: 'Lead ID', defaultVisible: true, className: "w-[100px]" },
   { key: 'clientName', label: 'Client Name', defaultVisible: true, className: "min-w-[150px]" },
   { key: 'companyName', label: 'Company', defaultVisible: true, className: "min-w-[150px]" },
@@ -220,7 +220,7 @@ export default function CrmPage() {
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData(); // Refetch on error to maintain consistency
+      fetchData(); 
     } finally {
       setUpdatingStatusLeadId(null);
     }
@@ -235,11 +235,16 @@ export default function CrmPage() {
         return newOrderedColumns; 
       }
       
-      const targetIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
+      let targetIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
       
-      if (newOrderedColumns[targetIndex].key === 'select') {
-        if (direction === 'up' && targetIndex === 0) return newOrderedColumns; 
+      // Skip over the 'select' column if it's the first column and trying to move up past it
+      if (newOrderedColumns[targetIndex].key === 'select' && direction === 'up' && targetIndex === 0 && actualIndex === 1) {
+         return newOrderedColumns; // Can't move before select
       }
+      if (newOrderedColumns[actualIndex].key === 'select' && direction === 'down' && actualIndex === 0 && targetIndex === 1) {
+         return newOrderedColumns; // Can't move select down from first position directly like this
+      }
+
 
       const temp = newOrderedColumns[actualIndex];
       newOrderedColumns[actualIndex] = newOrderedColumns[targetIndex];
@@ -380,7 +385,7 @@ export default function CrmPage() {
         if (!lead.projectIds || lead.projectIds.length === 0) return '-';
         return (
           <div className="flex flex-col space-y-1">
-            {[...(lead.projectIds || [])].reverse().map(pid => { // Reverse for display
+            {[...(lead.projectIds || [])].reverse().map(pid => { 
               const projectName = projectMap.get(pid);
               return projectName ? (
                 <Link key={pid} href={`/projects/${pid}`} className="text-xs text-primary hover:underline truncate" title={projectName}>
@@ -424,7 +429,7 @@ export default function CrmPage() {
             )}
             <div className="flex flex-col">
                 <span>
-                    {lead.lastContactDate ? format(new Date(lead.lastContactDate), "PP") : '-'}
+                    {lead.lastContactDate ? format(parseISO(lead.lastContactDate), "PP") : '-'}
                 </span>
                 {contactUser && (
                     <span className="text-xs text-muted-foreground">
@@ -459,12 +464,12 @@ export default function CrmPage() {
               <p>No leads found in this category.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto"> {/* Added overflow-x-auto here */}
               <Table>
                 <TableHeader>
                   <TableRow>
                     {displayedColumns.map(colConfig => (
-                      <TableHead key={colConfig.key} className={cn("whitespace-nowrap", colConfig.className)}>
+                      <TableHead key={colConfig.key} className={cn("whitespace-nowrap", colConfig.className, colConfig.key === 'select' && "sticky left-0 bg-card z-10")}>
                         {colConfig.key === 'select' ? (
                           <Checkbox
                             checked={isAllSelectedForTab}
@@ -475,18 +480,18 @@ export default function CrmPage() {
                         ) : colConfig.label}
                       </TableHead>
                     ))}
-                    <TableHead className="text-right whitespace-nowrap w-[150px]">Actions</TableHead>
+                    <TableHead className="text-right whitespace-nowrap w-[150px] sticky right-0 bg-card z-10">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {leadsForTab.map((lead, leadIndex) => (
                     <TableRow key={lead.id} data-state={selectedLeadIds.includes(lead.id) ? "selected" : ""}>
                       {displayedColumns.map(colConfig => (
-                        <TableCell key={`${lead.id}-${colConfig.key}`} className={cn(colConfig.className)}>
+                        <TableCell key={`${lead.id}-${colConfig.key}`} className={cn(colConfig.className, colConfig.key === 'select' && "sticky left-0 bg-card z-10")}>
                           {renderCellContent(lead, colConfig.key, leadIndex, tabKey)}
                         </TableCell>
                       ))}
-                      <TableCell className="text-right">
+                      <TableCell className="text-right sticky right-0 bg-card z-10">
                         <div className="flex items-center justify-end gap-0.5">
                           {canCurrentUserCreateProject && (lead.status === "Customer" || lead.status === "Deal Closed") && (
                               <Button variant="ghost" size="icon" onClick={() => handleOpenCreateProjectForLeadDialog(lead)} title={`Create Project for ${lead.clientName}`}>
@@ -528,12 +533,12 @@ export default function CrmPage() {
   return (
     <>
       <div className="container mx-auto py-8">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
           <div className="flex items-center space-x-3">
             <Briefcase className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold tracking-tight">CRM - Leads & Customers</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2"> {/* Changed to flex-wrap */}
             {selectedLeadIds.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -576,34 +581,41 @@ export default function CrmPage() {
                 <DropdownMenuSeparator />
                 {orderedColumns
                   .filter(col => col.key !== 'select') 
-                  .map((column, index, arr) => (
-                  <DropdownMenuItem key={column.key} onSelect={(e) => e.preventDefault()} className="focus:bg-transparent p-1">
-                    <div className="flex items-center justify-between w-full gap-1">
-                      <div className="flex items-center flex-grow">
-                        <Checkbox
-                          id={`col-toggle-${column.key}`}
-                          checked={visibleColumns[column.key]}
-                          onCheckedChange={(checked) =>
-                            setVisibleColumns((prev) => ({ ...prev, [column.key]: !!checked }))
-                          }
-                          className="mr-2 ml-1"
-                          disabled={column.alwaysVisible}
-                        />
-                        <Label htmlFor={`col-toggle-${column.key}`} className="text-sm font-normal cursor-pointer flex-grow truncate" title={column.label}>
-                          {column.label}
-                        </Label>
-                      </div>
-                      <div className="flex items-center space-x-0.5 shrink-0">
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'up')} disabled={index === 0} title="Move up">
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'down')} disabled={index === arr.length -1} title="Move down">
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
-                ))}
+                  .map((column, index) => {
+                    // Determine if current column is the first or last non-fixed column
+                    const nonFixedColumns = orderedColumns.filter(c => c.key !== 'select');
+                    const isFirstNonFixed = nonFixedColumns.length > 0 && column.key === nonFixedColumns[0].key;
+                    const isLastNonFixed = nonFixedColumns.length > 0 && column.key === nonFixedColumns[nonFixedColumns.length - 1].key;
+                    
+                    return (
+                      <DropdownMenuItem key={column.key} onSelect={(e) => e.preventDefault()} className="focus:bg-transparent p-1">
+                        <div className="flex items-center justify-between w-full gap-1">
+                          <div className="flex items-center flex-grow">
+                            <Checkbox
+                              id={`col-toggle-${column.key}`}
+                              checked={visibleColumns[column.key]}
+                              onCheckedChange={(checked) =>
+                                setVisibleColumns((prev) => ({ ...prev, [column.key]: !!checked }))
+                              }
+                              className="mr-2 ml-1"
+                              disabled={column.alwaysVisible}
+                            />
+                            <Label htmlFor={`col-toggle-${column.key}`} className="text-sm font-normal cursor-pointer flex-grow truncate" title={column.label}>
+                              {column.label}
+                            </Label>
+                          </div>
+                          <div className="flex items-center space-x-0.5 shrink-0">
+                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'up')} disabled={isFirstNonFixed || column.key === 'select'} title="Move up">
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveColumn(column.key, 'down')} disabled={isLastNonFixed || column.key === 'select'} title="Move down">
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      </DropdownMenuItem>
+                    );
+                  })}
               </DropdownMenuContent>
             </DropdownMenu>
             <Button variant="default" onClick={() => setIsAddLeadDialogOpen(true)}>
@@ -657,7 +669,7 @@ export default function CrmPage() {
             setIsCreateProjectForLeadDialogOpen(false);
             setLeadToCreateProjectFor(null);
           }}
-          onProjectCreatedForLead={handleLeadAddedOrUpdated} // Refreshes lead data to show linked project
+          onProjectCreatedForLead={handleLeadAddedOrUpdated} 
           lead={leadToCreateProjectFor}
           currentUser={currentUser}
         />
