@@ -3,11 +3,15 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  avatarUrl?: string | null; 
+  avatarUrl?: string | null;
   roles?: ('CEO' | 'CGO' | 'CTO' | 'Developer' | 'CRM Manager')[];
   dataAiHint?: string;
   createdBy?: string;
 }
+
+export type UserRole = (typeof ALL_AVAILABLE_ROLES)[number]; // Define UserRole from available roles
+export const ALL_AVAILABLE_ROLES = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager'] as const;
+
 
 export type GroupMemberAccess = 'all' | 'selected' | 'only_me';
 
@@ -34,7 +38,7 @@ export interface Project {
   members: string[];
   columns?: ProjectColumn[];
   createdBy?: string;
-  docCategoryAccess?: Record<string, ('CGO' | 'CTO' | 'Developer' | 'CRM Manager')[]>;
+  docCategoryAccess?: Record<string, UserRole[]>;
   createdAt?: number;
   dueDate?: string | null;
 }
@@ -147,13 +151,13 @@ export interface ProjectDocument {
   projectId: string;
   categoryId: string;
   fileName: string;
-  downloadURL: string; 
-  description?: string | null; // Allow null
+  downloadURL: string;
+  description?: string | null;
   uploadedBy: string;
   uploadedByName: string;
   uploadedAt: number;
-  fileType?: string; 
-  fileSize?: number; 
+  fileType?: string;
+  fileSize?: number;
   gDriveFileId?: string;
   status?: 'processing' | 'completed' | 'failed_gdrive_creation' | 'pending_configuration';
   error?: string;
@@ -162,7 +166,8 @@ export interface ProjectDocument {
 export interface NotificationSetting {
   type: UserNotificationType;
   label: string;
-  enabled: boolean;
+  // enabled: boolean; // Replaced by allowedRoles
+  allowedRoles: UserRole[];
 }
 
 export interface SiteSettings {

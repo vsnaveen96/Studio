@@ -11,10 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Checkbox } from "@/components/ui/checkbox"; // Import Checkbox
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot, Music2 } from "lucide-react";
-import type { NotificationSetting } from "@/types";
-import { Switch } from "@/components/ui/switch";
+import { Loader2, Settings as SettingsIcon, ImageUp, Trash2, UploadCloud, Link2, Tv2, BellDot, Music2, UserCheck } from "lucide-react"; // Added UserCheck
+import type { NotificationSetting, UserRole } from "@/types"; // Added UserRole
+import { ALL_AVAILABLE_ROLES } from "@/types"; // Import all available roles
 import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
 
 
@@ -24,12 +25,12 @@ const MAX_TONE_SIZE_CHARS = 67000; // Approx 50KB for base64 audio
 
 export default function SiteSettingsPage() {
   const { currentUser, loading: authLoading } = useAuth();
-  const { 
-    settings, 
-    loadingSettings, 
-    updateLogoUrl, 
-    updateGoogleDriveDocFolderUrl, 
-    updateAppsScriptWebAppUrl, 
+  const {
+    settings,
+    loadingSettings,
+    updateLogoUrl,
+    updateGoogleDriveDocFolderUrl,
+    updateAppsScriptWebAppUrl,
     updateNotificationSettings,
     updateGlobalNotificationTone
   } = useSiteSettings();
@@ -70,9 +71,13 @@ export default function SiteSettingsPage() {
       setLogoPreview(settings.logoUrl || null);
       setGoogleDriveUrl(settings.googleDriveDocFolderUrl || "");
       setAppsScriptUrl(settings.appsScriptWebAppUrl || "");
+      
+      // Ensure default notification settings are merged correctly with saved ones
       const mergedSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
         const savedSetting = settings.notificationSettings?.find(s => s.type === defaultSetting.type);
-        return savedSetting ? { ...defaultSetting, ...savedSetting } : defaultSetting;
+        return savedSetting 
+          ? { ...defaultSetting, ...savedSetting, allowedRoles: savedSetting.allowedRoles || defaultSetting.allowedRoles || [] } 
+          : { ...defaultSetting, allowedRoles: defaultSetting.allowedRoles || [] };
       });
       setCurrentNotificationSettings(mergedSettings);
       setCurrentToneFileName(settings.globalNotificationToneFileName || null);
@@ -80,7 +85,7 @@ export default function SiteSettingsPage() {
       setLogoPreview(null);
       setGoogleDriveUrl("");
       setAppsScriptUrl("");
-      setCurrentNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS);
+      setCurrentNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []})));
       setCurrentToneFileName(null);
     }
     setStagedLogoBase64(null);
@@ -92,7 +97,7 @@ export default function SiteSettingsPage() {
     if (toneFileInputRef.current) {
         toneFileInputRef.current.value = "";
     }
-    setHasNotificationSettingsChanged(false); 
+    setHasNotificationSettingsChanged(false);
   }, [settings, loadingSettings]);
 
 
@@ -121,10 +126,10 @@ export default function SiteSettingsPage() {
               </>
             ),
             variant: "destructive",
-            duration: Infinity, 
+            duration: Infinity,
           });
           setStagedLogoBase64(null);
-          setLogoPreview(settings?.logoUrl || null); 
+          setLogoPreview(settings?.logoUrl || null);
           if (logoFileInputRef.current) {
             logoFileInputRef.current.value = "";
           }
@@ -168,9 +173,9 @@ export default function SiteSettingsPage() {
       }
       await updateLogoUrl(stagedLogoBase64);
       toast({ title: "Logo Updated", description: "The site logo has been changed." });
-      setStagedLogoBase64(null); 
+      setStagedLogoBase64(null);
       if (logoFileInputRef.current) {
-        logoFileInputRef.current.value = ""; 
+        logoFileInputRef.current.value = "";
       }
     } catch (error) {
       // Error toast is handled within updateLogoUrl
@@ -178,7 +183,7 @@ export default function SiteSettingsPage() {
       setIsSubmittingLogo(false);
     }
   };
-  
+
   const handleClearLogo = async () => {
     if (!currentUser || currentUser.email !== CEO_EMAIL) {
       toast({ title: "Error", description: "Unauthorized action.", variant: "destructive" });
@@ -190,9 +195,9 @@ export default function SiteSettingsPage() {
     }
     setIsSubmittingLogo(true);
     try {
-      await updateLogoUrl(null); 
+      await updateLogoUrl(null);
       toast({ title: "Logo Cleared", description: "The site logo has been removed." });
-      setLogoPreview(null); 
+      setLogoPreview(null);
       setStagedLogoBase64(null);
       if (logoFileInputRef.current) {
         logoFileInputRef.current.value = "";
@@ -296,14 +301,22 @@ export default function SiteSettingsPage() {
     }
   };
 
-  const handleNotificationSettingChange = (type: NotificationSetting['type'], enabled: boolean) => {
+  const handleAllowedRolesChange = (type: NotificationSetting['type'], role: UserRole, checked: boolean) => {
     setCurrentNotificationSettings(prevSettings =>
-      prevSettings.map(setting =>
-        setting.type === type ? { ...setting, enabled } : setting
-      )
+      prevSettings.map(setting => {
+        if (setting.type === type) {
+          const currentRoles = setting.allowedRoles || [];
+          const newRoles = checked
+            ? [...new Set([...currentRoles, role])] // Add role, ensure uniqueness
+            : currentRoles.filter(r => r !== role); // Remove role
+          return { ...setting, allowedRoles: newRoles };
+        }
+        return setting;
+      })
     );
     setHasNotificationSettingsChanged(true);
   };
+
 
   const handleSaveNotificationSettings = async () => {
     if (!currentUser || currentUser.email !== CEO_EMAIL) {
@@ -312,7 +325,12 @@ export default function SiteSettingsPage() {
     }
     setIsSubmittingNotificationSettings(true);
     try {
-      await updateNotificationSettings(currentNotificationSettings);
+      // Ensure all settings have allowedRoles as an array, even if empty
+      const settingsToSave = currentNotificationSettings.map(s => ({
+        ...s,
+        allowedRoles: s.allowedRoles || []
+      }));
+      await updateNotificationSettings(settingsToSave);
       toast({ title: "Notification Settings Updated", description: "Your notification preferences have been saved." });
       setHasNotificationSettingsChanged(false);
     } catch (error) {
@@ -448,7 +466,7 @@ export default function SiteSettingsPage() {
                     className="text-sm"
                   />
                   <p className="text-xs text-muted-foreground">
-                      Current logo: 
+                      Current logo:
                       {logoPreview ? (
                           <span className="ml-2 inline-block p-1 border rounded-md bg-muted align-middle">
                               <Image src={logoPreview} alt="Current Logo Preview" width={40} height={40} className="h-10 w-auto object-contain"/>
@@ -459,18 +477,18 @@ export default function SiteSettingsPage() {
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <Button 
-                      onClick={handleSaveLogo} 
-                      disabled={isSubmittingLogo || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl} 
+                  <Button
+                      onClick={handleSaveLogo}
+                      disabled={isSubmittingLogo || !stagedLogoBase64 || stagedLogoBase64 === settings?.logoUrl}
                       className="w-full sm:w-auto"
                   >
                     {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Save New Logo
                   </Button>
-                  <Button 
-                      onClick={handleClearLogo} 
-                      variant="outline" 
-                      disabled={isSubmittingLogo || !settings?.logoUrl} 
+                  <Button
+                      onClick={handleClearLogo}
+                      variant="outline"
+                      disabled={isSubmittingLogo || !settings?.logoUrl}
                       className="w-full sm:w-auto text-destructive hover:text-destructive"
                   >
                     {isSubmittingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -520,18 +538,18 @@ export default function SiteSettingsPage() {
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <Button 
-                      onClick={handleSaveDriveUrl} 
-                      disabled={isSubmittingDriveUrl || googleDriveUrl.trim() === (settings?.googleDriveDocFolderUrl || "").trim()} 
+                  <Button
+                      onClick={handleSaveDriveUrl}
+                      disabled={isSubmittingDriveUrl || googleDriveUrl.trim() === (settings?.googleDriveDocFolderUrl || "").trim()}
                       className="w-full sm:w-auto"
                   >
                     {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Save Drive URL
                   </Button>
-                  <Button 
-                      onClick={handleClearDriveUrl} 
-                      variant="outline" 
-                      disabled={isSubmittingDriveUrl || !settings?.googleDriveDocFolderUrl} 
+                  <Button
+                      onClick={handleClearDriveUrl}
+                      variant="outline"
+                      disabled={isSubmittingDriveUrl || !settings?.googleDriveDocFolderUrl}
                       className="w-full sm:w-auto text-destructive hover:text-destructive"
                   >
                     {isSubmittingDriveUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -581,18 +599,18 @@ export default function SiteSettingsPage() {
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <Button 
-                      onClick={handleSaveAppsScriptUrl} 
-                      disabled={isSubmittingAppsScriptUrl || appsScriptUrl.trim() === (settings?.appsScriptWebAppUrl || "").trim()} 
+                  <Button
+                      onClick={handleSaveAppsScriptUrl}
+                      disabled={isSubmittingAppsScriptUrl || appsScriptUrl.trim() === (settings?.appsScriptWebAppUrl || "").trim()}
                       className="w-full sm:w-auto"
                   >
                     {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Save Web App URL
                   </Button>
-                  <Button 
-                      onClick={handleClearAppsScriptUrl} 
-                      variant="outline" 
-                      disabled={isSubmittingAppsScriptUrl || !settings?.appsScriptWebAppUrl} 
+                  <Button
+                      onClick={handleClearAppsScriptUrl}
+                      variant="outline"
+                      disabled={isSubmittingAppsScriptUrl || !settings?.appsScriptWebAppUrl}
                       className="w-full sm:w-auto text-destructive hover:text-destructive"
                   >
                     {isSubmittingAppsScriptUrl && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -610,11 +628,11 @@ export default function SiteSettingsPage() {
             <AccordionTrigger className="p-6">
               <CardHeader className="p-0">
                 <CardTitle className="flex items-center text-xl">
-                  <BellDot className="mr-2 h-5 w-5 text-primary" />
-                  Notification Preferences
+                  <UserCheck className="mr-2 h-5 w-5 text-primary" /> {/* Changed Icon */}
+                  Notification Role Preferences
                 </CardTitle>
                 <CardDescription className="text-left pt-1">
-                  Enable or disable different types of application notifications.
+                  Define which user roles receive specific types of notifications.
                 </CardDescription>
               </CardHeader>
             </AccordionTrigger>
@@ -622,30 +640,39 @@ export default function SiteSettingsPage() {
               <CardContent className="space-y-4 pt-2">
                 {currentNotificationSettings.length > 0 ? (
                   currentNotificationSettings.map((setting) => (
-                    <div key={setting.type} className="flex items-center justify-between p-3 border rounded-md hover:bg-muted/50">
-                      <Label htmlFor={`notif-enable-${setting.type}`} className="text-sm font-medium cursor-pointer">
+                    <div key={setting.type} className="p-3 border rounded-md hover:bg-muted/50">
+                      <Label className="text-base font-medium mb-2 block">
                         {setting.label}
                       </Label>
-                      <Switch
-                        id={`notif-enable-${setting.type}`}
-                        checked={setting.enabled}
-                        onCheckedChange={(checked) => handleNotificationSettingChange(setting.type, checked)}
-                        disabled={isSubmittingNotificationSettings}
-                        aria-label={`Toggle ${setting.label} notifications`}
-                      />
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2">
+                        {ALL_AVAILABLE_ROLES.map(role => (
+                          <div key={role} className="flex items-center space-x-2">
+                            <Checkbox
+                              id={`notif-role-${setting.type}-${role}`}
+                              checked={(setting.allowedRoles || []).includes(role)}
+                              onCheckedChange={(checked) => handleAllowedRolesChange(setting.type, role, !!checked)}
+                              disabled={isSubmittingNotificationSettings}
+                              aria-label={`Toggle ${role} for ${setting.label}`}
+                            />
+                            <Label htmlFor={`notif-role-${setting.type}-${role}`} className="text-sm font-normal cursor-pointer">
+                              {role}
+                            </Label>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm text-muted-foreground italic">No notification settings available.</p>
+                  <p className="text-sm text-muted-foreground italic">No notification types available to configure.</p>
                 )}
                  <div className="flex justify-end mt-4">
-                    <Button 
-                        onClick={handleSaveNotificationSettings} 
+                    <Button
+                        onClick={handleSaveNotificationSettings}
                         disabled={isSubmittingNotificationSettings || !hasNotificationSettingsChanged}
                         className="w-full sm:w-auto"
                     >
                         {isSubmittingNotificationSettings && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Save Notification Settings
+                        Save Notification Preferences
                     </Button>
                  </div>
               </CardContent>
@@ -685,18 +712,18 @@ export default function SiteSettingsPage() {
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <Button 
-                      onClick={handleSaveTone} 
-                      disabled={isSubmittingTone || !stagedToneBase64 || (stagedToneBase64 === settings?.globalNotificationToneDataUri && stagedToneFileName === settings?.globalNotificationToneFileName)} 
+                  <Button
+                      onClick={handleSaveTone}
+                      disabled={isSubmittingTone || !stagedToneBase64 || (stagedToneBase64 === settings?.globalNotificationToneDataUri && stagedToneFileName === settings?.globalNotificationToneFileName)}
                       className="w-full sm:w-auto"
                   >
                     {isSubmittingTone && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Save New Tone
                   </Button>
-                  <Button 
-                      onClick={handleClearTone} 
-                      variant="outline" 
-                      disabled={isSubmittingTone || !settings?.globalNotificationToneDataUri} 
+                  <Button
+                      onClick={handleClearTone}
+                      variant="outline"
+                      disabled={isSubmittingTone || !settings?.globalNotificationToneDataUri}
                       className="w-full sm:w-auto text-destructive hover:text-destructive"
                   >
                     {isSubmittingTone && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

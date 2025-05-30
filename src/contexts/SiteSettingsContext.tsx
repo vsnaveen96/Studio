@@ -5,10 +5,10 @@ import type { ReactNode } from "react";
 import React, { createContext, useEffect, useState, useCallback, useContext } from "react";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, update } from "firebase/database";
-import type { SiteSettings, NotificationSetting } from "@/types";
+import type { SiteSettings, NotificationSetting, UserRole } from "@/types"; // Added UserRole
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/hooks/useAuth"; 
-import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data"; 
+import { useAuth } from "@/hooks/useAuth";
+import { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/mock-data";
 
 interface SiteSettingsContextType {
   settings: SiteSettings | null;
@@ -26,7 +26,10 @@ const INITIAL_SITE_SETTINGS: SiteSettings = {
   logoUrl: null,
   googleDriveDocFolderUrl: null,
   appsScriptWebAppUrl: null,
-  notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+  notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(setting => ({
+    ...setting,
+    allowedRoles: setting.allowedRoles || [], // Ensure allowedRoles is always an array
+  })),
   globalNotificationToneDataUri: null,
   globalNotificationToneFileName: null,
 };
@@ -35,25 +38,25 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
   const [settings, setSettings] = useState<SiteSettings | null>(INITIAL_SITE_SETTINGS);
   const [loadingSettings, setLoadingSettings] = useState(true);
   const { toast } = useToast();
-  const { currentUser, loading: authLoading } = useAuth(); 
+  const { currentUser, loading: authLoading } = useAuth();
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
 
-    if (authLoading) { 
+    if (authLoading) {
       setLoadingSettings(true);
       return;
     }
-    
+
     const settingsRef = dbRef(db, 'site_settings');
     unsubscribe = onValue(settingsRef, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val() as SiteSettings;
         const mergedNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
             const savedSetting = data.notificationSettings?.find(s => s.type === defaultSetting.type);
-            return savedSetting 
-                ? { ...defaultSetting, ...savedSetting } 
-                : defaultSetting;
+            return savedSetting
+                ? { ...defaultSetting, ...savedSetting, allowedRoles: savedSetting.allowedRoles || defaultSetting.allowedRoles || [] }
+                : { ...defaultSetting, allowedRoles: defaultSetting.allowedRoles || [] };
         });
 
         setSettings({
@@ -65,12 +68,13 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
             globalNotificationToneFileName: data.globalNotificationToneFileName || null,
         });
       } else {
-        setSettings(INITIAL_SITE_SETTINGS); 
+        // If no settings in DB, use initial settings (which now correctly map DEFAULT_NOTIFICATION_SETTINGS)
+        setSettings(INITIAL_SITE_SETTINGS);
       }
       setLoadingSettings(false);
     }, (error: any) => {
       console.error("SiteSettingsContext: Error fetching site settings:", error);
-      if (error.code === 'PERMISSION_DENIED') { 
+      if (error.code === 'PERMISSION_DENIED') {
         toast({
           title: "Settings Access Issue",
           description: "Could not load site settings due to permissions. Logo and other site features might be affected.",
@@ -83,7 +87,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
           variant: "destructive"
         });
       }
-      setSettings(INITIAL_SITE_SETTINGS); 
+      setSettings(INITIAL_SITE_SETTINGS);
       setLoadingSettings(false);
     });
 
@@ -92,10 +96,10 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         unsubscribe();
       }
     };
-  }, [authLoading, toast]); 
+  }, [authLoading, toast]);
 
   const updateLogoUrl = useCallback(async (newLogoUrl: string | null) => {
-    if (!currentUser || currentUser.email !== "ceo@saraswate.com") { // Ensure CEO_EMAIL is used
+    if (!currentUser || currentUser.email !== "ceo@saraswate.com") {
         toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
         throw new Error("Unauthorized");
     }
@@ -105,7 +109,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     } catch (error: any) {
       console.error("SiteSettingsContext: Error updating site logo:", error);
       toast({ title: "Error Updating Logo", description: `Failed to update logo: ${error.message}`, variant: "destructive" });
-      throw error; 
+      throw error;
     }
   }, [toast, currentUser]);
 
@@ -147,7 +151,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     const processedSettings = newSettings.map(s => ({
         type: s.type,
         label: s.label,
-        enabled: s.enabled,
+        allowedRoles: s.allowedRoles || [], // Ensure allowedRoles is an array
     }));
     const updates: Partial<SiteSettings> = { notificationSettings: processedSettings };
     try {
@@ -164,7 +168,7 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
         throw new Error("Unauthorized");
     }
-    const updates: Partial<SiteSettings> = { 
+    const updates: Partial<SiteSettings> = {
         globalNotificationToneDataUri: toneDataUri,
         globalNotificationToneFileName: toneFileName,
     };
@@ -178,10 +182,10 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
   }, [toast, currentUser]);
 
   return (
-    <SiteSettingsContext.Provider value={{ 
-        settings, 
-        loadingSettings, 
-        updateLogoUrl, 
+    <SiteSettingsContext.Provider value={{
+        settings,
+        loadingSettings,
+        updateLogoUrl,
         updateGoogleDriveDocFolderUrl,
         updateAppsScriptWebAppUrl,
         updateNotificationSettings,
