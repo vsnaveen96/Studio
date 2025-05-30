@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -191,6 +191,7 @@ export function AppHeader() {
                 newUserId: serverData.newUserId || serverData.userId, 
                 newUserEmail: serverData.newUserEmail || serverData.email,
                 newUserName: serverData.newUserName || serverData.name,
+                navigateTo: `/admin/user-management`, // Navigate to user management
               } as AppUserNotification;
             }).sort((a, b) => b.timestamp - a.timestamp)
           : [];
@@ -379,13 +380,12 @@ export function AppHeader() {
   };
 
   const handleNotificationItemClick = (notification: AppUserNotification) => {
-    handleViewNotification(notification); 
-
     if (notification.navigateTo && notification.navigateTo !== '#') {
-      if (notification.type !== 'new_user_registration' || (notification.type === 'new_user_registration' && isCEO) ) {
-         router.push(notification.navigateTo);
-      }
+        router.push(notification.navigateTo);
     }
+    // Always open the view dialog, even if navigating, so user can see details if they wish
+    // and for notifications without a navigateTo path.
+    handleViewNotification(notification);
   };
 
   const getNavItems = () => {
@@ -393,12 +393,12 @@ export function AppHeader() {
     const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager' as UserRole) || currentUser.email === CEO_EMAIL);
     
     if (isCEO) {
-        if (!items.some(item => item.href === userManagementNavItem.href)) {
+        if (!items.some(item => item.key === userManagementNavItem.key)) {
             items.push(userManagementNavItem);
         }
     }
     if (canAccessCrmForNav) {
-        if (!items.some(item => item.href === crmNavItem.href)) {
+        if (!items.some(item => item.key === crmNavItem.key)) {
             items.push(crmNavItem);
         }
     }
@@ -434,12 +434,11 @@ export function AppHeader() {
   return (
     <>
     <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 shadow-sm">
-      {/* Desktop Navigation */}
       <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-5 md:text-sm lg:gap-6">
         <AppLogo />
         {currentUser && navItems.map(item => (
           <Link
-            key={item.href}
+            key={item.key}
             href={item.href}
             className={cn(
                 "transition-colors hover:text-foreground",
@@ -451,7 +450,6 @@ export function AppHeader() {
         ))}
       </nav>
       
-      {/* Mobile: AppLogo - Appears here instead of SheetTrigger if preferred */}
       <div className="md:hidden">
          <AppLogo />
       </div>
@@ -506,7 +504,7 @@ export function AppHeader() {
                         handleNotificationItemClick(notification);
                       }}
                     >
-                      <div className="flex-grow mr-2">
+                      <div className="flex-grow mr-1"> {/* Reduced mr-2 to mr-1 */}
                         <p className="text-sm font-medium flex items-center">
                            {getNotificationIcon(notification.type)}
                           {notification.title}
@@ -521,7 +519,43 @@ export function AppHeader() {
                           {new Date(notification.timestamp).toLocaleDateString()} {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </p>
                       </div>
-                      <div className="flex flex-col items-end space-y-1 shrink-0">
+                      <div className="flex items-center space-x-0 shrink-0"> {/* Changed to items-center and space-x-0 */}
+                        {notification.navigateTo && notification.navigateTo !== '#' && (
+                           <TooltipProvider>
+                             <Tooltip>
+                               <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-6 w-6 text-muted-foreground hover:text-primary"
+                                    onClick={(e) => {
+                                      e.stopPropagation(); // Prevent opening dialog if only icon is clicked
+                                      router.push(notification.navigateTo!);
+                                      // Optionally mark as read if navigating
+                                      if (notification.type !== 'new_user_registration' && !notification.isRead && currentUser) {
+                                        handleMarkUserNotificationRead(notification);
+                                      }
+                                    }}
+                                  >
+                                    <ArrowUpRightSquare className="h-3.5 w-3.5" />
+                                  </Button>
+                               </TooltipTrigger>
+                               <TooltipContent side="left"><p>Go to item</p></TooltipContent>
+                             </Tooltip>
+                           </TooltipProvider>
+                        )}
+                        {notification.type !== 'new_user_registration' && !notification.isRead && (
+                           <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-green-600" onClick={(e) => {e.stopPropagation(); handleMarkUserNotificationRead(notification)}}>
+                                  <CheckCircle2 className="h-3.5 w-3.5"/>
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent side="left"><p>Mark as Read</p></TooltipContent>
+                            </Tooltip>
+                           </TooltipProvider>
+                        )}
                         <TooltipProvider>
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -544,18 +578,6 @@ export function AppHeader() {
                             <TooltipContent side="left"><p>Dismiss</p></TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
-                        {notification.type !== 'new_user_registration' && !notification.isRead && (
-                           <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-green-600" onClick={(e) => {e.stopPropagation(); handleMarkUserNotificationRead(notification)}}>
-                                  <CheckCircle2 className="h-3.5 w-3.5"/>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent side="left"><p>Mark as Read</p></TooltipContent>
-                            </Tooltip>
-                           </TooltipProvider>
-                        )}
                       </div>
                     </DropdownMenuItem>
                   ))}
