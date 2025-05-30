@@ -3,7 +3,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetClose, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Edit2, Clock, Briefcase as CrmIcon } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, LayoutDashboard, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState, useRef } from "react";
-import type { UserNotification as AppUserNotification, User as AppUser } from "@/types";
+import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task } from "@/types";
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
 import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog";
 import {
@@ -39,9 +39,13 @@ import {
   markUserNotificationAsRead,
   dismissAllUserNotifications,
   dismissCeoNewUserRegistrationNotification,
-  dismissAllCeoNewUserRegistrationNotifications
+  dismissAllCeoNewUserRegistrationNotifications,
+  sendUserNotification, // Import sendUserNotification
+  getTasksByUserId,     // Import for fetching tasks
+  getAllProjects,       // Import for fetching projects
 } from "@/lib/mock-data";
-import { useSiteSettings } from "@/contexts/SiteSettingsContext"; // Import useSiteSettings
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { isPast, parseISO, startOfDay, isSameDay } from "date-fns"; // Import date-fns functions
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -52,17 +56,15 @@ const baseNavItems = [
 
 const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon };
 
-
 interface CeoNewUserRegNotificationFromServer {
   name: string;
   email: string;
   timestamp: number;
   userId: string;
-  newUserId?: string; // For consistency with AppUserNotification
+  newUserId?: string;
   newUserEmail?: string;
   newUserName?: string;
 }
-
 
 function UserNav() {
   const { currentUser } = useAuth();
@@ -148,10 +150,9 @@ function UserNav() {
   );
 }
 
-
 export function AppHeader() {
   const { currentUser } = useAuth();
-  const { settings: siteSettings } = useSiteSettings(); // Get site settings for tone
+  const { settings: siteSettings, loadingSettings } = useSiteSettings();
   const pathname = usePathname();
   const { toast } = useToast();
   const router = useRouter();
@@ -164,7 +165,12 @@ export function AppHeader() {
   const [isViewNotificationDialogOpen, setIsViewNotificationDialogOpen] = useState(false);
   const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null);
   
-  const prevUnreadCountRef = useRef(0); // Ref to store previous unread count
+  const prevUnreadCountRef = useRef(0);
+
+  // State for overdue task notifications
+  const [userTasksForOverdueCheck, setUserTasksForOverdueCheck] = useState<Task[]>([]);
+  const [allProjectsForOverdueCheck, setAllProjectsForOverdueCheck] = useState<Project[]>([]);
+  const [isLoadingOverdueData, setIsLoadingOverdueData] = useState(false);
 
 
   const isCEO = currentUser?.email === CEO_EMAIL;
@@ -179,12 +185,12 @@ export function AppHeader() {
           ? Object.keys(data).map(key => {
               const serverData = data[key] as CeoNewUserRegNotificationFromServer;
               return {
-                id: key, // This should be the newUserId
+                id: key, 
                 type: 'new_user_registration',
                 title: "New User Registered",
                 messageSnippet: `${serverData.newUserName || serverData.name || 'Unknown User'} (${serverData.newUserEmail || serverData.email || 'No email'})`,
                 timestamp: serverData.timestamp,
-                isRead: false, // New user notifications are implicitly "unread" for the CEO until dismissed
+                isRead: false, 
                 newUserId: serverData.newUserId || serverData.userId,
                 newUserEmail: serverData.newUserEmail || serverData.email,
                 newUserName: serverData.newUserName || serverData.name,
@@ -224,7 +230,7 @@ export function AppHeader() {
 
     if (isCEO) {
       allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
-      currentTotalUnread += ceoNewUserRegNotifications.length; // These are always considered "unread" for the badge count until dismissed
+      currentTotalUnread += ceoNewUserRegNotifications.length; 
     }
 
     allNotifications = [...allNotifications, ...userSpecificNotifications];
@@ -239,7 +245,6 @@ export function AppHeader() {
     
     const newBadgeUnreadCount = currentTotalUnread > 99 ? 99 : currentTotalUnread;
 
-    // Play sound if unread count increased and tone is set
     if (newBadgeUnreadCount > prevUnreadCountRef.current && siteSettings?.globalNotificationToneDataUri) {
       try {
         const audio = new Audio(siteSettings.globalNotificationToneDataUri);
@@ -250,15 +255,93 @@ export function AppHeader() {
     }
     
     setUnreadCount(newBadgeUnreadCount);
-    prevUnreadCountRef.current = newBadgeUnreadCount; // Update ref after setting state
+    prevUnreadCountRef.current = newBadgeUnreadCount;
 
   }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings]);
+
+  // Effect to fetch data for overdue task checks
+  useEffect(() => {
+    if (currentUser && (currentUser.roles?.includes('CEO') || currentUser.roles?.includes('CTO'))) {
+      setIsLoadingOverdueData(true);
+      Promise.all([
+        getTasksByUserId(currentUser.id),
+        getAllProjects()
+      ]).then(([tasks, projects]) => {
+        setUserTasksForOverdueCheck(tasks);
+        setAllProjectsForOverdueCheck(projects);
+      }).catch(error => {
+        console.error("Error fetching data for overdue check:", error);
+        toast({ title: "Error", description: "Could not load data for overdue task checks.", variant: "destructive"});
+      }).finally(() => {
+        setIsLoadingOverdueData(false);
+      });
+    } else {
+      setUserTasksForOverdueCheck([]);
+      setAllProjectsForOverdueCheck([]);
+    }
+  }, [currentUser, toast]);
+
+  // Effect to check for overdue tasks
+  useEffect(() => {
+    if (!currentUser || loadingSettings || isLoadingOverdueData || (!userTasksForOverdueCheck.length && !allProjectsForOverdueCheck.length)) {
+      return;
+    }
+
+    const canReceiveOverdue = currentUser.roles?.includes('CEO') || currentUser.roles?.includes('CTO');
+    const canReceiveDueSoon = currentUser.roles?.includes('CTO');
+
+    if (!canReceiveOverdue && !canReceiveDueSoon) {
+        return;
+    }
+
+    const todayString = new Date().toDateString();
+    const overdueCheckKey = `overdueCheckPerformed_${currentUser.id}_${todayString}`;
+
+    if (sessionStorage.getItem(overdueCheckKey)) {
+      // console.log("Overdue check already performed today for this session.");
+      return;
+    }
+
+    // console.log("Performing overdue task check...");
+    const today = startOfDay(new Date());
+
+    userTasksForOverdueCheck.forEach(task => {
+      const project = allProjectsForOverdueCheck.find(p => p.id === task.projectId);
+      if (!project || !project.columns) return;
+
+      const completedColumn = project.columns.find(col => col.name.toLowerCase() === 'completed');
+      const completedColumnId = completedColumn ? completedColumn.id : null;
+
+      if (task.dueDate && task.columnId !== completedColumnId) {
+        try {
+          const taskDueDate = startOfDay(parseISO(task.dueDate));
+
+          // Overdue check
+          if (canReceiveOverdue && isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
+            sendUserNotification(currentUser.id, {
+              type: 'task_overdue',
+              title: "Task Overdue",
+              messageSnippet: `Task '${task.title}' in project '${project.name || 'Unknown Project'}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
+              entityId: task.id,
+              entityName: task.title,
+              navigateTo: `/projects/${project.id}`,
+            }).catch(console.error);
+          }
+        } catch (dateError) {
+          console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
+        }
+      }
+    });
+
+    sessionStorage.setItem(overdueCheckKey, 'true');
+    // console.log("Overdue task check completed and marked for today's session.");
+
+  }, [userTasksForOverdueCheck, allProjectsForOverdueCheck, currentUser, siteSettings, loadingSettings, isLoadingOverdueData, toast]);
 
 
   const handleDismissCeoNewUserReg = async (notificationIdOrUserId: string) => {
     if (!currentUser || !isCEO) return;
     try {
-      // The ID for ceo_new_user notifications is effectively the newUserId
       await dismissCeoNewUserRegistrationNotification(notificationIdOrUserId);
       toast({ title: "Notification Dismissed" });
     } catch (error) {
@@ -323,12 +406,14 @@ export function AppHeader() {
     }
   };
 
-
   const getNavItems = () => {
     let items = [...baseNavItems];
     if (isCEO) {
       if (!items.some(item => item.href === "/admin/user-management")) {
         items.push({ href: "/admin/user-management", label: "User Management", icon: Users });
+      }
+       if (!items.some(item => item.href === "/admin/settings")) { // Ensure settings link is added if CEO
+        items.push({ href: "/admin/settings", label: "Site Settings", icon: Settings });
       }
     }
     if (canAccessCrm) {
@@ -455,7 +540,7 @@ export function AppHeader() {
                   <DropdownMenuGroup className="max-h-72 overflow-y-auto">
                   {combinedNotifications.map(notification => (
                     <DropdownMenuItem
-                      key={notification.id + (notification.type === 'new_user_registration' ? notification.newUserId : '')} 
+                      key={notification.id + (notification.type === 'new_user_registration' && notification.newUserId ? notification.newUserId : '')} 
                       className={cn(
                         "flex justify-between items-start pr-2 cursor-pointer focus:bg-accent/50 data-[highlighted]:bg-accent/50",
                         !notification.isRead && notification.type !== 'new_user_registration' && "bg-primary/5 font-medium"
