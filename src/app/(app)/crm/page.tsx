@@ -130,8 +130,8 @@ export default function CrmPage() {
   const [leadToCreateProjectFor, setLeadToCreateProjectFor] = useState<Lead | null>(null);
   const [isCreateProjectForLeadDialogOpen, setIsCreateProjectForLeadDialogOpen] = useState(false);
 
-  const [leadForDetails, setLeadForDetails] = useState<Lead | null>(null); // New state
-  const [isLeadDetailsDialogOpen, setIsLeadDetailsDialogOpen] = useState(false); // New state
+  const [leadForDetails, setLeadForDetails] = useState<Lead | null>(null); 
+  const [isLeadDetailsDialogOpen, setIsLeadDetailsDialogOpen] = useState(false); 
 
 
   const projectMap = useMemo(() => {
@@ -669,7 +669,7 @@ export default function CrmPage() {
                   onDeleteLead={handleOpenDeleteDialog}
                   onViewComments={handleViewLeadComments}
                   onCreateProjectForLead={handleOpenCreateProjectForLeadDialog}
-                  onViewDetails={handleOpenLeadDetailsDialog} // Pass handler
+                  onViewDetails={handleOpenLeadDetailsDialog} 
                   onStatusChange={handleStatusChange}
                   isSelected={selectedLeadIds.includes(lead.id)}
                   onSelectLead={handleSelectLead}
@@ -687,7 +687,7 @@ export default function CrmPage() {
     );
   }
 
-  if (authLoading || (!canAccessCrm && !isLoading) ) { // Show loader if auth is loading OR if access check is done and denied
+  if (authLoading || (!canAccessCrm && !isLoading) ) { 
       return (
         <div className="container mx-auto py-8">
             <div className="flex items-center justify-center min-h-[calc(100vh-12rem)]">
@@ -696,7 +696,7 @@ export default function CrmPage() {
         </div>
         );
   }
-  if (!canAccessCrm) return null; // If access denied and not loading, render nothing (redirect handled by useEffect)
+  if (!canAccessCrm) return null; 
 
 
   return (
@@ -775,7 +775,7 @@ export default function CrmPage() {
                       const nonFixedCols = orderedColumns.filter(c => c.key !== 'select');
                       const currentIndexInNonFixed = nonFixedCols.findIndex(c => c.key === column.key);
                       const isFirstNonFixed = currentIndexInNonFixed === 0;
-                      const isLastNonFixed = currentIndexInNonFixed === nonFixedCols.length - 1;
+                      const isLastNonFixed = currentIndexInNonFixed === nonFixedColumns.length - 1;
                       
                       return (
                         <DropdownMenuItem key={column.key} onSelect={(e) => e.preventDefault()} className="focus:bg-transparent p-1">
@@ -885,6 +885,7 @@ export default function CrmPage() {
           projectMap={projectMap}
           allSystemUsers={allSystemUsers}
           currentUser={currentUser}
+          onOpenComments={handleViewLeadComments} 
         />
       )}
 

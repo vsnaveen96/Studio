@@ -8,13 +8,12 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-// import { ScrollArea } from "@/components/ui/scroll-area"; // No longer using ShadCN ScrollArea for main content
 import { Button } from "@/components/ui/button";
-import type { Lead, User } from "@/types"; // Removed unused Project import
+import type { Lead, User } from "@/types";
 import { format, parseISO } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import Link from "next/link";
-import { Briefcase, Building, Mail, Phone, MapPin, Tag, CalendarDays, UserCircle, Info, Link2, FileText } from "lucide-react";
+import { Briefcase, Building, Mail, Phone, MapPin, Tag, CalendarDays, UserCircle, Info, Link2, FileText, MessageSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +24,7 @@ interface LeadDetailsDialogProps {
   projectMap: Map<string, string>;
   allSystemUsers: User[];
   currentUser: User | null;
+  onOpenComments: (lead: Lead) => void; 
 }
 
 const DetailItem: React.FC<{ icon: React.ElementType; label: string; value?: string | null | React.ReactNode; isLink?: boolean; href?: string; className?: string }> = ({ icon: Icon, label, value, isLink, href, className }) => {
@@ -54,6 +54,7 @@ export function LeadDetailsDialog({
   projectMap,
   allSystemUsers,
   currentUser,
+  onOpenComments, 
 }: LeadDetailsDialogProps) {
   if (!lead) return null;
 
@@ -80,6 +81,11 @@ export function LeadDetailsDialog({
     return 'Invalid Date';
   };
 
+  const handleViewCommentsClick = () => {
+    onClose(); // Close this dialog first
+    onOpenComments(lead); // Then open the comments dialog
+  };
+
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -91,7 +97,7 @@ export function LeadDetailsDialog({
           {lead.companyName && <DialogDescription>{lead.companyName}</DialogDescription>}
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-scroll"> {/* Replaced ScrollArea with div + overflow-y-scroll */}
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6 space-y-6">
             {/* Basic Info Section */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
@@ -177,9 +183,13 @@ export function LeadDetailsDialog({
           </div>
         </div>
 
-        <div className="shrink-0 p-6 pt-4 border-t mt-auto">
-          <Button variant="outline" onClick={onClose} className="w-full">
+        <div className="shrink-0 p-6 pt-4 border-t mt-auto flex flex-col sm:flex-row gap-2 justify-end">
+          <Button variant="outline" onClick={onClose} className="w-full sm:w-auto">
             Close
+          </Button>
+          <Button variant="default" onClick={handleViewCommentsClick} className="w-full sm:w-auto">
+            <MessageSquare className="mr-2 h-4 w-4" />
+            View Follow-ups ({lead.commentCount || 0})
           </Button>
         </div>
       </DialogContent>
