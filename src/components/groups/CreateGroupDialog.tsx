@@ -90,7 +90,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
       );
       onGroupCreated(newGroup);
       toast({ title: "Group Created", description: `Group "${newGroup.name}" has been successfully created.` });
-      setOpen(false); // This will trigger onOpenChange, which calls resetFormAndClose
+      setOpen(false); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create group.", variant: "destructive" });
     } finally {
@@ -120,7 +120,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
           <PlusCircle className="mr-2 h-4 w-4" /> Create Group
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] p-0">
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Create New Group</DialogTitle>
           <DialogDescription>
@@ -128,7 +128,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
           </DialogDescription>
         </DialogHeader>
         
-        <ScrollArea className="flex-1 min-h-0"> {/* Main scrollable area for form content */}
+        <ScrollArea className="flex-1 min-h-0"> 
           <div id="create-group-form-fields" className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="groupNameModal">Group Name</Label>
@@ -187,7 +187,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
                     <p className="text-xs text-muted-foreground">(You will be added automatically as the creator)</p>
                   </div>
                 ) : (
-                  <ScrollArea className="max-h-40 rounded-md border p-3"> {/* Nested scroll for user list */}
+                  <ScrollArea className="max-h-40 rounded-md border p-3"> 
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
