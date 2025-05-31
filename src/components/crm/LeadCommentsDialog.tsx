@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { addLeadComment, getUsers } from "@/lib/mock-data";
@@ -36,7 +35,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   const [isLoadingComments, setIsLoadingComments] = useState(false);
   const [isAddingComment, setIsAddingComment] = useState(false);
   const { toast } = useToast();
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const commentsListRef = useRef<HTMLDivElement>(null); // Renamed ref
   const commentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [userForMentionSelect, setUserForMentionSelect] = useState("");
@@ -112,13 +111,12 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   }, [isOpen, lead, toast]);
 
   useEffect(() => {
-    if (scrollAreaRef.current) {
-      const scrollViewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]') as HTMLElement;
-      if (scrollViewport) {
-        setTimeout(() => {
-          scrollViewport.scrollTop = scrollViewport.scrollHeight;
-        }, 0);
-      }
+    if (commentsListRef.current) {
+      setTimeout(() => {
+        if (commentsListRef.current) {
+          commentsListRef.current.scrollTop = commentsListRef.current.scrollHeight;
+        }
+      }, 50); // Small delay to ensure DOM updates
     }
   }, [comments]);
 
@@ -182,7 +180,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0" ref={scrollAreaRef}>
+        <div ref={commentsListRef} className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-3 space-y-4">
             {isLoadingComments ? (
               <div className="flex justify-center items-center h-32">
@@ -210,7 +208,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
               ))
             )}
           </div>
-        </ScrollArea>
+        </div>
 
         <div className="shrink-0 p-6 pt-4 border-t">
           <Label htmlFor="newLeadComment" className="sr-only">Add a comment</Label>
