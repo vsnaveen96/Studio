@@ -231,7 +231,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                       {(currentUser?.roles?.includes('CTO' as UserRole)) && " (CEO, CGO, and yourself will be added automatically)"}
                     </p>
                 ) : (
-                  <ScrollArea className="max-h-40 overflow-y-auto rounded-md border p-2">
+                  <ScrollArea className="max-h-40 rounded-md border p-2">
                     <div className="space-y-2">
                     {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-2">

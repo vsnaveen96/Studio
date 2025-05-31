@@ -19,13 +19,13 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { addGroup, getUsers } from "@/lib/mock-data"; 
-import type { Group, User, GroupMemberAccess } from "@/types"; 
+import { addGroup, getUsers } from "@/lib/mock-data";
+import type { Group, User, GroupMemberAccess } from "@/types";
 import { Loader2, PlusCircle, Users as UsersIcon } from "lucide-react";
 
 interface CreateGroupDialogProps {
   onGroupCreated: (newGroup: Group) => void;
-  currentUser: User; 
+  currentUser: User;
 }
 
 export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDialogProps) {
@@ -82,15 +82,15 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
     setIsLoading(true);
     try {
       const newGroup = await addGroup(
-        groupName, 
-        description, 
-        currentUser.id, 
-        memberAccess, 
+        groupName,
+        description,
+        currentUser.id,
+        memberAccess,
         memberAccess === "selected" ? selectedMemberIds : undefined
       );
       onGroupCreated(newGroup);
       toast({ title: "Group Created", description: `Group "${newGroup.name}" has been successfully created.` });
-      setOpen(false); 
+      setOpen(false);
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create group.", variant: "destructive" });
     } finally {
@@ -127,8 +127,8 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
             Organize your teams and projects by creating a new group. Define who can access this group.
           </DialogDescription>
         </DialogHeader>
-        
-        <ScrollArea className="flex-1 min-h-0"> 
+
+        <ScrollArea className="flex-1 min-h-0">
           <div id="create-group-form-fields" className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="groupNameModal">Group Name</Label>
@@ -187,7 +187,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
                     <p className="text-xs text-muted-foreground">(You will be added automatically as the creator)</p>
                   </div>
                 ) : (
-                  <ScrollArea className="max-h-40 rounded-md border p-3"> 
+                  <ScrollArea className="max-h-40 rounded-md border p-3">
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
@@ -214,7 +214,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button 
+          <Button
             type="button"
             onClick={handleSubmit}
             disabled={isLoading || (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0 && !isLoadingUsers) }

@@ -138,7 +138,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
       setIsLoading(false);
     }
   };
-  
+
   const handleCloseDialog = () => {
     setIsDatePickerOpen(false);
     onClose();
@@ -151,7 +151,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
   const isCEO = currentUser?.email === CEO_EMAIL;
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleCloseDialog}>
+    <Dialog open={isOpen} onOpenChange={(openStatus) => !openStatus && handleCloseDialog()}>
       <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Project: {project.name}</DialogTitle>

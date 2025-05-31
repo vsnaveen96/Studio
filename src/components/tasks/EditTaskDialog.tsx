@@ -19,7 +19,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { updateTask } from "@/lib/mock-data"; 
+import { updateTask } from "@/lib/mock-data";
 import type { Task, Project, User, ProjectColumn, EnrichedTask } from "@/types";
 import { CalendarIcon, Loader2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
@@ -30,17 +30,17 @@ interface EditTaskDialogProps {
   onClose: () => void;
   task: EnrichedTask | null;
   project: Project;
-  allSystemUsers: User[]; 
+  allSystemUsers: User[];
   onTaskUpdated: (updatedTask: Task) => void;
 }
 
-export function EditTaskDialog({ 
-  isOpen, 
-  onClose, 
-  task: initialTask, 
-  project, 
+export function EditTaskDialog({
+  isOpen,
+  onClose,
+  task: initialTask,
+  project,
   allSystemUsers,
-  onTaskUpdated 
+  onTaskUpdated
 }: EditTaskDialogProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -52,7 +52,7 @@ export function EditTaskDialog({
   const { toast } = useToast();
 
   const projectColumns = project.columns ? [...project.columns].sort((a,b) => a.order - b.order) : [];
-  
+
   const [availableUsersForDropdown, setAvailableUsersForDropdown] = useState<User[]>([]);
 
   useEffect(() => {
@@ -96,7 +96,7 @@ export function EditTaskDialog({
     }
 
     setIsLoading(true);
-    
+
     const taskUpdates: Partial<Omit<Task, 'id' | 'createdAt' | 'projectId'>> = {
       title: title.trim(),
       description: description.trim(),
@@ -110,7 +110,7 @@ export function EditTaskDialog({
       if (updatedTaskData) {
         onTaskUpdated(updatedTaskData);
         toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.` });
-        handleDialogClose(); 
+        handleDialogClose();
       } else {
         toast({ title: "Update Failed", description: "Could not update task.", variant: "destructive" });
       }
@@ -120,9 +120,9 @@ export function EditTaskDialog({
       setIsLoading(false);
     }
   };
-  
+
   const handleDialogClose = () => {
-    setIsDatePickerOpen(false); 
+    setIsDatePickerOpen(false);
     onClose();
   };
 
@@ -130,7 +130,7 @@ export function EditTaskDialog({
   if (!initialTask) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleDialogClose}>
+    <Dialog open={isOpen} onOpenChange={(openStatus) => !openStatus && handleDialogClose()}>
       <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Task: {initialTask.title}</DialogTitle>
@@ -180,8 +180,8 @@ export function EditTaskDialog({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="editColumnSelectDialog">Column</Label>
-                <Select 
-                  value={selectedColumnId} 
+                <Select
+                  value={selectedColumnId}
                   onValueChange={(value) => setSelectedColumnId(value as string)}
                   disabled={isLoading || projectColumns.length === 0}
                 >
@@ -234,9 +234,9 @@ export function EditTaskDialog({
           <Button type="button" variant="outline" onClick={handleDialogClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button 
+          <Button
             type="button"
-            onClick={handleSubmit} 
+            onClick={handleSubmit}
             disabled={isLoading || !selectedColumnId}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

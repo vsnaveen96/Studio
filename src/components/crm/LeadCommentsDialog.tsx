@@ -39,6 +39,8 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const commentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [userForMentionSelect, setUserForMentionSelect] = useState("");
+
 
   const [allUsers, setAllUsers] = useState<User[]>([]);
 
@@ -120,8 +122,9 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     }
   }, [comments]);
 
-  const handleUserMentionSelect = (selectedUserId: string) => {
+ const handleUserMentionSelect = (selectedUserId: string) => {
     if (!selectedUserId || !textareaRef.current) return;
+    setUserForMentionSelect(""); // Reset select immediately
 
     const userToMention = allUsers.find(u => u.id === selectedUserId);
     if (!userToMention) return;
@@ -130,9 +133,11 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     const cursorPos = textareaRef.current.selectionStart ?? currentText.length;
 
     let mentionText = `@${userToMention.name} `;
+    // Add a leading space if at the beginning or no space before cursor
     if (cursorPos === 0 || (cursorPos > 0 && currentText[cursorPos - 1] !== ' ')) {
       mentionText = ' ' + mentionText;
     }
+
 
     const newText = currentText.substring(0, cursorPos) + mentionText + currentText.substring(cursorPos);
     setNewCommentText(newText);
@@ -156,7 +161,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
         currentUser,
         newCommentText.trim()
       );
-      setNewCommentText(""); 
+      setNewCommentText("");
     } catch (error: any) {
       toast({ title: "Error Adding Comment", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -223,7 +228,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
 
           {allUsers.length > 0 && (
             <div className="my-2">
-              <Select onValueChange={handleUserMentionSelect} value="">
+              <Select onValueChange={handleUserMentionSelect} value={userForMentionSelect}>
                 <SelectTrigger className="w-full sm:w-[280px] h-9 text-xs">
                   <AtSign className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
                   <SelectValue placeholder="Mention a User..." />

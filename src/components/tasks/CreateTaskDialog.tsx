@@ -20,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { addTask, getUsers } from "@/lib/mock-data"; 
+import { addTask, getUsers } from "@/lib/mock-data";
 import type { Task, Project, User, ProjectColumn } from "@/types";
 import { CalendarIcon, Loader2, PlusCircle } from "lucide-react";
 import { format } from "date-fns";
@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 interface CreateTaskDialogProps {
   project: Project;
   onTaskCreated: (newTask: Task) => void;
-  initialColumnId?: string; 
+  initialColumnId?: string;
 }
 
 export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: CreateTaskDialogProps) {
@@ -37,13 +37,13 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assignedTo, setAssignedTo] = useState<string | undefined>(undefined);
-  
+
   const [projectColumns, setProjectColumns] = useState<ProjectColumn[]>([]);
   const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(undefined);
 
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
-  
+
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [availableUsersForDropdown, setAvailableUsersForDropdown] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
@@ -62,14 +62,14 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
 
   useEffect(() => {
     async function loadUsersAndDetermineAvailable() {
-      if (open) { 
+      if (open) {
         setIsLoadingUsers(true);
         try {
           const fetchedUsers = await getUsers();
           setAllSystemUsers(fetchedUsers);
 
           const projectMemberIds = project.members || [];
-          
+
           let usersForDropdown: User[] = [];
           if (projectMemberIds.length > 0) {
             const projectMembers = fetchedUsers.filter(u => projectMemberIds.includes(u.id));
@@ -107,11 +107,11 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
         title,
         project.id,
         description,
-        assignedTo === "unassigned" ? undefined : assignedTo, 
+        assignedTo === "unassigned" ? undefined : assignedTo,
         selectedColumnId,
         dueDate?.toISOString()
       );
-      if (onTaskCreated) { 
+      if (onTaskCreated) {
          onTaskCreated(newTask);
       }
       const columnName = projectColumns.find(c => c.id === selectedColumnId)?.name || "the board";
@@ -123,7 +123,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
       setIsLoading(false);
     }
   };
-  
+
   const resetFormAndClose = () => {
     setTitle("");
     setDescription("");
@@ -140,14 +140,14 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
 
   return (
     <Dialog open={open} onOpenChange={(isOpenState) => {
-      if (!isOpenState) { 
+      if (!isOpenState) {
         resetFormAndClose();
       } else {
         setOpen(true);
       }
     }}>
       <DialogTrigger asChild>
-        <Button variant="default" size={initialColumnId ? "sm" : "default"} className={initialColumnId ? "w-full" : ""}> 
+        <Button variant="default" size={initialColumnId ? "sm" : "default"} className={initialColumnId ? "w-full" : ""}>
           <PlusCircle className="mr-2 h-4 w-4" /> Add Task
         </Button>
       </DialogTrigger>
@@ -206,8 +206,8 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
               </div>
               <div className="space-y-2">
                 <Label htmlFor="columnSelectCreateDialog">Column</Label>
-                <Select 
-                  value={selectedColumnId} 
+                <Select
+                  value={selectedColumnId}
                   onValueChange={(value) => setSelectedColumnId(value as string)}
                   disabled={isLoading || projectColumns.length === 0}
                 >
@@ -260,9 +260,9 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading || isLoadingUsers}>
             Cancel
           </Button>
-          <Button 
-            type="button" 
-            onClick={handleSubmit} 
+          <Button
+            type="button"
+            onClick={handleSubmit}
             disabled={isLoading || isLoadingUsers || !selectedColumnId || projectColumns.length === 0}
           >
             {(isLoading || isLoadingUsers) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

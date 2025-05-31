@@ -18,7 +18,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { editGroup as editGroupData, getUsers } from "@/lib/mock-data"; 
+import { editGroup as editGroupData, getUsers } from "@/lib/mock-data";
 import type { Group, User, GroupMemberAccess } from "@/types";
 import { Loader2, Users as UsersIcon } from "lucide-react";
 
@@ -27,7 +27,7 @@ interface EditGroupDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onGroupUpdated: (updatedGroup: Group) => void;
-  currentUser: User | null; 
+  currentUser: User | null;
 }
 
 export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, currentUser }: EditGroupDialogProps) {
@@ -92,9 +92,9 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
     setIsLoading(true);
     try {
       const updatedGroup = await editGroupData(
-        currentUser, 
-        group.id, 
-        groupName, 
+        currentUser,
+        group.id,
+        groupName,
         description,
         memberAccess,
         memberAccess === "selected" ? selectedMemberIds : undefined
@@ -126,7 +126,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
             Modify the group's details and member access.
           </DialogDescription>
         </DialogHeader>
-        
+
         <ScrollArea className="flex-1 min-h-0">
           <div id="edit-group-form-fields" className="p-6 space-y-4">
             <div className="space-y-2">
@@ -186,7 +186,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
                       <p className="text-xs text-muted-foreground">(Group creator is automatically included if not listed)</p>
                   </div>
                 ) : (
-                  <ScrollArea className="max-h-40 rounded-md border p-3"> 
+                  <ScrollArea className="max-h-40 rounded-md border p-3">
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
@@ -216,7 +216,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button 
+          <Button
             type="button"
             onClick={handleSubmit}
             disabled={isLoading || (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0 && !isLoadingUsers)}

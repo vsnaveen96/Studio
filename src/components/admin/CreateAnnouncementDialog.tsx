@@ -67,7 +67,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
       toast({ title: "Validation Error", description: "Announcement message cannot be empty.", variant: "destructive" });
       return;
     }
-    if (targetType === "selected" && selectedUserIds.length === 0) {
+    if (targetType === "selected" && selectedUserIds.length === 0 && availableUsers.length > 0) {
       toast({ title: "Validation Error", description: "Please select at least one user for a targeted announcement.", variant: "destructive" });
       return;
     }
