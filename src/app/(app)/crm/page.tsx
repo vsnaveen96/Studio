@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2, FolderPlus, LayoutGrid, List } from "lucide-react";
+import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2, FolderPlus, LayoutGrid, List, Eye } from "lucide-react"; // Added Eye
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, getAllProjects, updateMultipleLeadsStatus } from "@/lib/mock-data";
@@ -19,6 +19,7 @@ import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
 import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
 import { LeadCommentsDialog } from "@/components/crm/LeadCommentsDialog";
 import { CreateProjectForLeadDialog } from "@/components/crm/CreateProjectForLeadDialog";
+import { LeadDetailsDialog } from "@/components/crm/LeadDetailsDialog"; // Added
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
   AlertDialog,
@@ -128,6 +129,9 @@ export default function CrmPage() {
 
   const [leadToCreateProjectFor, setLeadToCreateProjectFor] = useState<Lead | null>(null);
   const [isCreateProjectForLeadDialogOpen, setIsCreateProjectForLeadDialogOpen] = useState(false);
+
+  const [leadForDetails, setLeadForDetails] = useState<Lead | null>(null); // New state
+  const [isLeadDetailsDialogOpen, setIsLeadDetailsDialogOpen] = useState(false); // New state
 
 
   const projectMap = useMemo(() => {
@@ -350,6 +354,11 @@ export default function CrmPage() {
   const handleOpenCreateProjectForLeadDialog = useCallback((lead: Lead) => {
     setLeadToCreateProjectFor(lead);
     setIsCreateProjectForLeadDialogOpen(true);
+  }, []);
+
+  const handleOpenLeadDetailsDialog = useCallback((lead: Lead) => {
+    setLeadForDetails(lead);
+    setIsLeadDetailsDialogOpen(true);
   }, []);
 
   const activeLeadStatuses: LeadStatus[] = ['Lead', 'Contacted', 'In Discussion', 'Negotiation', 'Deal Closed'];
@@ -577,6 +586,9 @@ export default function CrmPage() {
                       ))}
                       <TableCell className="text-right sticky right-0 bg-card z-10">
                         <div className="flex items-center justify-end gap-0.5">
+                           <Button variant="ghost" size="icon" onClick={() => handleOpenLeadDetailsDialog(lead)} title="View Lead Details">
+                            <Eye className="h-4 w-4" />
+                          </Button>
                           {canCurrentUserCreateProject && (lead.status === "Customer" || lead.status === "Deal Closed") && (
                               <Button variant="ghost" size="icon" onClick={() => handleOpenCreateProjectForLeadDialog(lead)} title={`Create Project for ${lead.clientName}`}>
                                 <FolderPlus className="h-4 w-4 text-primary" />
@@ -657,6 +669,7 @@ export default function CrmPage() {
                   onDeleteLead={handleOpenDeleteDialog}
                   onViewComments={handleViewLeadComments}
                   onCreateProjectForLead={handleOpenCreateProjectForLeadDialog}
+                  onViewDetails={handleOpenLeadDetailsDialog} // Pass handler
                   onStatusChange={handleStatusChange}
                   isSelected={selectedLeadIds.includes(lead.id)}
                   onSelectLead={handleSelectLead}
@@ -857,6 +870,20 @@ export default function CrmPage() {
           }}
           onProjectCreatedForLead={handleLeadAddedOrUpdated} 
           lead={leadToCreateProjectFor}
+          currentUser={currentUser}
+        />
+      )}
+
+      {leadForDetails && currentUser && (
+        <LeadDetailsDialog
+          isOpen={isLeadDetailsDialogOpen}
+          onClose={() => {
+            setIsLeadDetailsDialogOpen(false);
+            setLeadForDetails(null);
+          }}
+          lead={leadForDetails}
+          projectMap={projectMap}
+          allSystemUsers={allSystemUsers}
           currentUser={currentUser}
         />
       )}

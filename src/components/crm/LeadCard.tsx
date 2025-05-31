@@ -13,11 +13,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LEAD_STATUSES } from "@/types";
 import { format, parseISO } from "date-fns";
-import { MoreVertical, Edit, Trash2, FolderPlus, MessageSquare, Loader2, Link2 } from "lucide-react";
+import { MoreVertical, Edit, Trash2, FolderPlus, MessageSquare, Loader2, Link2, Eye } from "lucide-react"; // Added Eye
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 
@@ -29,6 +30,7 @@ interface LeadCardProps {
   onDeleteLead: (lead: Lead) => void;
   onViewComments: (lead: Lead) => void;
   onCreateProjectForLead: (lead: Lead) => void;
+  onViewDetails: (lead: Lead) => void; // Added prop
   onStatusChange: (leadId: string, newStatus: LeadStatus) => void;
   isSelected: boolean;
   onSelectLead: (leadId: string, checked: boolean) => void;
@@ -47,6 +49,7 @@ const LeadCardComponent: React.FC<LeadCardProps> = ({
   onDeleteLead,
   onViewComments,
   onCreateProjectForLead,
+  onViewDetails, // Destructure new prop
   onStatusChange,
   isSelected,
   onSelectLead,
@@ -109,6 +112,9 @@ const LeadCardComponent: React.FC<LeadCardProps> = ({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => onViewDetails(lead)}>
+                <Eye className="mr-2 h-4 w-4" /> View Details
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onEditLead(lead)}>
                 <Edit className="mr-2 h-4 w-4" /> Edit
               </DropdownMenuItem>
@@ -117,6 +123,7 @@ const LeadCardComponent: React.FC<LeadCardProps> = ({
                   <FolderPlus className="mr-2 h-4 w-4" /> Create Project
                 </DropdownMenuItem>
               )}
+              <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => onDeleteLead(lead)} className="text-destructive focus:text-destructive">
                 <Trash2 className="mr-2 h-4 w-4" /> Delete
               </DropdownMenuItem>
