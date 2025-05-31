@@ -149,7 +149,7 @@ export default function CeoDashboardPage() {
       <div className="p-4 md:p-8">
         <div className="flex items-center space-x-3 mb-8">
           <LayoutDashboard className="h-8 w-8 text-primary" />
-          <h1 className="text-3xl font-bold tracking-tight">CEO Dashboard</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
         </div>
 
         {isLoadingStats ? (

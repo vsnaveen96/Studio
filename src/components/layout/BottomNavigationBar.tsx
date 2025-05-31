@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ListChecks, FolderKanban, Users, Briefcase as CrmIcon, Home } from "lucide-react";
+import { ListChecks, FolderKanban, Users, Briefcase as CrmIcon, Home, LayoutDashboard } from "lucide-react"; // Added LayoutDashboard
 import { cn } from "@/lib/utils";
 import type { User, UserRole } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -17,28 +17,19 @@ interface NavItem {
   key: string;
   allowedRoles?: UserRole[];
   ceoOnly?: boolean;
+  ceoCanAccess?: boolean; // To specifically allow CEO for items that also have role restrictions
 }
 
-const baseNavItems: NavItem[] = [
+const allPossibleNavItems: NavItem[] = [
+  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard", ceoOnly: true },
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks, key: "my-tasks" },
   { href: "/groups", label: "Groups", icon: FolderKanban, key: "groups" },
+  { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", allowedRoles: ['CRM Manager' as UserRole], ceoCanAccess: true },
+  { href: "/admin/user-management", label: "Users", icon: Users, key: "user-management", ceoOnly: true },
 ];
 
-const crmNavItem: NavItem = { 
-  href: "/crm", 
-  label: "CRM", 
-  icon: CrmIcon, 
-  key: "crm",
-  allowedRoles: ['CRM Manager' as UserRole] 
-};
-
-const userManagementNavItem: NavItem = { 
-  href: "/admin/user-management", 
-  label: "Users", 
-  icon: Users, 
-  key: "user-management", 
-  ceoOnly: true 
-};
+// Desired order for the bottom navigation bar
+const bottomNavPriorityOrder = ["dashboard", "my-tasks", "groups", "crm", "user-management"];
 
 
 export function BottomNavigationBar() {
@@ -46,32 +37,43 @@ export function BottomNavigationBar() {
   const { currentUser } = useAuth();
 
   if (!currentUser) {
-    return null; // Don't show if not logged in
+    return null; 
   }
 
   const isCEO = currentUser.email === CEO_EMAIL;
 
   const getVisibleNavItems = () => {
-    let items: NavItem[] = [...baseNavItems];
-    
-    const canAccessCrm = currentUser.roles?.includes('CRM Manager' as UserRole) || isCEO;
+    let eligibleItems: NavItem[] = [];
 
-    if (canAccessCrm) {
-      if (!items.some(item => item.key === crmNavItem.key)) {
-        items.push(crmNavItem);
+    allPossibleNavItems.forEach(item => {
+      if (item.ceoOnly) {
+        if (isCEO) eligibleItems.push(item);
+      } else if (item.allowedRoles) {
+        if (currentUser.roles?.some(role => item.allowedRoles!.includes(role as UserRole))) {
+          eligibleItems.push(item);
+        }
+        // If CEO can also access this role-restricted item
+        if (item.ceoCanAccess && isCEO && !eligibleItems.find(ei => ei.key === item.key)) {
+          eligibleItems.push(item);
+        }
+      } else { // Base items for everyone (if not ceoOnly or role-restricted)
+        eligibleItems.push(item);
       }
-    }
-    if (isCEO) {
-      if (!items.some(item => item.key === userManagementNavItem.key)) {
-        items.push(userManagementNavItem);
-      }
-    }
-    // Ensure a consistent order or sort as needed, e.g., by key
-    // For simplicity, keeping the pushed order or limiting to 4-5 items for bottom nav
-    // Example: Limit to 4 most relevant items for bottom nav
-    const priorityOrder = ["my-tasks", "groups", "crm", "user-management"];
-    items.sort((a,b) => priorityOrder.indexOf(a.key) - priorityOrder.indexOf(b.key));
-    return items.slice(0, 4); // Show max 4 items
+    });
+    
+    // Deduplicate by key, respecting the original order in allPossibleNavItems as much as possible
+    // before applying final priority sort.
+     const uniqueEligibleItems = eligibleItems.reduce((acc, current) => {
+        if (!acc.find(item => item.key === current.key)) {
+            acc.push(current);
+        }
+        return acc;
+    }, [] as NavItem[]);
+
+    // Sort based on defined priority and then limit to 4
+    uniqueEligibleItems.sort((a, b) => bottomNavPriorityOrder.indexOf(a.key) - bottomNavPriorityOrder.indexOf(b.key));
+    
+    return uniqueEligibleItems.slice(0, 4);
   };
 
   const navItems = getVisibleNavItems();
@@ -81,13 +83,13 @@ export function BottomNavigationBar() {
       <div className="flex h-16 items-center justify-around">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href || (item.href !== "/my-tasks" && pathname.startsWith(item.href));
+          const isActive = pathname === item.href || (item.href !== "/my-tasks" && item.href !== "/admin/dashboard" && pathname.startsWith(item.href));
           return (
             <Link
               key={item.key}
               href={item.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 p-2 text-xs w-1/4", // Ensure equal width
+                "flex flex-col items-center justify-center gap-1 p-2 text-xs w-1/4", 
                 isActive ? "text-primary font-medium" : "text-muted-foreground hover:text-primary"
               )}
             >

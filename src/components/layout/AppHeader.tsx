@@ -2,13 +2,13 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard } from "lucide-react"; // Added LayoutDashboard
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { ref as dbRef, onValue, off, serverTimestamp } from "firebase/database";
-import { useRouter, usePathname } from "next/navigation"; // Added usePathname
+import { useRouter, usePathname } from "next/navigation";
 import { AppLogo } from "@/components/AppLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -49,25 +49,20 @@ import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
-const baseNavItems = [
+interface NavItemSpec {
+  href: string;
+  label: string;
+  icon: React.ElementType;
+  key: string;
+}
+
+const baseNavItems: NavItemSpec[] = [
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks, key: "my-tasks" },
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban, key: "groups" },
 ];
 
-const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm" };
-const userManagementNavItem = { href: "/admin/user-management", label: "User Management", icon: Users, key: "user-management" };
-const ceoDashboardNavItem = { href: "/admin/dashboard", label: "CEO Dashboard", icon: LayoutDashboard, key: "ceo-dashboard"};
+const crmNavItemSpec: NavItemSpec = { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm" };
 
-
-interface CeoNewUserRegNotificationFromServer {
-  name: string;
-  email: string;
-  timestamp: number;
-  userId: string;
-  newUserId?: string;
-  newUserEmail?: string;
-  newUserName?: string;
-}
 
 function UserNav() {
   const { currentUser } = useAuth();
@@ -91,6 +86,10 @@ function UserNav() {
 
   const canAccessCrm = currentUser.roles?.includes('CRM Manager' as UserRole) || currentUser.email === CEO_EMAIL;
   const isCEO = currentUser.email === CEO_EMAIL;
+  
+  const ceoDashboardLink = "/admin/dashboard";
+  const userManagementLink = "/admin/user-management";
+  const siteSettingsLink = "/admin/settings";
 
   return (
     <DropdownMenu>
@@ -118,9 +117,9 @@ function UserNav() {
         <DropdownMenuSeparator />
         {isCEO && (
             <DropdownMenuItem asChild>
-                <Link href={ceoDashboardNavItem.href}>
-                    <ceoDashboardNavItem.icon className="mr-2 h-4 w-4" />
-                    <span>{ceoDashboardNavItem.label}</span>
+                <Link href={ceoDashboardLink}>
+                    <LayoutDashboard className="mr-2 h-4 w-4" />
+                    <span>Dashboard</span>
                 </Link>
             </DropdownMenuItem>
         )}
@@ -132,25 +131,25 @@ function UserNav() {
         </DropdownMenuItem>
          {isCEO && (
            <DropdownMenuItem asChild>
-            <Link href={userManagementNavItem.href}>
-                <userManagementNavItem.icon className="mr-2 h-4 w-4" />
-                <span>{userManagementNavItem.label}</span>
+            <Link href={userManagementLink}>
+                <Users className="mr-2 h-4 w-4" />
+                <span>Users</span>
             </Link>
            </DropdownMenuItem>
          )}
          {isCEO && ( 
            <DropdownMenuItem asChild>
-            <Link href="/admin/settings">
+            <Link href={siteSettingsLink}>
                 <Settings className="mr-2 h-4 w-4" />
-                <span>Site Settings</span>
+                <span>Settings</span>
             </Link>
            </DropdownMenuItem>
          )}
          {canAccessCrm && (
             <DropdownMenuItem asChild>
-              <Link href={crmNavItem.href}>
-                <crmNavItem.icon className="mr-2 h-4 w-4" />
-                <span>{crmNavItem.label}</span>
+              <Link href={crmNavItemSpec.href}>
+                <CrmIcon className="mr-2 h-4 w-4" />
+                <span>{crmNavItemSpec.label}</span>
               </Link>
             </DropdownMenuItem>
          )}
@@ -168,7 +167,7 @@ export function AppHeader() {
   const { currentUser } = useAuth();
   const { settings: siteSettings, loadingSettings } = useSiteSettings();
   const router = useRouter();
-  const pathname = usePathname(); // Get current path
+  const pathname = usePathname();
   const { toast } = useToast();
 
   const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<AppUserNotification[]>([]);
@@ -178,7 +177,7 @@ export function AppHeader() {
   const [isCreateAnnouncementDialogOpen, setIsCreateAnnouncementDialogOpen] = useState(false);
   const [isViewNotificationDialogOpen, setIsViewNotificationDialogOpen] = useState(false);
   const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null);
-  const [isNotificationDropdownOpen, setIsNotificationDropdownOpen] = useState(false); // New state for dropdown
+  const [isNotificationDropdownOpen, setIsNotificationDropdownOpen] = useState(false);
   
   const prevUnreadCountRef = useRef(0);
 
@@ -393,34 +392,33 @@ export function AppHeader() {
   const handleNotificationItemClick = (notification: AppUserNotification) => {
     if (notification.navigateTo && notification.navigateTo !== '#') {
         router.push(notification.navigateTo);
-        setIsNotificationDropdownOpen(false); // Close dropdown on navigation
+        setIsNotificationDropdownOpen(false);
     }
-    // Always open the view dialog, even if navigating, so user can see details if they wish
-    // and for notifications without a navigateTo path.
     handleViewNotification(notification);
   };
 
-  const getNavItems = () => {
-    let items = [...baseNavItems];
-    const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager' as UserRole) || currentUser.email === CEO_EMAIL);
-    
+  const getNavItemsForHeader = () => {
+    let items: NavItemSpec[] = [];
+    const isCEO = currentUser?.email === CEO_EMAIL;
+    const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager' as UserRole) || isCEO);
+
     if (isCEO) {
-        if (!items.some(item => item.key === userManagementNavItem.key)) {
-            items.push(userManagementNavItem);
-        }
-         if (!items.some(item => item.key === ceoDashboardNavItem.key)) { // Add CEO dashboard nav item
-            items.unshift(ceoDashboardNavItem); // Add to the beginning for prominence
-        }
+      items.push({ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard" });
+      items.push({ href: "/admin/user-management", label: "Users", icon: Users, key: "user-management" });
+      items.push({ href: "/admin/settings", label: "Settings", icon: Settings, key: "site-settings" });
     }
+
+    items.push(...baseNavItems);
+
     if (canAccessCrmForNav) {
-        if (!items.some(item => item.key === crmNavItem.key)) {
-            items.push(crmNavItem);
+        if (!items.some(item => item.key === "crm")) { // Avoid duplicate if CRM was a base item or added by CEO logic
+             items.push(crmNavItemSpec);
         }
     }
     return items;
   };
 
-  const navItems = getNavItems();
+  const navItemsForHeader = getNavItemsForHeader();
 
   const getNotificationIcon = (type: AppUserNotification['type']) => {
     switch (type) {
@@ -449,9 +447,9 @@ export function AppHeader() {
   return (
     <>
     <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 shadow-sm">
-      <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-5 md:text-sm lg:gap-6">
+      <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-4 md:text-sm lg:gap-5"> {/* Adjusted gap */}
         <AppLogo />
-        {currentUser && navItems.map(item => (
+        {currentUser && navItemsForHeader.map(item => (
           <Link
             key={item.key}
             href={item.href}
@@ -549,7 +547,7 @@ export function AppHeader() {
                                       if (notification.type !== 'new_user_registration' && !notification.isRead && currentUser) {
                                         handleMarkUserNotificationRead(notification);
                                       }
-                                      setIsNotificationDropdownOpen(false); // Close dropdown
+                                      setIsNotificationDropdownOpen(false); 
                                     }}
                                   >
                                     <ArrowUpRightSquare className="h-3.5 w-3.5" />
@@ -648,4 +646,3 @@ export function AppHeader() {
     </>
   );
 }
-
