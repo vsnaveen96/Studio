@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ListChecks, FolderKanban, Users, Briefcase as CrmIcon, Home, LayoutDashboard } from "lucide-react"; // Added LayoutDashboard
+import { ListChecks, FolderKanban, Users, Briefcase as CrmIcon, Home, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { User, UserRole } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -17,7 +17,7 @@ interface NavItem {
   key: string;
   allowedRoles?: UserRole[];
   ceoOnly?: boolean;
-  ceoCanAccess?: boolean; // To specifically allow CEO for items that also have role restrictions
+  ceoCanAccess?: boolean; 
 }
 
 const allPossibleNavItems: NavItem[] = [
@@ -52,17 +52,14 @@ export function BottomNavigationBar() {
         if (currentUser.roles?.some(role => item.allowedRoles!.includes(role as UserRole))) {
           eligibleItems.push(item);
         }
-        // If CEO can also access this role-restricted item
         if (item.ceoCanAccess && isCEO && !eligibleItems.find(ei => ei.key === item.key)) {
           eligibleItems.push(item);
         }
-      } else { // Base items for everyone (if not ceoOnly or role-restricted)
+      } else { 
         eligibleItems.push(item);
       }
     });
     
-    // Deduplicate by key, respecting the original order in allPossibleNavItems as much as possible
-    // before applying final priority sort.
      const uniqueEligibleItems = eligibleItems.reduce((acc, current) => {
         if (!acc.find(item => item.key === current.key)) {
             acc.push(current);
@@ -70,10 +67,10 @@ export function BottomNavigationBar() {
         return acc;
     }, [] as NavItem[]);
 
-    // Sort based on defined priority and then limit to 4
     uniqueEligibleItems.sort((a, b) => bottomNavPriorityOrder.indexOf(a.key) - bottomNavPriorityOrder.indexOf(b.key));
     
-    return uniqueEligibleItems.slice(0, 4);
+    const maxItems = isCEO ? 5 : 4; // Allow up to 5 items for CEO
+    return uniqueEligibleItems.slice(0, maxItems);
   };
 
   const navItems = getVisibleNavItems();
@@ -89,7 +86,7 @@ export function BottomNavigationBar() {
               key={item.key}
               href={item.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 p-2 text-xs w-1/4", 
+                "flex flex-1 flex-col items-center justify-center gap-1 p-2 text-xs", // Added flex-1
                 isActive ? "text-primary font-medium" : "text-muted-foreground hover:text-primary"
               )}
             >
