@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { isPast, isSameDay, addDays, startOfDay, parseISO } from 'date-fns';
 import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 
@@ -76,6 +76,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const { toast } = useToast();
   const { currentUser, loading: authLoading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [project, setProject] = useState<Project | null>(null);
   const [projectGroup, setProjectGroup] = useState<Group | null>(null);
@@ -243,7 +244,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 if (isMounted) {
                   setTasks(enriched);
 
-                  // Due Date Notification Logic (moved from AppHeader for project-specific context)
                   const today = startOfDay(new Date());
                   const twoDaysFromNow = startOfDay(addDays(today, 2));
                   const completedColumnId = getCompletedColumnId(currentProjectColumns);
@@ -253,7 +253,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                       try {
                         const taskDueDate = startOfDay(parseISO(task.dueDate));
 
-                        // Overdue check for CEO & CTO
                         if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
                           if (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CTO')) {
                             sendUserNotification(currentUser.id, {
@@ -266,7 +265,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                             }).catch(console.error);
                           }
                         }
-                        // Due soon check for CTO
                         if (isSameDay(taskDueDate, twoDaysFromNow)) {
                           if (currentUser.roles?.includes('CTO')) {
                              sendUserNotification(currentUser.id, {
@@ -341,17 +339,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       }
     };
     
-    if (allSystemUsers.length > 0 || !authLoading) { // Proceed if users are already loaded or auth is done
+    if (allSystemUsers.length > 0 || !authLoading) { 
         initializeProjectData();
     } else if (currentUser && !authLoading && allSystemUsers.length === 0) {
-        // If user is loaded, but allSystemUsers is empty, fetch them first then init.
         setIsLoading(true); 
         getUsers()
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
-                    // Now initializeProjectData will run due to allSystemUsers state change (if it's in deps)
-                    // OR call it directly if allSystemUsers is not a dep of the outer effect
                     initializeProjectData(); 
                 }
             })
@@ -377,7 +372,22 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
          projectListenerUnsubscribe();
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router]); // Removed allSystemUsers from here, managed inside.
+  }, [params.projectId, currentUser, authLoading, toast, router]); 
+
+
+  useEffect(() => {
+    const taskIdToOpenComments = searchParams.get('openCommentsForTask');
+    if (taskIdToOpenComments && tasks.length > 0) {
+      const taskToView = tasks.find(t => t.id === taskIdToOpenComments);
+      if (taskToView) {
+        setTaskForComments(taskToView);
+        setIsCommentsDialogOpen(true);
+        // Remove query param from URL
+        const currentPath = `/projects/${params.projectId}`;
+        router.replace(currentPath, { scroll: false });
+      }
+    }
+  }, [searchParams, tasks, params.projectId, router]);
 
 
   const handleTaskCreated = (newTask: Task) => {
@@ -837,3 +847,4 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
+

@@ -45,10 +45,9 @@ export const sendUserNotification = async (
     console.warn("[sendUserNotification] Attempted to send notification to undefined userId for payload:", notificationPayload);
     return;
   }
-  // console.log(`[sendUserNotification] Attempting to send notification of type '${notificationPayload.type}' to user ${userId}`);
+  // console.log(`[sendUserNotification] Attempting to send notification of type '${notificationPayload.type}' to user ${userId}. Payload:`, notificationPayload);
 
   // For direct mentions, always send the notification regardless of role-based site settings for that notification type.
-  // The act of mentioning someone implies they should be notified.
   if (notificationPayload.type !== 'task_comment_mention' && notificationPayload.type !== 'lead_comment_mention') {
     try {
       const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
@@ -159,7 +158,7 @@ export const getUserById = async (userId?: string): Promise<User | undefined> =>
     console.error(`Error fetching user ${userId} from RTDB:`, error);
      if (error.code === 'PERMISSION_DENIED') {
        console.error(`RTDB Permission denied fetching user ${userId}.`);
-        throw error;
+        // Do not throw, allow graceful degradation if only one user fails in a list
     }
   }
   return undefined;
@@ -1042,7 +1041,7 @@ async function parseMentionsAndNotify(
   let match;
   const mentionedUserIds = new Set<string>();
 
-  // console.log(`[parseMentionsAndNotify] Parsing comment: "${text}" for mentions. Commenter: ${commenter.name}. Entity: ${entityType} - ${entityName}`);
+  // console.log(`[parseMentionsAndNotify] Parsing comment: "${text}" for mentions. Commenter: ${commenter.name}. Entity: ${entityType} - ${entityName}. NavigateTo: ${navigateTo}`);
 
   while ((match = mentionRegex.exec(text)) !== null) {
     const mentionedName = match[1].trim();
@@ -1123,7 +1122,7 @@ export const addTaskComment = async (
         'task',
         taskId,
         taskData.title,
-        `/projects/${taskData.projectId}` 
+        `/projects/${taskData.projectId}?openCommentsForTask=${taskId}` 
       ).catch(console.error);
     } else {
         console.warn("[addTaskComment] Could not fetch task details or all users for mention parsing.");
@@ -1202,7 +1201,7 @@ export const addAnnouncement = async (
     messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
     fullMessage: message, 
     announcementId: newAnnouncementId,
-    navigateTo: '#', 
+    navigateTo: '#', // Announcements don't navigate elsewhere, they are viewed in dialog
   };
 
   const notificationPromises = finalTargetUserIds.map(userId => {
@@ -1467,7 +1466,7 @@ export const addLeadComment = async (
         'lead',
         leadId,
         leadData.clientName,
-        `/crm` 
+        `/crm?openCommentsForLead=${leadId}` 
       ).catch(console.error);
     } else {
         console.warn("[addLeadComment] Could not fetch lead details or all users for mention parsing.");
@@ -1793,3 +1792,4 @@ export const getAttendanceLogsForUserAndDate = async (userId: string, date: stri
     return [];
   }
 };
+

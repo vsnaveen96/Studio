@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2, FolderPlus, LayoutGrid, List } from "lucide-react";
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, getAllProjects, updateMultipleLeadsStatus } from "@/lib/mock-data";
 import type { Lead, LeadStatus, User, Project } from "@/types";
 import { LEAD_STATUSES } from "@/types";
@@ -89,6 +89,7 @@ type ViewMode = "table" | "card";
 export default function CrmPage() {
   const { currentUser, loading: authLoading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
@@ -181,6 +182,18 @@ export default function CrmPage() {
       setIsLoading(false); // Ensure loading stops if access denied after auth check
     }
   }, [currentUser, authLoading, router, toast, fetchData, canAccessCrm]);
+
+  useEffect(() => {
+    const leadIdToOpenComments = searchParams.get('openCommentsForLead');
+    if (leadIdToOpenComments && allLeads.length > 0) {
+      const leadToView = allLeads.find(l => l.id === leadIdToOpenComments);
+      if (leadToView) {
+        setLeadForComments(leadToView);
+        setIsLeadCommentsDialogOpen(true);
+        router.replace('/crm', { scroll: false });
+      }
+    }
+  }, [searchParams, allLeads, router]);
 
   const handleLeadAddedOrUpdated = useCallback(() => {
     fetchData();
