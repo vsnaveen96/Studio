@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 
+const CEO_EMAIL = "ceo@saraswate.com";
+
 export default function HomePage() {
   const { currentUser, loading } = useAuth();
   const router = useRouter();
@@ -13,7 +15,11 @@ export default function HomePage() {
   useEffect(() => {
     if (!loading) {
       if (currentUser) {
-        router.replace("/my-tasks"); // Or /dashboard or any other authenticated route
+        if (currentUser.email === CEO_EMAIL) {
+          router.replace("/admin/dashboard");
+        } else {
+          router.replace("/my-tasks");
+        }
       } else {
         router.replace("/login");
       }
@@ -30,3 +36,4 @@ export default function HomePage() {
     </div>
   );
 }
+

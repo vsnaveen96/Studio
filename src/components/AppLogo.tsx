@@ -7,12 +7,18 @@ import Image from "next/image";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Skeleton } from "./ui/skeleton";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/useAuth"; // Import useAuth
+
+const CEO_EMAIL = "ceo@saraswate.com";
 
 export function AppLogo({ className }: { className?: string }) {
   const { settings, loadingSettings } = useSiteSettings();
+  const { currentUser } = useAuth(); // Get currentUser
+
+  const logoHref = currentUser?.email === CEO_EMAIL ? "/admin/dashboard" : "/my-tasks";
 
   return (
-    <Link href="/my-tasks" className={cn("flex flex-col items-center gap-0", className)}> {/* Changed gap-0.5 to gap-0 */}
+    <Link href={logoHref} className={cn("flex flex-col items-center gap-0", className)}> {/* Changed gap-0.5 to gap-0 */}
       {loadingSettings ? (
         <Skeleton className="h-7 w-7 rounded-sm" />
       ) : settings?.logoUrl ? (
@@ -32,3 +38,4 @@ export function AppLogo({ className }: { className?: string }) {
     </Link>
   );
 }
+
