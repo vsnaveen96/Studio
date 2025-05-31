@@ -128,7 +128,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div id="create-group-form-fields" className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="groupNameModal">Group Name</Label>
@@ -208,7 +208,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
               </div>
             )}
           </div>
-        </ScrollArea>
+        </div>
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>

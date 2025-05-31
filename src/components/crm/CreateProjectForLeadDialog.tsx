@@ -174,7 +174,7 @@ export function CreateProjectForLeadDialog({
             This project will be created under the "{SARASWATE_PROJECTS_GROUP_NAME}" group and linked to this lead.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6">
             <form onSubmit={handleSubmit(onSubmit)} id="create-project-for-lead-form" className="space-y-4">
               <div className="space-y-1.5">
@@ -236,7 +236,7 @@ export function CreateProjectForLeadDialog({
               </div>
             </form>
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSubmitting}>
             Cancel

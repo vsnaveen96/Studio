@@ -214,7 +214,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
             Update the details for this lead or customer.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6">
             <form onSubmit={handleSubmit(onSubmit)} id="edit-lead-form" className="space-y-4">
               {/* Fields are similar to AddLeadDialog, pre-filled via react-hook-form's reset */}
@@ -386,7 +386,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
               </div>
             </form>
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleClose} disabled={isSubmitting}>
             Cancel

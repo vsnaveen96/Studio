@@ -159,7 +159,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
             Modify the project's details below.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6 space-y-6">
             <div className="space-y-2">
               <Label htmlFor="editProjectNameDialog">Project Name</Label>
@@ -291,7 +291,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
               </div>
             )}
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isLoading}>
             Cancel

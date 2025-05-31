@@ -167,7 +167,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
             Add a new project to this group to start organizing tasks.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6 space-y-4">
             <form onSubmit={(e) => { e.preventDefault(); handleSubmit();}} id="create-project-form-fields" className="space-y-4">
               <div className="space-y-2">
@@ -289,7 +289,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
               )}
             </form>
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
             Cancel

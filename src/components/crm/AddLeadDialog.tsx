@@ -170,7 +170,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6">
             <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4">
               {/* Basic Info */}
@@ -345,7 +345,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
               </div>
             </form>
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isSubmitting}>
             Cancel

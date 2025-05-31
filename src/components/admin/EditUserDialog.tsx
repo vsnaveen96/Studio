@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { adminUpdateUser } from "@/lib/mock-data";
 import type { User } from "@/types";
@@ -72,7 +71,7 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
             Modify the user's details below.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
             <div className="p-6 space-y-4">
                 <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="userName" className="text-right">
@@ -98,7 +97,7 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
                     />
                 </div>
             </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel

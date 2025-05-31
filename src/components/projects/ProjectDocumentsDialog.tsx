@@ -197,7 +197,7 @@ export function ProjectDocumentsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
             <div className="p-6 space-y-6">
                 {canManageDocs && (
                 <div className="p-4 border rounded-md bg-muted/30 space-y-3">
@@ -305,7 +305,7 @@ export function ProjectDocumentsDialog({
                 </div>
                 </div>
             </div>
-        </ScrollArea>
+        </div>
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button variant="outline" onClick={resetFormAndClose}>

@@ -18,7 +18,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { addTask, getUsers } from "@/lib/mock-data";
 import type { Task, Project, User, ProjectColumn } from "@/types";
@@ -158,7 +157,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
             Fill in the details for the new task.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="taskTitleCreateDialog">Title</Label>
@@ -255,7 +254,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
               </Popover>
             </div>
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading || isLoadingUsers}>
             Cancel

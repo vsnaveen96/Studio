@@ -108,7 +108,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
             Compose and send an announcement to users.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="announcementMessage">Message</Label>
@@ -176,7 +176,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
               </div>
             )}
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSending}>
             Cancel

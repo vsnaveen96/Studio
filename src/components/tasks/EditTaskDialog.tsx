@@ -17,7 +17,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { updateTask } from "@/lib/mock-data";
 import type { Task, Project, User, ProjectColumn, EnrichedTask } from "@/types";
@@ -138,7 +137,7 @@ export function EditTaskDialog({
             Modify the task details below for project: {project.name}.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="editTaskTitleDialog">Title</Label>
@@ -229,7 +228,7 @@ export function EditTaskDialog({
               </Popover>
             </div>
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleDialogClose} disabled={isLoading}>
             Cancel
