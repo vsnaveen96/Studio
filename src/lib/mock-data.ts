@@ -49,6 +49,7 @@ export const sendUserNotification = async (
 
   // For direct mentions, always send the notification regardless of role-based site settings for that notification type.
   if (notificationPayload.type !== 'task_comment_mention' && notificationPayload.type !== 'lead_comment_mention') {
+    // console.log(`[sendUserNotification] Non-mention type '${notificationPayload.type}'. Checking site settings for user ${userId}.`);
     try {
       const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
       const userSnapshot = await get(dbRef(db, `users/${userId}`));
@@ -56,8 +57,9 @@ export const sendUserNotification = async (
       let currentSiteSettings: SiteSettings;
       if (siteSettingsSnapshot.exists()) {
         currentSiteSettings = siteSettingsSnapshot.val() as SiteSettings;
+        // console.log(`[sendUserNotification] Fetched site settings for user ${userId} role check.`, currentSiteSettings);
       } else {
-        console.warn("[sendUserNotification] Site settings not found in DB. Using DEFAULT_NOTIFICATION_SETTINGS for non-mention notifications.");
+        console.warn("[sendUserNotification] Site settings not found in DB. Using DEFAULT_NOTIFICATION_SETTINGS for non-mention notifications for user:", userId);
         currentSiteSettings = { 
           notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}))
         };
@@ -111,10 +113,12 @@ export const sendUserNotification = async (
     const newNotificationRef = push(userNotificationsRef);
 
     const fullPayload: Omit<UserNotification, 'id'> = {
-      ...notificationPayload,
+      ...notificationPayload, // This includes navigateTo if present in notificationPayload
       timestamp: serverTimestamp() as unknown as number,
       isRead: false,
     };
+    // DETAILED LOGGING POINT:
+    console.log(`[sendUserNotification DEBUG] Saving to DB for user ${userId} (Type: ${notificationPayload.type}). Full Payload:`, JSON.stringify(fullPayload, null, 2));
     await set(newNotificationRef, fullPayload);
     // console.log(`[sendUserNotification] Notification of type '${notificationPayload.type}' successfully sent to user ${userId}, ID: ${newNotificationRef.key}`);
   } catch (error) {
@@ -1078,7 +1082,7 @@ async function parseMentionsAndNotify(
         mentionedBy: commenter.name,
         entityId: entityId,
         entityName: entityName,
-        navigateTo: navigateTo,
+        navigateTo: navigateTo, // This should be the correctly formatted path with query params
       }).catch(console.error);
     }
   } else {
