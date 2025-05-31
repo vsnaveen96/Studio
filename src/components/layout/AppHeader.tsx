@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { ref as dbRef, onValue, off, serverTimestamp } from "firebase/database";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation"; // Added usePathname
 import { AppLogo } from "@/components/AppLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -159,6 +159,7 @@ export function AppHeader() {
   const { currentUser } = useAuth();
   const { settings: siteSettings, loadingSettings } = useSiteSettings();
   const router = useRouter();
+  const pathname = usePathname(); // Get current path
   const { toast } = useToast();
 
   const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<AppUserNotification[]>([]);
@@ -168,6 +169,7 @@ export function AppHeader() {
   const [isCreateAnnouncementDialogOpen, setIsCreateAnnouncementDialogOpen] = useState(false);
   const [isViewNotificationDialogOpen, setIsViewNotificationDialogOpen] = useState(false);
   const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null);
+  const [isNotificationDropdownOpen, setIsNotificationDropdownOpen] = useState(false); // New state for dropdown
   
   const prevUnreadCountRef = useRef(0);
 
@@ -191,7 +193,7 @@ export function AppHeader() {
                 newUserId: serverData.newUserId || serverData.userId, 
                 newUserEmail: serverData.newUserEmail || serverData.email,
                 newUserName: serverData.newUserName || serverData.name,
-                navigateTo: `/admin/user-management`, // Navigate to user management
+                navigateTo: `/admin/user-management`, 
               } as AppUserNotification;
             }).sort((a, b) => b.timestamp - a.timestamp)
           : [];
@@ -382,6 +384,7 @@ export function AppHeader() {
   const handleNotificationItemClick = (notification: AppUserNotification) => {
     if (notification.navigateTo && notification.navigateTo !== '#') {
         router.push(notification.navigateTo);
+        setIsNotificationDropdownOpen(false); // Close dropdown on navigation
     }
     // Always open the view dialog, even if navigating, so user can see details if they wish
     // and for notifications without a navigateTo path.
@@ -442,7 +445,7 @@ export function AppHeader() {
             href={item.href}
             className={cn(
                 "transition-colors hover:text-foreground",
-                router.pathname === item.href ? "text-foreground font-semibold" : "text-muted-foreground"
+                pathname === item.href ? "text-foreground font-semibold" : "text-muted-foreground"
             )}
           >
             {item.label}
@@ -472,7 +475,7 @@ export function AppHeader() {
         )}
 
         {currentUser && (
-          <DropdownMenu>
+          <DropdownMenu open={isNotificationDropdownOpen} onOpenChange={setIsNotificationDropdownOpen}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="relative h-9 w-9">
                 <Bell className="h-5 w-5" />
@@ -504,7 +507,7 @@ export function AppHeader() {
                         handleNotificationItemClick(notification);
                       }}
                     >
-                      <div className="flex-grow mr-1"> {/* Reduced mr-2 to mr-1 */}
+                      <div className="flex-grow mr-1"> 
                         <p className="text-sm font-medium flex items-center">
                            {getNotificationIcon(notification.type)}
                           {notification.title}
@@ -519,7 +522,7 @@ export function AppHeader() {
                           {new Date(notification.timestamp).toLocaleDateString()} {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </p>
                       </div>
-                      <div className="flex items-center space-x-0 shrink-0"> {/* Changed to items-center and space-x-0 */}
+                      <div className="flex items-center space-x-0 shrink-0"> 
                         {notification.navigateTo && notification.navigateTo !== '#' && (
                            <TooltipProvider>
                              <Tooltip>
@@ -529,12 +532,12 @@ export function AppHeader() {
                                     size="icon"
                                     className="h-6 w-6 text-muted-foreground hover:text-primary"
                                     onClick={(e) => {
-                                      e.stopPropagation(); // Prevent opening dialog if only icon is clicked
+                                      e.stopPropagation(); 
                                       router.push(notification.navigateTo!);
-                                      // Optionally mark as read if navigating
                                       if (notification.type !== 'new_user_registration' && !notification.isRead && currentUser) {
                                         handleMarkUserNotificationRead(notification);
                                       }
+                                      setIsNotificationDropdownOpen(false); // Close dropdown
                                     }}
                                   >
                                     <ArrowUpRightSquare className="h-3.5 w-3.5" />
