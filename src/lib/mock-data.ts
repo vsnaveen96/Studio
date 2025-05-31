@@ -45,7 +45,7 @@ export const sendUserNotification = async (
     console.warn("[sendUserNotification] Attempted to send notification to undefined userId for payload:", notificationPayload);
     return;
   }
-  // console.log(`[sendUserNotification] Attempting to send notification of type '${notificationPayload.type}' to user ${userId}. Payload:`, notificationPayload);
+  // console.log(`[sendUserNotification] Attempting to send type '${notificationPayload.type}' to user ${userId}. Payload:`, JSON.stringify(notificationPayload));
 
   // For direct mentions, always send the notification regardless of role-based site settings for that notification type.
   if (notificationPayload.type !== 'task_comment_mention' && notificationPayload.type !== 'lead_comment_mention') {
@@ -57,7 +57,7 @@ export const sendUserNotification = async (
       if (siteSettingsSnapshot.exists()) {
         currentSiteSettings = siteSettingsSnapshot.val() as SiteSettings;
       } else {
-        console.warn("[sendUserNotification] Site settings not found in DB. Using DEFAULT_NOTIFICATION_SETTINGS as fallback for permission check for non-mention notifications.");
+        console.warn("[sendUserNotification] Site settings not found in DB. Using DEFAULT_NOTIFICATION_SETTINGS for non-mention notifications.");
         currentSiteSettings = { 
           notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}))
         };
@@ -89,11 +89,11 @@ export const sendUserNotification = async (
       if (notificationTypeSetting.allowedRoles && notificationTypeSetting.allowedRoles.length > 0) {
         const canReceive = userRoles.some(role => (notificationTypeSetting.allowedRoles || []).includes(role as UserRole));
         if (!canReceive) {
-          // console.log(`[sendUserNotification] User ${userId} (roles: ${userRoles.join(',')}) not allowed to receive notification type "${notificationPayload.type}" (allowed: ${(notificationTypeSetting.allowedRoles || []).join(',')}). Notification not sent.`);
+          // console.log(`[sendUserNotification] User ${userId} (roles: ${userRoles.join(',')}) not allowed to receive type "${notificationPayload.type}" (allowed: ${(notificationTypeSetting.allowedRoles || []).join(',')}). Not sent.`);
           return; 
         }
       } else {
-        // console.log(`[sendUserNotification] No allowed roles defined or empty for notification type "${notificationPayload.type}". Notification not sent to user ${userId}.`);
+        // console.log(`[sendUserNotification] No allowed roles defined for type "${notificationPayload.type}". Notification not sent to user ${userId}.`);
         return;
       }
 
@@ -102,7 +102,7 @@ export const sendUserNotification = async (
       return; 
     }
   } else {
-    // console.log(`[sendUserNotification] Notification type is '${notificationPayload.type}', bypassing role-based site settings check for user ${userId}.`);
+    // console.log(`[sendUserNotification] Mention type '${notificationPayload.type}', bypassing role check for user ${userId}.`);
   }
 
   // Proceed to send the notification if not returned above
@@ -116,7 +116,7 @@ export const sendUserNotification = async (
       isRead: false,
     };
     await set(newNotificationRef, fullPayload);
-    // console.log(`[sendUserNotification] Notification of type '${notificationPayload.type}' successfully sent to user ${userId}, notification ID: ${newNotificationRef.key}`);
+    // console.log(`[sendUserNotification] Notification of type '${notificationPayload.type}' successfully sent to user ${userId}, ID: ${newNotificationRef.key}`);
   } catch (error) {
      console.error(`[sendUserNotification] CRITICAL: Failed to write notification to DB for user ${userId}, type ${notificationPayload.type}:`, error);
   }

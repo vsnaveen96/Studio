@@ -47,6 +47,7 @@ export function EditTaskDialog({
   const [assignedTo, setAssignedTo] = useState<string | undefined>(undefined);
   const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(undefined);
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
@@ -119,11 +120,17 @@ export function EditTaskDialog({
       setIsLoading(false);
     }
   };
+  
+  const handleDialogClose = () => {
+    setIsDatePickerOpen(false); // Ensure date picker is closed when dialog closes
+    onClose();
+  };
+
 
   if (!initialTask) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={handleDialogClose}>
       <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
         <DialogHeader className="shrink-0">
           <DialogTitle>Edit Task: {initialTask.title}</DialogTitle>
@@ -195,7 +202,7 @@ export function EditTaskDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="editDueDateDialog">Due Date (Optional)</Label>
-              <Popover>
+              <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     variant={"outline"}
@@ -213,7 +220,10 @@ export function EditTaskDialog({
                   <Calendar
                     mode="single"
                     selected={dueDate}
-                    onSelect={setDueDate}
+                    onSelect={(date) => {
+                        setDueDate(date);
+                        setIsDatePickerOpen(false);
+                    }}
                     initialFocus
                   />
                 </PopoverContent>
@@ -222,7 +232,7 @@ export function EditTaskDialog({
           </div>
         </ScrollArea>
         <DialogFooter className="pt-4 border-t mt-2 shrink-0">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={handleDialogClose} disabled={isLoading}>
             Cancel
           </Button>
           <Button 

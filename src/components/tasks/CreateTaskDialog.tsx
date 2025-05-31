@@ -42,6 +42,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
   const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(undefined);
 
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [availableUsersForDropdown, setAvailableUsersForDropdown] = useState<User[]>([]);
@@ -137,6 +138,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
     const currentProjCols = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
     setSelectedColumnId(initialColumnId || (currentProjCols.length > 0 ? currentProjCols[0].id : undefined));
     setDueDate(undefined);
+    setIsDatePickerOpen(false);
     setAvailableUsersForDropdown([]);
     setAllSystemUsers([]);
     setIsLoadingUsers(false);
@@ -233,7 +235,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
             </div>
             <div className="space-y-2">
               <Label htmlFor="dueDateCreateDialog">Due Date (Optional)</Label>
-              <Popover>
+              <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     variant={"outline"}
@@ -251,7 +253,10 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
                   <Calendar
                     mode="single"
                     selected={dueDate}
-                    onSelect={setDueDate}
+                    onSelect={(date) => {
+                        setDueDate(date);
+                        setIsDatePickerOpen(false);
+                    }}
                     initialFocus
                   />
                 </PopoverContent>
