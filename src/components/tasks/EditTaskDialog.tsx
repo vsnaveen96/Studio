@@ -110,7 +110,7 @@ export function EditTaskDialog({
       if (updatedTaskData) {
         onTaskUpdated(updatedTaskData);
         toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.` });
-        onClose(); 
+        handleDialogClose(); 
       } else {
         toast({ title: "Update Failed", description: "Could not update task.", variant: "destructive" });
       }
@@ -122,7 +122,7 @@ export function EditTaskDialog({
   };
   
   const handleDialogClose = () => {
-    setIsDatePickerOpen(false); // Ensure date picker is closed when dialog closes
+    setIsDatePickerOpen(false); 
     onClose();
   };
 
@@ -131,16 +131,15 @@ export function EditTaskDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleDialogClose}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Task: {initialTask.title}</DialogTitle>
           <DialogDescription>
             Modify the task details below for project: {project.name}.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          {/* Removed form tag, will use DialogFooter button's form prop */}
-          <div id="edit-task-form-fields" className="space-y-4 py-1">
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="editTaskTitleDialog">Title</Label>
               <Input
@@ -221,7 +220,7 @@ export function EditTaskDialog({
                     mode="single"
                     selected={dueDate}
                     onSelect={(date) => {
-                        setDueDate(date);
+                        setDueDate(date || undefined); // Allow clearing the date
                         setIsDatePickerOpen(false);
                     }}
                     initialFocus
@@ -231,12 +230,12 @@ export function EditTaskDialog({
             </div>
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleDialogClose} disabled={isLoading}>
             Cancel
           </Button>
           <Button 
-            type="button" // Changed from submit
+            type="button"
             onClick={handleSubmit} 
             disabled={isLoading || !selectedColumnId}
           >

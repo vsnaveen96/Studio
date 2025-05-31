@@ -99,7 +99,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseDialog()}>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle className="flex items-center">
             <Megaphone className="mr-2 h-5 w-5 text-primary" /> Create Announcement

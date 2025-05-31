@@ -155,7 +155,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
         currentUser,
         newCommentText.trim()
       );
-      setNewCommentText(""); // Clear textarea after successful send
+      setNewCommentText(""); 
     } catch (error: any) {
       toast({ title: "Error Adding Comment", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -169,7 +169,7 @@ export function TaskCommentsDialog({ isOpen, onClose, task, currentUser }: TaskC
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Comments for: {task.title}</DialogTitle>
           <DialogDescription>

@@ -162,7 +162,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
       toast({ title: "Lead Updated", description: `${data.clientName}'s details have been updated.` });
       onLeadUpdated();
       setSaraswateProjects([]);
-      onClose();
+      handleClose(); // Use consistent close logic
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update lead.", variant: "destructive" });
     } finally {
@@ -207,7 +207,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-2xl">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Lead: {lead.clientName}</DialogTitle>
           <DialogDescription>
@@ -215,7 +215,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="flex-1 min-h-0">
-          <div className="p-6 space-y-4">
+          <div className="p-6">
             <form onSubmit={handleSubmit(onSubmit)} id="edit-lead-form" className="space-y-4">
               {/* Fields are similar to AddLeadDialog, pre-filled via react-hook-form's reset */}
               <div className="grid md:grid-cols-2 gap-4">

@@ -162,7 +162,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && resetFormAndClose()}>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-2xl">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Add New Lead</DialogTitle>
           <DialogDescription>
@@ -171,7 +171,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
         </DialogHeader>
 
         <ScrollArea className="flex-1 min-h-0">
-          <div className="p-6 space-y-4">
+          <div className="p-6">
             <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4">
               {/* Basic Info */}
               <div className="grid md:grid-cols-2 gap-4">

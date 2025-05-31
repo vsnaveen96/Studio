@@ -152,7 +152,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
 
   return (
     <Dialog open={isOpen} onOpenChange={handleCloseDialog}>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Project: {project.name}</DialogTitle>
           <DialogDescription>

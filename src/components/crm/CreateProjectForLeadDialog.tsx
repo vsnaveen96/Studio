@@ -164,7 +164,7 @@ export function CreateProjectForLeadDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseDialog()}>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle className="flex items-center">
             <FolderPlus className="mr-2 h-5 w-5 text-primary" />
@@ -175,7 +175,7 @@ export function CreateProjectForLeadDialog({
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="flex-1 min-h-0">
-          <div className="p-6 space-y-4">
+          <div className="p-6">
             <form onSubmit={handleSubmit(onSubmit)} id="create-project-for-lead-form" className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="newProjectNameCrmDialog">Project Name *</Label>

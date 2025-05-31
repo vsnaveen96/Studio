@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, off, query, orderByChild, type Unsubscribe } from "firebase/database";
+import { cn } from "@/lib/utils";
 
 
 interface DocCategory {
@@ -142,8 +143,6 @@ export function ProjectDocumentsDialog({
       setNewDocumentName("");
       setNewDocumentDescription("");
     } catch (error: any) {
-      // Error toast is handled within addProjectDocumentMetadata for fetch failures
-      // But we can show a generic one if it's another type of error from that function.
       if (!String(error.message).includes("Failed to fetch")) {
         toast({ title: "Error", description: error.message || "Could not trigger document creation.", variant: "destructive" });
       }
@@ -188,7 +187,7 @@ export function ProjectDocumentsDialog({
         resetFormAndClose();
       }
     }}>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-2xl">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>
             {category.title} for: {project.name}
@@ -235,7 +234,7 @@ export function ProjectDocumentsDialog({
 
                 <div className="mt-4">
                 <h3 className="text-lg font-semibold mb-2">Linked Documents</h3>
-                <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 -mr-2"> {/* Max height for list */}
+                <div className="max-h-[300px] overflow-y-auto pr-2 -mr-2 space-y-3">
                     {isLoadingDocs ? (
                     <div className="flex justify-center items-center py-10">
                         <Loader2 className="h-6 w-6 animate-spin text-primary" />

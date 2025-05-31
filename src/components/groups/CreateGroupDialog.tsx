@@ -120,7 +120,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
           <PlusCircle className="mr-2 h-4 w-4" /> Create Group
         </Button>
       </DialogTrigger>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Create New Group</DialogTitle>
           <DialogDescription>

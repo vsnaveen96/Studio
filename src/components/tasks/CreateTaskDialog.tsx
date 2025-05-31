@@ -56,7 +56,6 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
     if (open) {
       const effectiveInitialColumnId = initialColumnId || (currentProjectColumns.length > 0 ? currentProjectColumns[0].id : undefined);
       setSelectedColumnId(effectiveInitialColumnId);
-      // console.log("[CreateTaskDialog] useEffect[project, open, initialColumnId] - Setting selectedColumnId:", effectiveInitialColumnId, "Initial:", initialColumnId, "Project Columns:", currentProjectColumns);
     }
   }, [project, open, initialColumnId]);
 
@@ -64,26 +63,20 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
   useEffect(() => {
     async function loadUsersAndDetermineAvailable() {
       if (open) { 
-        // console.log("[CreateTaskDialog] Dialog opened. Project for user loading:", JSON.parse(JSON.stringify(project)));
         setIsLoadingUsers(true);
         try {
           const fetchedUsers = await getUsers();
-          // console.log("[CreateTaskDialog] Fetched users from getUsers():", fetchedUsers);
           setAllSystemUsers(fetchedUsers);
 
           const projectMemberIds = project.members || [];
-          // console.log("[CreateTaskDialog] Project member IDs for filtering:", projectMemberIds);
           
           let usersForDropdown: User[] = [];
           if (projectMemberIds.length > 0) {
             const projectMembers = fetchedUsers.filter(u => projectMemberIds.includes(u.id));
-            // console.log("[CreateTaskDialog] Filtered project members based on projectMemberIds:", projectMembers);
             usersForDropdown = projectMembers.length > 0 ? projectMembers : fetchedUsers;
           } else {
-            // console.log("[CreateTaskDialog] No specific project members, using all fetched users.");
             usersForDropdown = fetchedUsers;
           }
-          // console.log("[CreateTaskDialog] Final users for dropdown:", usersForDropdown);
           setAvailableUsersForDropdown(usersForDropdown);
 
         } catch (error) {
@@ -123,7 +116,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
       }
       const columnName = projectColumns.find(c => c.id === selectedColumnId)?.name || "the board";
       toast({ title: "Task Created", description: `Task "${newTask.title}" added to ${columnName}.` });
-      setOpen(false);
+      resetFormAndClose(); // Close after successful submission
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create task.", variant: "destructive" });
     } finally {
@@ -158,16 +151,15 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
           <PlusCircle className="mr-2 h-4 w-4" /> Add Task
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Create New Task for {project.name}</DialogTitle>
           <DialogDescription>
             Fill in the details for the new task.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          {/* Removed form tag, will use DialogFooter button's form prop */}
-          <div id="create-task-form-fields" className="space-y-4 py-1">
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="taskTitleCreateDialog">Title</Label>
               <Input
@@ -264,12 +256,12 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
             </div>
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading || isLoadingUsers}>
             Cancel
           </Button>
           <Button 
-            type="button" // Changed from submit
+            type="button" 
             onClick={handleSubmit} 
             disabled={isLoading || isLoadingUsers || !selectedColumnId || projectColumns.length === 0}
           >

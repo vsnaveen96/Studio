@@ -65,7 +65,7 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-[425px]">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-[425px]">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit User: {userToEdit.name}</DialogTitle>
           <DialogDescription>
