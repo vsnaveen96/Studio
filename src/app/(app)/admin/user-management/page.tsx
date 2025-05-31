@@ -86,6 +86,7 @@ export default function UserManagementPage() {
   const [isLoadingAttendance, setIsLoadingAttendance] = useState(false);
   const [activeTab, setActiveTab] = useState("userList");
   const [attendanceUserSearchTerm, setAttendanceUserSearchTerm] = useState(""); 
+  const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
 
 
   const fetchUsers = useCallback(async () => {
@@ -335,10 +336,8 @@ export default function UserManagementPage() {
     );
   }
 
-  // Redirect for non-CEOs is handled by useEffect, but prevent rendering if not CEO
-  // This also covers the case where currentUser is null after authLoading is false
   if (!currentUser || currentUser.email !== CEO_EMAIL) {
-    return ( // Could also return null, or a specific "Access Denied" message component
+    return ( 
       <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
@@ -418,9 +417,7 @@ export default function UserManagementPage() {
                                     } else {
                                       currentRoles = currentRoles.filter(r => r !== role);
                                     }
-                                    // Ensure CEO role logic for the CEO account
                                     if (user.email === CEO_EMAIL && role === 'CEO' && !checked) {
-                                       // Keep CEO role if trying to uncheck for main CEO
                                         currentRoles.push('CEO'); 
                                         toast({title: "Action Restricted", description: "Primary CEO account must retain the CEO role.", variant: "destructive"});
                                     }
@@ -437,7 +434,6 @@ export default function UserManagementPage() {
                           <DropdownMenuSeparator />
                             <DropdownMenuItem 
                               onSelect={() => {
-                                  // Prevent removing CEO role from primary CEO account via "Clear All"
                                   if (user.email === CEO_EMAIL) {
                                       handleRolesChange(user.id, ['CEO']);
                                       toast({title: "Action Restricted", description: "Primary CEO account must retain the CEO role.", variant: "destructive"});
@@ -497,175 +493,178 @@ export default function UserManagementPage() {
           </Button>
         )}
       </CardHeader>
-      <CardContent className="space-y-6" id="attendance-report-content">
-        <div className="print-only hidden">
-          <div className="flex items-center justify-between mb-4">
-            {siteSettings?.logoUrl && (
-              <img src={siteSettings.logoUrl} alt="Company Logo" className="h-12 w-auto" />
-            )}
-            <h1 className="text-xl font-bold">{siteConfig.name} - Attendance Report</h1>
-          </div>
-          <div className="mb-2 text-sm">
-            <p><strong>Employee:</strong> {users.find(u => u.id === selectedUserIdForAttendance)?.name || 'N/A'}</p>
-            <p><strong>Month:</strong> {format(currentMonth, "MMMM yyyy")}</p>
-          </div>
-        </div>
-
-        <div className="print-hidden">
-          <div className="flex flex-col sm:flex-row gap-4 items-end">
-            <div className="flex-grow space-y-1.5 w-full sm:w-auto">
-              <Label htmlFor="attendanceUserSelect">Select User</Label>
-              <Select 
-                value={selectedUserIdForAttendance} 
-                onValueChange={setSelectedUserIdForAttendance}
-                onOpenChange={(isOpen) => {
-                  if (!isOpen) {
-                    setAttendanceUserSearchTerm(""); 
-                  }
-                }}
-              >
-                <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[240px]">
-                  <SelectValue placeholder="Select a user" />
-                </SelectTrigger>
-                <SelectContent>
-                  <div className="p-2">
-                    <Input
-                      placeholder="Search users..."
-                      value={attendanceUserSearchTerm}
-                      onChange={(e) => setAttendanceUserSearchTerm(e.target.value)}
-                      onClick={(e) => e.stopPropagation()} 
-                      className="mb-2 h-8"
-                    />
-                  </div>
-                  <ScrollArea className="max-h-60">
-                    {filteredAttendanceUsers.length > 0 ? filteredAttendanceUsers.map(user => (
-                      <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
-                    )) : (
-                      <div className="p-2 text-center text-sm text-muted-foreground">No users found.</div>
-                    )}
-                  </ScrollArea>
-                </SelectContent>
-              </Select>
+      <div className="flex-1 min-h-0 overflow-y-scroll">
+        <CardContent className="p-6 space-y-6" id="attendance-report-content">
+          <div className="print-only hidden">
+            <div className="flex items-center justify-between mb-4">
+              {siteSettings?.logoUrl && (
+                <img src={siteSettings.logoUrl} alt="Company Logo" className="h-12 w-auto" />
+              )}
+              <h1 className="text-xl font-bold">{siteConfig.name} - Attendance Report</h1>
             </div>
-            <div className="space-y-1.5 w-full sm:w-auto">
-              <Label>Select Month</Label>
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant={"outline"}
-                      className="w-full sm:w-[200px] justify-start text-left font-normal"
-                    >
-                      <CalendarDays className="mr-2 h-4 w-4" />
-                      {format(currentMonth, "MMMM yyyy")}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0">
-                    <Calendar
-                      mode="single"
-                      selected={currentMonth}
-                      onSelect={(date) => {
-                        if (date) setCurrentMonth(startOfMonth(date));
-                      }}
-                      month={currentMonth}
-                      onMonthChange={setCurrentMonth}
-                      captionLayout="dropdown-buttons"
-                      fromYear={2020}
-                      toYear={new Date().getFullYear() + 1}
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
-                <Button variant="outline" size="icon" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
+            <div className="mb-2 text-sm">
+              <p><strong>Employee:</strong> {users.find(u => u.id === selectedUserIdForAttendance)?.name || 'N/A'}</p>
+              <p><strong>Month:</strong> {format(currentMonth, "MMMM yyyy")}</p>
+            </div>
+          </div>
+
+          <div className="print-hidden">
+            <div className="flex flex-col sm:flex-row gap-4 items-end">
+              <div className="flex-grow space-y-1.5 w-full sm:w-auto">
+                <Label htmlFor="attendanceUserSelect">Select User</Label>
+                <Select 
+                  value={selectedUserIdForAttendance} 
+                  onValueChange={setSelectedUserIdForAttendance}
+                  onOpenChange={(isOpen) => {
+                    if (!isOpen) {
+                      setAttendanceUserSearchTerm(""); 
+                    }
+                  }}
+                >
+                  <SelectTrigger id="attendanceUserSelect" className="w-full sm:w-[240px]">
+                    <SelectValue placeholder="Select a user" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <div className="p-2">
+                      <Input
+                        placeholder="Search users..."
+                        value={attendanceUserSearchTerm}
+                        onChange={(e) => setAttendanceUserSearchTerm(e.target.value)}
+                        onClick={(e) => e.stopPropagation()} 
+                        className="mb-2 h-8"
+                      />
+                    </div>
+                    <ScrollArea className="max-h-60">
+                      {filteredAttendanceUsers.length > 0 ? filteredAttendanceUsers.map(user => (
+                        <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                      )) : (
+                        <div className="p-2 text-center text-sm text-muted-foreground">No users found.</div>
+                      )}
+                    </ScrollArea>
+                  </SelectContent>
+                </Select>
               </div>
-            </div>
-            <Button onClick={handleFetchAttendance} disabled={isLoadingAttendance} className="w-full sm:w-auto">
-              {isLoadingAttendance && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              View Attendance
-            </Button>
-          </div>
-        </div>
-
-        {isLoadingAttendance && monthlyAttendanceData.length === 0 ? renderAttendanceSkeleton() : 
-          monthlyAttendanceData.length > 0 ? (
-          <div className="space-y-6 mt-6"> 
-            <h3 className="text-xl font-semibold text-center print-hidden">
-              Attendance for {users.find(u => u.id === selectedUserIdForAttendance)?.name} - {format(currentMonth, "MMMM yyyy")}
-            </h3>
-            
-            <Card className="print-no-shadow print-no-border"> 
-              <CardHeader className="print-hidden">
-                <CardTitle className="text-lg flex items-center">
-                  <BarChart3 className="mr-2 h-5 w-5 text-primary"/> Presence Overview
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="h-[300px] p-2">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}> 
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                    <YAxis allowDecimals={false} tickFormatter={(value) => (value === 1 ? 'Present' : 'Absent')} ticks={[0,1]} domain={[0,1]}/>
-                    <Tooltip formatter={(value, name, props) => {
-                      const dayData = monthlyAttendanceData.find(d => format(d.date, 'd') === props.payload.name);
-                      if (dayData?.isSunday) return ["Holiday", name];
-                      return [value === 1 ? "Present" : "Absent", name];
-                    }}/>
-                    <Legend formatter={(value) => <span className="text-sm capitalize">{value}</span>} />
-                    <Bar dataKey="Present" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} barSize={20} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            <Card className="print-no-shadow print-no-border"> 
-              <CardHeader className="print-hidden"><CardTitle className="text-lg">Daily Log Summary</CardTitle></CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto"> 
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Day</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-center">Log Events</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {monthlyAttendanceData.map(summary => (
-                        <TableRow key={summary.date.toISOString()}>
-                          <TableCell>{format(summary.date, "MMM dd, yyyy")}</TableCell>
-                          <TableCell>{format(summary.date, "EEEE")}</TableCell>
-                          <TableCell>
-                            {summary.isSunday ? (
-                              <Badge variant="secondary" className="bg-gray-300 text-gray-700">Holiday</Badge>
-                            ) : summary.isPresent ? (
-                              <Badge variant="default" className="bg-green-500 hover:bg-green-600">Present</Badge>
-                            ) : (
-                              <Badge variant="destructive">Absent</Badge>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-center">{summary.isSunday ? "-" : summary.logCount}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+              <div className="space-y-1.5 w-full sm:w-auto">
+                <Label>Select Month</Label>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Popover open={isMonthPickerOpen} onOpenChange={setIsMonthPickerOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant={"outline"}
+                        className="w-full sm:w-[200px] justify-start text-left font-normal"
+                      >
+                        <CalendarDays className="mr-2 h-4 w-4" />
+                        {format(currentMonth, "MMMM yyyy")}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                      <Calendar
+                        mode="single"
+                        selected={currentMonth}
+                        onSelect={(date) => {
+                          if (date) setCurrentMonth(startOfMonth(date));
+                          setIsMonthPickerOpen(false);
+                        }}
+                        month={currentMonth}
+                        onMonthChange={setCurrentMonth}
+                        captionLayout="dropdown-buttons"
+                        fromYear={2020}
+                        toYear={new Date().getFullYear() + 1}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  <Button variant="outline" size="icon" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
                 </div>
-              </CardContent>
-            </Card>
-            
+              </div>
+              <Button onClick={handleFetchAttendance} disabled={isLoadingAttendance} className="w-full sm:w-auto">
+                {isLoadingAttendance && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                View Attendance
+              </Button>
+            </div>
           </div>
-        ) : (
-          !isLoadingAttendance && <p className="text-center text-muted-foreground py-6 print-hidden">No attendance data to display for the selected criteria. Click "View Attendance" to fetch.</p>
-        )}
-         <p className="text-xs text-muted-foreground pt-4 border-t mt-6 print-hidden">
-          Note: This attendance system records manual login/logout events. Automatic session tracking, precise hour calculations, and full/half day determination are complex features ideally handled with server-side logic and are not fully implemented in this client-side view. The graph shows basic daily presence.
-        </p>
-      </CardContent>
+
+          {isLoadingAttendance && monthlyAttendanceData.length === 0 ? renderAttendanceSkeleton() : 
+            monthlyAttendanceData.length > 0 ? (
+            <div className="space-y-6 mt-6"> 
+              <h3 className="text-xl font-semibold text-center print-hidden">
+                Attendance for {users.find(u => u.id === selectedUserIdForAttendance)?.name} - {format(currentMonth, "MMMM yyyy")}
+              </h3>
+              
+              <Card className="print-no-shadow print-no-border"> 
+                <CardHeader className="print-hidden">
+                  <CardTitle className="text-lg flex items-center">
+                    <BarChart3 className="mr-2 h-5 w-5 text-primary"/> Presence Overview
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="h-[300px] p-2">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}> 
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                      <YAxis allowDecimals={false} tickFormatter={(value) => (value === 1 ? 'Present' : 'Absent')} ticks={[0,1]} domain={[0,1]}/>
+                      <Tooltip formatter={(value, name, props) => {
+                        const dayData = monthlyAttendanceData.find(d => format(d.date, 'd') === props.payload.name);
+                        if (dayData?.isSunday) return ["Holiday", name];
+                        return [value === 1 ? "Present" : "Absent", name];
+                      }}/>
+                      <Legend formatter={(value) => <span className="text-sm capitalize">{value}</span>} />
+                      <Bar dataKey="Present" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} barSize={20} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+
+              <Card className="print-no-shadow print-no-border"> 
+                <CardHeader className="print-hidden"><CardTitle className="text-lg">Daily Log Summary</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="overflow-x-auto"> 
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Day</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-center">Log Events</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {monthlyAttendanceData.map(summary => (
+                          <TableRow key={summary.date.toISOString()}>
+                            <TableCell>{format(summary.date, "MMM dd, yyyy")}</TableCell>
+                            <TableCell>{format(summary.date, "EEEE")}</TableCell>
+                            <TableCell>
+                              {summary.isSunday ? (
+                                <Badge variant="secondary" className="bg-gray-300 text-gray-700">Holiday</Badge>
+                              ) : summary.isPresent ? (
+                                <Badge variant="default" className="bg-green-500 hover:bg-green-600">Present</Badge>
+                              ) : (
+                                <Badge variant="destructive">Absent</Badge>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center">{summary.isSunday ? "-" : summary.logCount}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+              
+            </div>
+          ) : (
+            !isLoadingAttendance && <p className="text-center text-muted-foreground py-6 print-hidden">No attendance data to display for the selected criteria. Click "View Attendance" to fetch.</p>
+          )}
+           <p className="text-xs text-muted-foreground pt-4 border-t mt-6 print-hidden">
+            Note: This attendance system records manual login/logout events. Automatic session tracking, precise hour calculations, and full/half day determination are complex features ideally handled with server-side logic and are not fully implemented in this client-side view. The graph shows basic daily presence.
+          </p>
+        </CardContent>
+      </div>
     </Card>
   );
 
@@ -717,7 +716,7 @@ export default function UserManagementPage() {
           <TabsContent value="userList" className="print-hidden">
             {renderUserListTab()}
           </TabsContent>
-          <TabsContent value="attendance">
+          <TabsContent value="attendance" className="flex flex-col max-h-[calc(100vh-12rem)]"> {/* Make tab content a flex column and limit height */}
             {renderAttendanceTab()}
           </TabsContent>
         </Tabs>
@@ -758,3 +757,5 @@ export default function UserManagementPage() {
     
 
       
+
+    
