@@ -126,7 +126,8 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
             Modify the group's details and member access.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        
+        <ScrollArea className="flex-1 min-h-0"> {/* Main scrollable area for form content */}
           <div id="edit-group-form-fields" className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="editGroupNameVal">Group Name</Label>
@@ -185,7 +186,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
                       <p className="text-xs text-muted-foreground">(Group creator is automatically included if not listed)</p>
                   </div>
                 ) : (
-                  <ScrollArea className="max-h-40 rounded-md border p-3"> {/* Use max-h here */}
+                  <ScrollArea className="max-h-40 rounded-md border p-3"> {/* Nested scroll for user list */}
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
@@ -210,6 +211,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
             )}
           </div>
         </ScrollArea>
+
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel

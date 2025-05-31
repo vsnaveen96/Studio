@@ -90,7 +90,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
       );
       onGroupCreated(newGroup);
       toast({ title: "Group Created", description: `Group "${newGroup.name}" has been successfully created.` });
-      setOpen(false);
+      setOpen(false); // This will trigger onOpenChange, which calls resetFormAndClose
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create group.", variant: "destructive" });
     } finally {
@@ -127,7 +127,8 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
             Organize your teams and projects by creating a new group. Define who can access this group.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-1 min-h-0">
+        
+        <ScrollArea className="flex-1 min-h-0"> {/* Main scrollable area for form content */}
           <div id="create-group-form-fields" className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="groupNameModal">Group Name</Label>
@@ -186,7 +187,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
                     <p className="text-xs text-muted-foreground">(You will be added automatically as the creator)</p>
                   </div>
                 ) : (
-                  <ScrollArea className="max-h-40 rounded-md border p-3"> {/* Use max-h here */}
+                  <ScrollArea className="max-h-40 rounded-md border p-3"> {/* Nested scroll for user list */}
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
@@ -208,6 +209,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
             )}
           </div>
         </ScrollArea>
+
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
             Cancel
