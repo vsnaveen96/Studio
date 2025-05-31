@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard } from "lucide-react"; // Added LayoutDashboard
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -56,6 +56,7 @@ const baseNavItems = [
 
 const crmNavItem = { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm" };
 const userManagementNavItem = { href: "/admin/user-management", label: "User Management", icon: Users, key: "user-management" };
+const ceoDashboardNavItem = { href: "/admin/dashboard", label: "CEO Dashboard", icon: LayoutDashboard, key: "ceo-dashboard"};
 
 
 interface CeoNewUserRegNotificationFromServer {
@@ -115,6 +116,14 @@ function UserNav() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {isCEO && (
+            <DropdownMenuItem asChild>
+                <Link href={ceoDashboardNavItem.href}>
+                    <ceoDashboardNavItem.icon className="mr-2 h-4 w-4" />
+                    <span>{ceoDashboardNavItem.label}</span>
+                </Link>
+            </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild>
           <Link href="/profile">
             <UserCircle className="mr-2 h-4 w-4" />
@@ -399,6 +408,9 @@ export function AppHeader() {
         if (!items.some(item => item.key === userManagementNavItem.key)) {
             items.push(userManagementNavItem);
         }
+         if (!items.some(item => item.key === ceoDashboardNavItem.key)) { // Add CEO dashboard nav item
+            items.unshift(ceoDashboardNavItem); // Add to the beginning for prominence
+        }
     }
     if (canAccessCrmForNav) {
         if (!items.some(item => item.key === crmNavItem.key)) {
@@ -636,3 +648,4 @@ export function AppHeader() {
     </>
   );
 }
+
