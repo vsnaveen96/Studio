@@ -119,16 +119,15 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
     <Dialog open={isOpen} onOpenChange={(openStatus) => {
       if (!openStatus) onClose();
     }}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] p-0">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Group: {group.name}</DialogTitle>
           <DialogDescription>
             Modify the group's details and member access.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          {/* Removed form tag, will use DialogFooter button's form prop */}
-          <div id="edit-group-form-fields" className="space-y-4 py-1">
+        <ScrollArea className="flex-1 min-h-0">
+          <div id="edit-group-form-fields" className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="editGroupNameVal">Group Name</Label>
               <Input
@@ -186,7 +185,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
                       <p className="text-xs text-muted-foreground">(Group creator is automatically included if not listed)</p>
                   </div>
                 ) : (
-                  <ScrollArea className="h-40 rounded-md border p-3">
+                  <ScrollArea className="max-h-40 rounded-md border p-3"> {/* Use max-h here */}
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
@@ -211,12 +210,12 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
             )}
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
           <Button 
-            type="button" // Changed from submit
+            type="button"
             onClick={handleSubmit}
             disabled={isLoading || (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0 && !isLoadingUsers)}
           >

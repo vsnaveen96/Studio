@@ -120,16 +120,15 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
           <PlusCircle className="mr-2 h-4 w-4" /> Create Group
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] p-0">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Create New Group</DialogTitle>
           <DialogDescription>
             Organize your teams and projects by creating a new group. Define who can access this group.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          {/* Removed form tag from here, will use DialogFooter button's form prop */}
-          <div id="create-group-form-fields" className="space-y-4 py-1">
+        <ScrollArea className="flex-1 min-h-0">
+          <div id="create-group-form-fields" className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="groupNameModal">Group Name</Label>
               <Input
@@ -187,7 +186,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
                     <p className="text-xs text-muted-foreground">(You will be added automatically as the creator)</p>
                   </div>
                 ) : (
-                  <ScrollArea className="h-40 rounded-md border p-3">
+                  <ScrollArea className="max-h-40 rounded-md border p-3"> {/* Use max-h here */}
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
@@ -209,12 +208,12 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
             )}
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
             Cancel
           </Button>
           <Button 
-            type="button" // Changed from submit, will call handleSubmit onClick
+            type="button"
             onClick={handleSubmit}
             disabled={isLoading || (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0 && !isLoadingUsers) }
           >
