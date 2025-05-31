@@ -54,9 +54,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
           .finally(() => setIsLoadingUsers(false));
       } else { // targetType is "all"
         setSelectedUserIds([]); // Clear selections if target is all
-        // It's good practice to also clear availableUsers if they are not needed for "all" target type,
-        // ensuring a fresh fetch if the user switches back to "selected".
-        setAvailableUsers([]);
+        setAvailableUsers([]); // Also clear availableUsers if target is all
       }
     }
   }, [isOpen, targetType, ceoUser.id, toast]);
@@ -82,12 +80,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
     try {
       await addAnnouncement(ceoUser, message.trim(), targetType, selectedUserIds);
       toast({ title: "Announcement Sent", description: "Your announcement has been dispatched." });
-      // Reset form states specific to content, target selection logic is in `handleCloseDialog` or `useEffect`
-      setMessage("");
-      setTargetType("all"); // Default back to 'all'
-      // `handleCloseDialog` will call `onClose` which triggers the `useEffect` if `isOpen` changes.
-      // No need to call `setSelectedUserIds([])` or `setAvailableUsers([])` here if `onClose` handles it.
-      onClose(); // This will trigger the full reset via handleCloseDialog if bound correctly
+      handleCloseDialog(); // Use unified close logic
     } catch (error: any) {
       toast({ title: "Failed to Send", description: error.message || "Could not send announcement.", variant: "destructive" });
     } finally {
@@ -96,7 +89,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
   };
 
   const handleCloseDialog = () => {
-    if (isSending) return; // Don't close if in the middle of sending
+    if (isSending) return; 
     setMessage("");
     setTargetType("all");
     setSelectedUserIds([]);
@@ -163,7 +156,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
                       <p className="text-sm text-muted-foreground">No other users available to select.</p>
                   </div>
                 ) : (
-                  <ScrollArea className="max-h-40 rounded-md border p-3">
+                  <ScrollArea className="max-h-60 rounded-md border p-3"> {/* Increased max-h from 40 to 60 */}
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
