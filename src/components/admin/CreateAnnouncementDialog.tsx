@@ -39,22 +39,28 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
   const { toast } = useToast();
 
   useEffect(() => {
-    if (isOpen && targetType === "selected" && availableUsers.length === 0) {
-      setIsLoadingUsers(true);
-      getUsers()
-        .then(users => {
-          setAvailableUsers(users.filter(u => u.id !== ceoUser.id));
-        })
-        .catch(err => {
-          toast({ title: "Error", description: "Could not load users.", variant: "destructive" });
-          console.error("Failed to load users for announcement:", err);
-        })
-        .finally(() => setIsLoadingUsers(false));
+    if (isOpen) {
+      if (targetType === "selected") {
+        setIsLoadingUsers(true);
+        getUsers()
+          .then(users => {
+            setAvailableUsers(users.filter(u => u.id !== ceoUser.id)); // Filter out the CEO
+          })
+          .catch(err => {
+            toast({ title: "Error loading users", description: "Could not fetch users for selection.", variant: "destructive" });
+            console.error("Failed to load users for announcement dialog:", err);
+            setAvailableUsers([]); // Clear on error
+          })
+          .finally(() => setIsLoadingUsers(false));
+      } else { // targetType is "all"
+        setSelectedUserIds([]); // Clear selections if target is all
+        // It's good practice to also clear availableUsers if they are not needed for "all" target type,
+        // ensuring a fresh fetch if the user switches back to "selected".
+        setAvailableUsers([]);
+      }
     }
-     if (isOpen && targetType === "all") {
-        setSelectedUserIds([]);
-    }
-  }, [isOpen, targetType, ceoUser.id, toast, availableUsers.length]);
+  }, [isOpen, targetType, ceoUser.id, toast]);
+
 
   const handleUserSelection = (userId: string) => {
     setSelectedUserIds(prev =>
@@ -76,10 +82,12 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
     try {
       await addAnnouncement(ceoUser, message.trim(), targetType, selectedUserIds);
       toast({ title: "Announcement Sent", description: "Your announcement has been dispatched." });
+      // Reset form states specific to content, target selection logic is in `handleCloseDialog` or `useEffect`
       setMessage("");
-      setTargetType("all");
-      setSelectedUserIds([]);
-      onClose();
+      setTargetType("all"); // Default back to 'all'
+      // `handleCloseDialog` will call `onClose` which triggers the `useEffect` if `isOpen` changes.
+      // No need to call `setSelectedUserIds([])` or `setAvailableUsers([])` here if `onClose` handles it.
+      onClose(); // This will trigger the full reset via handleCloseDialog if bound correctly
     } catch (error: any) {
       toast({ title: "Failed to Send", description: error.message || "Could not send announcement.", variant: "destructive" });
     } finally {
@@ -88,7 +96,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
   };
 
   const handleCloseDialog = () => {
-    if (isSending) return;
+    if (isSending) return; // Don't close if in the middle of sending
     setMessage("");
     setTargetType("all");
     setSelectedUserIds([]);
@@ -98,7 +106,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
 
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseDialog()}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleCloseDialog(); }}>
       <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle className="flex items-center">
