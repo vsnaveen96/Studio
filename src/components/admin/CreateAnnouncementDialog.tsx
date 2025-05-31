@@ -44,20 +44,20 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
         setIsLoadingUsers(true);
         getUsers()
           .then(users => {
-            setAvailableUsers(users.filter(u => u.id !== ceoUser.id)); // Filter out the CEO
+            setAvailableUsers(users); // Include CEO in the selectable list
           })
           .catch(err => {
             toast({ title: "Error loading users", description: "Could not fetch users for selection.", variant: "destructive" });
             console.error("Failed to load users for announcement dialog:", err);
-            setAvailableUsers([]); // Clear on error
+            setAvailableUsers([]);
           })
           .finally(() => setIsLoadingUsers(false));
-      } else { // targetType is "all"
-        setSelectedUserIds([]); // Clear selections if target is all
-        setAvailableUsers([]); // Also clear availableUsers if target is all
+      } else {
+        setSelectedUserIds([]);
+        setAvailableUsers([]);
       }
     }
-  }, [isOpen, targetType, ceoUser.id, toast]);
+  }, [isOpen, targetType, toast]);
 
 
   const handleUserSelection = (userId: string) => {
@@ -80,7 +80,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
     try {
       await addAnnouncement(ceoUser, message.trim(), targetType, selectedUserIds);
       toast({ title: "Announcement Sent", description: "Your announcement has been dispatched." });
-      handleCloseDialog(); // Use unified close logic
+      handleCloseDialog();
     } catch (error: any) {
       toast({ title: "Failed to Send", description: error.message || "Could not send announcement.", variant: "destructive" });
     } finally {
@@ -89,7 +89,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
   };
 
   const handleCloseDialog = () => {
-    if (isSending) return; 
+    if (isSending) return;
     setMessage("");
     setTargetType("all");
     setSelectedUserIds([]);
@@ -135,7 +135,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
               >
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="all" id="targetAll" />
-                  <Label htmlFor="targetAll" className="font-normal">All Users (excluding self)</Label>
+                  <Label htmlFor="targetAll" className="font-normal">All Users (including self if CEO)</Label>
                 </div>
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="selected" id="targetSelected" />
@@ -153,10 +153,10 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
                   </div>
                 ) : availableUsers.length === 0 ? (
                   <div className="flex items-center justify-center h-32 border rounded-md">
-                      <p className="text-sm text-muted-foreground">No other users available to select.</p>
+                      <p className="text-sm text-muted-foreground">No users available to select.</p>
                   </div>
                 ) : (
-                  <ScrollArea className="max-h-60 rounded-md border p-3"> {/* Increased max-h from 40 to 60 */}
+                  <ScrollArea className="max-h-60 rounded-md border p-3">
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">

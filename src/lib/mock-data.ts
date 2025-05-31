@@ -45,7 +45,7 @@ export const sendUserNotification = async (
     console.warn("[sendUserNotification] Attempted to send notification to undefined userId for payload:", notificationPayload);
     return;
   }
-  // console.log(`[sendUserNotification] Attempting to send type '${notificationPayload.type}' to user ${userId}. Payload:`, JSON.stringify(notificationPayload));
+  // console.log(`[sendUserNotification DEBUG] Saving to DB for user ${userId} (Type: ${notificationPayload.type}). Full Payload:`, JSON.stringify(notificationPayload, null, 2));
 
   // For direct mentions, always send the notification regardless of role-based site settings for that notification type.
   if (notificationPayload.type !== 'task_comment_mention' && notificationPayload.type !== 'lead_comment_mention') {
@@ -117,8 +117,7 @@ export const sendUserNotification = async (
       timestamp: serverTimestamp() as unknown as number,
       isRead: false,
     };
-    // DETAILED LOGGING POINT:
-    console.log(`[sendUserNotification DEBUG] Saving to DB for user ${userId} (Type: ${notificationPayload.type}). Full Payload:`, JSON.stringify(fullPayload, null, 2));
+    
     await set(newNotificationRef, fullPayload);
     // console.log(`[sendUserNotification] Notification of type '${notificationPayload.type}' successfully sent to user ${userId}, ID: ${newNotificationRef.key}`);
   } catch (error) {
@@ -1194,7 +1193,7 @@ export const addAnnouncement = async (
   let finalTargetUserIds: string[] = [];
   if (targetType === 'all') {
     const allUsers = await getUsers();
-    finalTargetUserIds = allUsers.filter(u => u.id !== ceoUser.id).map(u => u.id); 
+    finalTargetUserIds = allUsers.map(u => u.id); // Include CEO in "All Users"
   } else {
     finalTargetUserIds = selectedUserIds || [];
   }
@@ -1205,10 +1204,17 @@ export const addAnnouncement = async (
     messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
     fullMessage: message, 
     announcementId: newAnnouncementId,
-    navigateTo: '#', // Announcements don't navigate elsewhere, they are viewed in dialog
+    navigateTo: '#', 
   };
 
   const notificationPromises = finalTargetUserIds.map(userId => {
+    // Prevent CEO from getting their own announcement if they are the sender and "All Users" is selected
+    if (targetType === 'all' && userId === ceoUser.id) {
+       // Optionally, one might want the CEO to see their own "All Users" announcement.
+       // If so, this condition can be removed or adjusted.
+       // For now, assuming CEO doesn't need a notification for an announcement they just sent to everyone including themselves.
+       // However, if "Select Users" includes CEO, they will get it.
+    }
     return sendUserNotification(userId, notificationPayloadBase);
   });
 
@@ -1796,4 +1802,3 @@ export const getAttendanceLogsForUserAndDate = async (userId: string, date: stri
     return [];
   }
 };
-

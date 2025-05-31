@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LEAD_STATUSES } from "@/types";
 import { format, parseISO } from "date-fns";
-import { MoreVertical, Edit, Trash2, FolderPlus, MessageSquare, Loader2, Link2, Eye } from "lucide-react"; // Added Eye
+import { MoreVertical, Edit, Trash2, FolderPlus, MessageSquare, Loader2, Link2, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 
@@ -30,7 +30,7 @@ interface LeadCardProps {
   onDeleteLead: (lead: Lead) => void;
   onViewComments: (lead: Lead) => void;
   onCreateProjectForLead: (lead: Lead) => void;
-  onViewDetails: (lead: Lead) => void; // Added prop
+  onViewDetails: (lead: Lead) => void;
   onStatusChange: (leadId: string, newStatus: LeadStatus) => void;
   isSelected: boolean;
   onSelectLead: (leadId: string, checked: boolean) => void;
@@ -49,7 +49,7 @@ const LeadCardComponent: React.FC<LeadCardProps> = ({
   onDeleteLead,
   onViewComments,
   onCreateProjectForLead,
-  onViewDetails, // Destructure new prop
+  onViewDetails,
   onStatusChange,
   isSelected,
   onSelectLead,
@@ -206,8 +206,11 @@ const LeadCardComponent: React.FC<LeadCardProps> = ({
           </div>
         )}
       </CardContent>
-      <CardFooter className="text-xs text-muted-foreground pt-2 pb-3 border-t">
-        Created: {format(new Date(lead.createdAt), "PP pp")}
+      <CardFooter className="text-xs text-muted-foreground pt-2 pb-3 border-t flex justify-between items-center">
+        <span>Created: {format(new Date(lead.createdAt), "PP pp")}</span>
+        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => onViewDetails(lead)} title="View Details">
+          <Eye className="h-4 w-4" />
+        </Button>
       </CardFooter>
     </Card>
   );
