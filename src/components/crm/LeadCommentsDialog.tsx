@@ -124,7 +124,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
 
  const handleUserMentionSelect = (selectedUserId: string) => {
     if (!selectedUserId || !textareaRef.current) return;
-    setUserForMentionSelect(""); // Reset select immediately
+    setUserForMentionSelect(""); 
 
     const userToMention = allUsers.find(u => u.id === selectedUserId);
     if (!userToMention) return;
@@ -133,7 +133,6 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     const cursorPos = textareaRef.current.selectionStart ?? currentText.length;
 
     let mentionText = `@${userToMention.name} `;
-    // Add a leading space if at the beginning or no space before cursor
     if (cursorPos === 0 || (cursorPos > 0 && currentText[cursorPos - 1] !== ' ')) {
       mentionText = ' ' + mentionText;
     }
