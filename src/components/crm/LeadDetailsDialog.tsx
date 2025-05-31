@@ -8,14 +8,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
+// import { ScrollArea } from "@/components/ui/scroll-area"; // No longer using ShadCN ScrollArea for main content
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label"; // Label might not be needed if using DetailItem, but good to have.
-import type { Lead, User, Project } from "@/types";
+import type { Lead, User } from "@/types"; // Removed unused Project import
 import { format, parseISO } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import Link from "next/link";
-import { Briefcase, Building, Mail, Phone, MapPin, Tag, CalendarDays, UserCircle, Info, Link2, FileText } from "lucide-react"; // Added FileText for Notes
+import { Briefcase, Building, Mail, Phone, MapPin, Tag, CalendarDays, UserCircle, Info, Link2, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -29,11 +28,11 @@ interface LeadDetailsDialogProps {
 }
 
 const DetailItem: React.FC<{ icon: React.ElementType; label: string; value?: string | null | React.ReactNode; isLink?: boolean; href?: string; className?: string }> = ({ icon: Icon, label, value, isLink, href, className }) => {
-  if (!value && typeof value !== 'number' && typeof value !== 'boolean') return null; // Don't render if value is empty, null, or undefined unless it's 0 or boolean
+  if (!value && typeof value !== 'number' && typeof value !== 'boolean') return null;
   return (
     <div className={cn("flex items-start space-x-3", className)}>
       <Icon className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
-      <div className="flex-1 min-w-0"> {/* Added min-w-0 to ensure wrapping within flex/grid cell */}
+      <div className="flex-1 min-w-0">
         <p className="text-xs text-muted-foreground">{label}</p>
         {isLink && href ? (
           <Link href={href} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline break-words">
@@ -84,7 +83,7 @@ export function LeadDetailsDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl"> {/* Increased max-width */}
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle className="flex items-center text-xl">
              <Briefcase className="h-5 w-5 mr-2 text-primary" /> Lead Details: {lead.clientName}
@@ -92,7 +91,7 @@ export function LeadDetailsDialog({
           {lead.companyName && <DialogDescription>{lead.companyName}</DialogDescription>}
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-scroll"> {/* Replaced ScrollArea with div + overflow-y-scroll */}
           <div className="p-6 space-y-6">
             {/* Basic Info Section */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
@@ -176,9 +175,9 @@ export function LeadDetailsDialog({
               </div>
             )}
           </div>
-        </ScrollArea>
+        </div>
 
-        <div className="shrink-0 p-6 pt-4 border-t mt-auto"> {/* Ensure footer is at the bottom */}
+        <div className="shrink-0 p-6 pt-4 border-t mt-auto">
           <Button variant="outline" onClick={onClose} className="w-full">
             Close
           </Button>
