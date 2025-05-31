@@ -92,6 +92,22 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
 
   useEffect(() => {
     if (lead) {
+      let processedLastContactDate: Date | null = null;
+      if (lead.lastContactDate) {
+        if (typeof lead.lastContactDate === 'string') {
+          try {
+            processedLastContactDate = parseISO(lead.lastContactDate);
+          } catch (e) {
+            console.error("Error parsing lastContactDate string in EditLeadDialog:", lead.lastContactDate, e);
+            processedLastContactDate = null;
+          }
+        } else if (typeof lead.lastContactDate === 'number') {
+          processedLastContactDate = new Date(lead.lastContactDate);
+        } else if (lead.lastContactDate instanceof Date) {
+          processedLastContactDate = lead.lastContactDate;
+        }
+      }
+
       reset({
         clientName: lead.clientName,
         companyName: lead.companyName || "",
@@ -103,7 +119,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         country: lead.country || "",
         notes: lead.notes || "",
         status: lead.status,
-        lastContactDate: lead.lastContactDate ? parseISO(lead.lastContactDate) : null,
+        lastContactDate: processedLastContactDate,
       });
     }
   }, [lead, reset]);
@@ -173,6 +189,20 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
   const handleClose = () => {
     if (isSubmitting) return;
     if (lead) {
+         let processedLastContactDate: Date | null = null;
+          if (lead.lastContactDate) {
+            if (typeof lead.lastContactDate === 'string') {
+              try {
+                processedLastContactDate = parseISO(lead.lastContactDate);
+              } catch (e) {
+                processedLastContactDate = null;
+              }
+            } else if (typeof lead.lastContactDate === 'number') {
+              processedLastContactDate = new Date(lead.lastContactDate);
+            } else if (lead.lastContactDate instanceof Date) {
+              processedLastContactDate = lead.lastContactDate;
+            }
+          }
          reset({
             clientName: lead.clientName,
             companyName: lead.companyName || "",
@@ -184,7 +214,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
             country: lead.country || "",
             notes: lead.notes || "",
             status: lead.status,
-            lastContactDate: lead.lastContactDate ? parseISO(lead.lastContactDate) : null,
+            lastContactDate: processedLastContactDate,
         });
     } else {
         reset();
@@ -354,6 +384,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                               "w-full justify-start text-left font-normal",
                               !field.value && "text-muted-foreground"
                             )}
+                            disabled={isSubmitting}
                           >
                             <CalendarIcon className="mr-2 h-4 w-4" />
                             {field.value ? format(field.value, "PPP") : <span>Pick a date</span>}
@@ -400,3 +431,4 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
     </Dialog>
   );
 }
+
