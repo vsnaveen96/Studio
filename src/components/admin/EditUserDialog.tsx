@@ -20,7 +20,7 @@ import type { User } from "@/types";
 import { Loader2 } from "lucide-react";
 
 interface EditUserDialogProps {
-  ceoUser: User; 
+  ceoUser: User;
   userToEdit: User | null;
   isOpen: boolean;
   onClose: () => void;
@@ -46,7 +46,7 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
     }
     setIsLoading(true);
     try {
-      const updatedUser = await adminUpdateUser(ceoUser, userToEdit.id, name); 
+      const updatedUser = await adminUpdateUser(ceoUser, userToEdit.id, name);
       if (updatedUser) {
         onUserUpdated(updatedUser);
         toast({ title: "User Updated", description: `${updatedUser.name}'s information has been updated.` });
@@ -65,47 +65,47 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[425px] flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-[425px]">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit User: {userToEdit.name}</DialogTitle>
           <DialogDescription>
             Modify the user's details below.
           </DialogDescription>
         </DialogHeader>
-        {/* No ScrollArea needed here as content is very short. 
-            If more fields are added, wrap the div below in ScrollArea. */}
-        <div id="edit-user-form-fields" className="grid gap-4 py-4 flex-grow min-h-0">
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="userName" className="text-right">
-              Name
-            </Label>
-            <Input
-              id="userName"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="col-span-3"
-              placeholder="User's full name"
-            />
-          </div>
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="userEmail" className="text-right">
-              Email
-            </Label>
-            <Input
-              id="userEmail"
-              value={userToEdit.email}
-              className="col-span-3"
-              disabled 
-            />
-          </div>
-        </div>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <ScrollArea className="flex-1 min-h-0">
+            <div className="p-6 space-y-4">
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="userName" className="text-right">
+                    Name
+                    </Label>
+                    <Input
+                    id="userName"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="col-span-3"
+                    placeholder="User's full name"
+                    />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="userEmail" className="text-right">
+                    Email
+                    </Label>
+                    <Input
+                    id="userEmail"
+                    value={userToEdit.email}
+                    className="col-span-3"
+                    disabled
+                    />
+                </div>
+            </div>
+        </ScrollArea>
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button 
-            type="button" // Changed from submit
-            onClick={handleSubmit} 
+          <Button
+            type="button"
+            onClick={handleSubmit}
             disabled={isLoading}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

@@ -39,6 +39,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -98,6 +99,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
     setProjectName("");
     setDescription("");
     setDueDate(undefined);
+    setIsDatePickerOpen(false);
     setTeamMembers([]);
     setSelectedLeadIdForLinking(undefined);
     setAvailableLeads([]);
@@ -158,7 +160,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           <PlusCircle className="mr-2 h-4 w-4" /> Add Project
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] p-0">
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Create New Project in {group.name}</DialogTitle>
           <DialogDescription>
@@ -166,7 +168,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="flex-1 min-h-0">
-          <div className="p-6">
+          <div className="p-6 space-y-4">
             <form onSubmit={(e) => { e.preventDefault(); handleSubmit();}} id="create-project-form-fields" className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="projectNameDialogCreateInGroup">Project Name</Label>
@@ -190,7 +192,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
               </div>
               <div className="space-y-2">
                 <Label htmlFor="projectDueDateDialogCreateInGroup">Due Date (Optional)</Label>
-                <Popover>
+                <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                   <PopoverTrigger asChild>
                     <Button
                       variant={"outline"}
@@ -208,7 +210,10 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                     <Calendar
                       mode="single"
                       selected={dueDate}
-                      onSelect={setDueDate}
+                      onSelect={(date) => {
+                        setDueDate(date);
+                        setIsDatePickerOpen(false);
+                      }}
                       initialFocus
                     />
                   </PopoverContent>
@@ -289,9 +294,9 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button 
+          <Button
             type="submit"
-            form="create-project-form-fields" 
+            form="create-project-form-fields"
             disabled={isLoading || isLoadingUsers || isLoadingLeads}
           >
             {(isLoading || isLoadingUsers || isLoadingLeads) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

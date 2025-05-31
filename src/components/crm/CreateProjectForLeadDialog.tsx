@@ -65,7 +65,7 @@ export function CreateProjectForLeadDialog({
   } = useForm<ProjectFormData>({
     resolver: zodResolver(projectSchema),
     defaultValues: {
-      projectName: `${lead.clientName} Project`, 
+      projectName: `${lead.clientName} Project`,
       description: "",
       teamMembers: [],
     },
@@ -92,7 +92,7 @@ export function CreateProjectForLeadDialog({
           }
           setAvailableUsers(assignableUsers);
 
-          const groups = await getGroups(null); 
+          const groups = await getGroups(null);
           const saraswateGroup = groups.find(g => g.name === SARASWATE_PROJECTS_GROUP_NAME);
           if (saraswateGroup) {
             setSaraswateGroupId(saraswateGroup.id);
@@ -136,7 +136,7 @@ export function CreateProjectForLeadDialog({
         data.description,
         data.teamMembers || [],
         currentUser.id,
-        currentUser.roles 
+        currentUser.roles
       );
 
       const updatedProjectIds = [...(lead.projectIds || []), newProject.id];
@@ -154,7 +154,7 @@ export function CreateProjectForLeadDialog({
       setIsSubmitting(false);
     }
   };
-  
+
   const handleCloseDialog = () => {
     if (isSubmitting) return;
     reset({ projectName: "", description: "", teamMembers: [] });
@@ -164,7 +164,7 @@ export function CreateProjectForLeadDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseDialog()}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] p-0">
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle className="flex items-center">
             <FolderPlus className="mr-2 h-5 w-5 text-primary" />
@@ -175,7 +175,7 @@ export function CreateProjectForLeadDialog({
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="flex-1 min-h-0">
-          <div className="p-6">
+          <div className="p-6 space-y-4">
             <form onSubmit={handleSubmit(onSubmit)} id="create-project-for-lead-form" className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="newProjectNameCrmDialog">Project Name *</Label>
@@ -210,7 +210,7 @@ export function CreateProjectForLeadDialog({
                     {(currentUser?.roles?.includes('CTO' as UserRole)) && " (CEO, CGO, and yourself will be added automatically)"}
                   </p>
                 ) : (
-                  <ScrollArea className="h-32 rounded-md border p-2">
+                  <ScrollArea className="max-h-32 rounded-md border p-2">
                     <div className="space-y-1">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-2">

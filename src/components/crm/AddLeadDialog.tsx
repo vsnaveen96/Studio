@@ -61,6 +61,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saraswateProjects, setSaraswateProjects] = useState<Project[]>([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   const {
     control,
@@ -93,7 +94,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
       if (!isOpen) return;
       setIsLoadingProjects(true);
       try {
-        const groups = await getGroups(null); 
+        const groups = await getGroups(null);
         const saraswateGroup = groups.find(g => g.name === SARASWATE_PROJECTS_GROUP_NAME);
         if (saraswateGroup) {
           const allProjects = await getAllProjects();
@@ -111,7 +112,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
       }
     };
 
-    if (isOpen) { 
+    if (isOpen) {
         fetchSaraswateProjects();
     }
   }, [isOpen, toast]);
@@ -146,7 +147,8 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
 
   const resetFormAndClose = () => {
     reset();
-    setSaraswateProjects([]); 
+    setSaraswateProjects([]);
+    setIsDatePickerOpen(false);
     onClose();
   };
 
@@ -160,16 +162,16 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && resetFormAndClose()}>
-      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh] p-0">
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Add New Lead</DialogTitle>
           <DialogDescription>
             Enter the details for the new lead or customer.
           </DialogDescription>
         </DialogHeader>
-        
+
         <ScrollArea className="flex-1 min-h-0">
-          <div className="p-6"> {/* Added padding here for the form content */}
+          <div className="p-6 space-y-4">
             <form onSubmit={handleSubmit(onSubmit)} id="add-lead-form" className="space-y-4">
               {/* Basic Info */}
               <div className="grid md:grid-cols-2 gap-4">
@@ -211,7 +213,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
                   {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
                 </div>
               </div>
-              
+
               <div className="grid md:grid-cols-2 gap-4">
                  <div className="space-y-1.5">
                   <Label htmlFor="phone">Phone</Label>
@@ -253,7 +255,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
                     No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
                   </p>
                 ) : (
-                  <ScrollArea className="h-32 rounded-md border p-2">
+                  <ScrollArea className="max-h-32 rounded-md border p-2">
                     <div className="space-y-1">
                       {saraswateProjects.map(project => (
                         <div key={project.id} className="flex items-center space-x-2">
@@ -273,7 +275,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
                 )}
                 {errors.projectIds && <p className="text-xs text-destructive">{errors.projectIds.message}</p>}
               </div>
-              
+
               {/* Status & Contact Date */}
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -302,7 +304,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
                     name="lastContactDate"
                     control={control}
                     render={({ field }) => (
-                      <Popover>
+                      <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                         <PopoverTrigger asChild>
                           <Button
                             variant={"outline"}
@@ -319,7 +321,10 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
                           <Calendar
                             mode="single"
                             selected={field.value || undefined}
-                            onSelect={field.onChange}
+                            onSelect={(date) => {
+                              field.onChange(date);
+                              setIsDatePickerOpen(false);
+                            }}
                             initialFocus
                           />
                         </PopoverContent>
@@ -328,7 +333,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
                   />
                 </div>
               </div>
-              
+
               {/* Notes */}
               <div className="space-y-1.5">
                 <Label htmlFor="notes">Notes</Label>
@@ -354,4 +359,3 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
     </Dialog>
   );
 }
-    

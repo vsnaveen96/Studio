@@ -47,7 +47,6 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
       getUsers().then(users => {
         const filteredUsers = users.filter(u => u.id !== currentUser.id);
         setAllUsers(filteredUsers);
-        // console.log("[LeadCommentsDialog] Users loaded for mentions:", filteredUsers);
       }).catch(err => {
         console.error("Failed to fetch users for mentions:", err);
         toast({ title: "Error", description: "Could not load users for mentions.", variant: "destructive" });
@@ -128,18 +127,17 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     if (!userToMention) return;
 
     const currentText = textareaRef.current.value;
-    const cursorPos = textareaRef.current.selectionStart ?? currentText.length; 
-    
-    let mention = `@${userToMention.name} `;
-    // Add a leading space if at the beginning or if the preceding char isn't a space
+    const cursorPos = textareaRef.current.selectionStart ?? currentText.length;
+
+    let mentionText = `@${userToMention.name} `;
     if (cursorPos === 0 || (cursorPos > 0 && currentText[cursorPos - 1] !== ' ')) {
-      mention = ' ' + mention;
+      mentionText = ' ' + mentionText;
     }
-    
-    const newText = currentText.substring(0, cursorPos) + mention + currentText.substring(cursorPos);
+
+    const newText = currentText.substring(0, cursorPos) + mentionText + currentText.substring(cursorPos);
     setNewCommentText(newText);
 
-    const newCursorPos = cursorPos + mention.length;
+    const newCursorPos = cursorPos + mentionText.length;
      setTimeout(() => {
         textareaRef.current?.focus();
         textareaRef.current?.setSelectionRange(newCursorPos, newCursorPos);
@@ -155,7 +153,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     try {
       await addLeadComment(
         lead.id,
-        currentUser, 
+        currentUser,
         newCommentText.trim()
       );
       setNewCommentText(""); // Clear textarea after successful send
@@ -172,15 +170,15 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col">
-        <DialogHeader>
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Comments/Follow-up for: {lead.clientName}</DialogTitle>
           <DialogDescription>
             View and add comments to this lead.
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-grow border rounded-md min-h-0 h-80" ref={scrollAreaRef}>
+        <ScrollArea className="flex-1 min-h-0" ref={scrollAreaRef}>
           <div className="p-3 space-y-4">
             {isLoadingComments ? (
               <div className="flex justify-center items-center h-32">
@@ -210,7 +208,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
           </div>
         </ScrollArea>
 
-        <div className="mt-4 pt-4 border-t">
+        <div className="shrink-0 p-6 pt-4 border-t">
           <Label htmlFor="newLeadComment" className="sr-only">Add a comment</Label>
           <Textarea
             id="newLeadComment"
@@ -222,7 +220,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
             disabled={isAddingComment}
             className="mb-2"
           />
-           
+
           {allUsers.length > 0 && (
             <div className="my-2">
               <Select onValueChange={handleUserMentionSelect} value="">

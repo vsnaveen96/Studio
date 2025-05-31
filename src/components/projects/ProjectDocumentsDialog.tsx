@@ -29,7 +29,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription as AlertDialogDesc, 
+  AlertDialogDescription as AlertDialogDesc,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -62,11 +62,11 @@ export function ProjectDocumentsDialog({
 }: ProjectDocumentsDialogProps) {
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
   const [isLoadingDocs, setIsLoadingDocs] = useState(false);
-  
+
   const [newDocumentName, setNewDocumentName] = useState("");
   const [newDocumentDescription, setNewDocumentDescription] = useState("");
   const [isSubmittingDoc, setIsSubmittingDoc] = useState(false);
-  
+
   const { toast } = useToast();
 
   const [docToDelete, setDocToDelete] = useState<ProjectDocument | null>(null);
@@ -93,11 +93,11 @@ export function ProjectDocumentsDialog({
       const fetchedDocs: ProjectDocument[] = [];
       if (snapshot.exists()) {
         snapshot.forEach(childSnapshot => {
-          fetchedDocs.push({ 
-            id: childSnapshot.key!, 
+          fetchedDocs.push({
+            id: childSnapshot.key!,
             projectId: project.id,
             categoryId: category.id,
-            ...childSnapshot.val() 
+            ...childSnapshot.val()
           });
         });
       }
@@ -188,8 +188,8 @@ export function ProjectDocumentsDialog({
         resetFormAndClose();
       }
     }}>
-      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>
             {category.title} for: {project.name}
           </DialogTitle>
@@ -198,117 +198,117 @@ export function ProjectDocumentsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {canManageDocs && (
-          <ScrollArea className="shrink-0 pr-3 -mr-3 py-1"> {/* Scroll for form if needed */}
-            <div className="mt-1 p-4 border rounded-md bg-muted/30 space-y-3">
-              <h3 className="text-lg font-semibold flex items-center">
-                  <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Create and Link New Document
-              </h3>
-              <div className="space-y-1.5">
-                  <Label htmlFor="newDocFileName">Document Name *</Label>
-                  <Input 
-                      id="newDocFileName" 
-                      value={newDocumentName} 
-                      onChange={(e) => setNewDocumentName(e.target.value)}
-                      placeholder="e.g., Q1 Project Proposal" 
-                      disabled={isSubmittingDoc} 
-                  />
-              </div>
-              <div className="space-y-1.5">
-                  <Label htmlFor="newDocDescription">Description (Optional)</Label>
-                  <Textarea
-                      id="newDocDescription"
-                      value={newDocumentDescription}
-                      onChange={(e) => setNewDocumentDescription(e.target.value)}
-                      placeholder="Briefly describe the document..."
-                      rows={2}
-                      disabled={isSubmittingDoc}
-                  />
-              </div>
-              <Button onClick={handleCreateAndLinkDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
-              {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {isSubmittingDoc ? "Processing..." : "Create and Link Document"}
-              </Button>
-            </div>
-          </ScrollArea>
-        )}
-
-        <div className="mt-4 flex-grow min-h-0"> {/* Existing docs list takes remaining space */}
-          <h3 className="text-lg font-semibold mb-2">Linked Documents</h3>
-          <ScrollArea className="h-full border rounded-md pr-3 -mr-3"> {/* h-full within flex-grow */}
-            <div className="p-3 space-y-3">
-              {isLoadingDocs ? (
-                <div className="flex justify-center items-center py-10">
-                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        <ScrollArea className="flex-1 min-h-0">
+            <div className="p-6 space-y-6">
+                {canManageDocs && (
+                <div className="p-4 border rounded-md bg-muted/30 space-y-3">
+                    <h3 className="text-lg font-semibold flex items-center">
+                        <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Create and Link New Document
+                    </h3>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="newDocFileName">Document Name *</Label>
+                        <Input
+                            id="newDocFileName"
+                            value={newDocumentName}
+                            onChange={(e) => setNewDocumentName(e.target.value)}
+                            placeholder="e.g., Q1 Project Proposal"
+                            disabled={isSubmittingDoc}
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="newDocDescription">Description (Optional)</Label>
+                        <Textarea
+                            id="newDocDescription"
+                            value={newDocumentDescription}
+                            onChange={(e) => setNewDocumentDescription(e.target.value)}
+                            placeholder="Briefly describe the document..."
+                            rows={2}
+                            disabled={isSubmittingDoc}
+                        />
+                    </div>
+                    <Button onClick={handleCreateAndLinkDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
+                    {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {isSubmittingDoc ? "Processing..." : "Create and Link Document"}
+                    </Button>
                 </div>
-              ) : documents.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  No documents linked in this category.
-                </p>
-              ) : (
-                documents.map((doc) => (
-                  <div key={doc.id} className="p-3 rounded-md border bg-card flex items-start justify-between gap-3 hover:shadow-sm transition-shadow">
-                    <div className="flex items-start gap-3 flex-grow min-w-0">
-                        <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
-                        <div className="flex-grow min-w-0">
-                        <a
-                            href={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? doc.downloadURL : "#"}
-                            target={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? "_blank" : "_self"}
-                            rel="noopener noreferrer"
-                            className={cn(
-                                "text-sm font-medium text-primary hover:underline break-all",
-                                (doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation") && "cursor-not-allowed opacity-70"
-                            )}
-                            title={doc.fileName}
-                            onClick={(e) => (doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation") && e.preventDefault()}
-                        >
-                            {doc.fileName}
-                        </a>
-                        {doc.status === "processing" && <span className="text-xs text-blue-500 ml-2">(Processing...)</span>}
-                        {doc.status === "pending_configuration" && <span className="text-xs text-amber-500 ml-2">(Pending URL Setup)</span>}
-                        {doc.status === "failed_gdrive_creation" && <span className="text-xs text-red-500 ml-2">(Failed)</span>}
+                )}
 
-                        {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
-                        <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
-                            <Avatar className="h-5 w-5">
-                                <AvatarImage src={undefined} alt={doc.uploadedByName}/>
-                                <AvatarFallback className="text-xs">{doc.uploadedByName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
-                            </Avatar>
-                            <span>{doc.uploadedByName} &bull; {format(new Date(doc.uploadedAt), "PP")}</span>
-                        </div>
-                        </div>
+                <div className="mt-4">
+                <h3 className="text-lg font-semibold mb-2">Linked Documents</h3>
+                <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 -mr-2"> {/* Max height for list */}
+                    {isLoadingDocs ? (
+                    <div className="flex justify-center items-center py-10">
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                         <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-7 w-7" 
-                            asChild={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation"}
-                            disabled={doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation"}
-                          >
-                            <a 
-                                href={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? doc.downloadURL : undefined} 
-                                target="_blank" 
-                                rel="noopener noreferrer" 
-                                title="Open document"
+                    ) : documents.length === 0 ? (
+                    <p className="text-sm text-muted-foreground text-center py-4">
+                        No documents linked in this category.
+                    </p>
+                    ) : (
+                    documents.map((doc) => (
+                        <div key={doc.id} className="p-3 rounded-md border bg-card flex items-start justify-between gap-3 hover:shadow-sm transition-shadow">
+                        <div className="flex items-start gap-3 flex-grow min-w-0">
+                            <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
+                            <div className="flex-grow min-w-0">
+                            <a
+                                href={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? doc.downloadURL : "#"}
+                                target={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? "_blank" : "_self"}
+                                rel="noopener noreferrer"
+                                className={cn(
+                                    "text-sm font-medium text-primary hover:underline break-all",
+                                    (doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation") && "cursor-not-allowed opacity-70"
+                                )}
+                                title={doc.fileName}
+                                onClick={(e) => (doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation") && e.preventDefault()}
                             >
-                                <Download className="h-4 w-4" />
+                                {doc.fileName}
                             </a>
-                        </Button>
-                        {canManageDocs && (
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document link">
-                                <Trash2 className="h-4 w-4" />
-                            </Button>
-                        )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </ScrollArea>
-        </div>
+                            {doc.status === "processing" && <span className="text-xs text-blue-500 ml-2">(Processing...)</span>}
+                            {doc.status === "pending_configuration" && <span className="text-xs text-amber-500 ml-2">(Pending URL Setup)</span>}
+                            {doc.status === "failed_gdrive_creation" && <span className="text-xs text-red-500 ml-2">(Failed)</span>}
 
-        <DialogFooter className="mt-auto pt-4 border-t shrink-0">
+                            {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
+                            <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
+                                <Avatar className="h-5 w-5">
+                                    <AvatarImage src={undefined} alt={doc.uploadedByName}/>
+                                    <AvatarFallback className="text-xs">{doc.uploadedByName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
+                                </Avatar>
+                                <span>{doc.uploadedByName} &bull; {format(new Date(doc.uploadedAt), "PP")}</span>
+                            </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7"
+                                asChild={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation"}
+                                disabled={doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation"}
+                            >
+                                <a
+                                    href={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? doc.downloadURL : undefined}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Open document"
+                                >
+                                    <Download className="h-4 w-4" />
+                                </a>
+                            </Button>
+                            {canManageDocs && (
+                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document link">
+                                    <Trash2 className="h-4 w-4" />
+                                </Button>
+                            )}
+                        </div>
+                        </div>
+                    ))
+                    )}
+                </div>
+                </div>
+            </div>
+        </ScrollArea>
+
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button variant="outline" onClick={resetFormAndClose}>
             Close
           </Button>

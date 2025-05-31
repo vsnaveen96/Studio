@@ -86,21 +86,21 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
       setIsSending(false);
     }
   };
-  
+
   const handleCloseDialog = () => {
-    if (isSending) return; 
+    if (isSending) return;
     setMessage("");
     setTargetType("all");
     setSelectedUserIds([]);
-    setAvailableUsers([]); 
+    setAvailableUsers([]);
     onClose();
   };
 
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseDialog()}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle className="flex items-center">
             <Megaphone className="mr-2 h-5 w-5 text-primary" /> Create Announcement
           </DialogTitle>
@@ -108,9 +108,8 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
             Compose and send an announcement to users.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          {/* Removed form tag, will use DialogFooter button's form prop */}
-          <div id="create-announcement-form-fields" className="space-y-4 py-1">
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="announcementMessage">Message</Label>
               <Textarea
@@ -156,7 +155,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
                       <p className="text-sm text-muted-foreground">No other users available to select.</p>
                   </div>
                 ) : (
-                  <ScrollArea className="h-48 rounded-md border p-3">
+                  <ScrollArea className="max-h-40 rounded-md border p-3">
                     <div className="space-y-2">
                       {availableUsers.map(user => (
                         <div key={user.id} className="flex items-center space-x-3 p-1.5 hover:bg-muted/50 rounded-md">
@@ -178,13 +177,13 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
             )}
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSending}>
             Cancel
           </Button>
-          <Button 
-            type="button" // Changed from submit
-            onClick={handleSubmit} 
+          <Button
+            type="button"
+            onClick={handleSubmit}
             disabled={isSending || !message.trim() || (targetType === 'selected' && selectedUserIds.length === 0 && availableUsers.length > 0) }
           >
             {isSending ? (

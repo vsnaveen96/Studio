@@ -17,10 +17,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { editProject as editProjectData, getUsers } from "@/lib/mock-data";
 import type { Project, User, UserRole } from "@/types";
-import { Loader2, User as UserIconLucide, Settings, CalendarIcon } from "lucide-react"; 
+import { Loader2, User as UserIconLucide, Settings, CalendarIcon } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { docCategoriesForProjectPage as DOC_CATEGORIES_CONFIG } from "@/app/(app)/projects/[projectId]/page"; 
+import { docCategoriesForProjectPage as DOC_CATEGORIES_CONFIG } from "@/app/(app)/projects/[projectId]/page";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { format, parseISO } from "date-fns";
@@ -43,6 +43,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState<Date | undefined | null>(undefined);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [docCategoryAccess, setDocCategoryAccess] = useState<Record<string, UserRole[]>>({});
@@ -67,9 +68,9 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         try {
           let users = await getUsers();
            if (currentUser.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
-             users = users.filter(user => 
-                user.roles?.includes('Developer') || 
-                user.id === currentUser.id || 
+             users = users.filter(user =>
+                user.roles?.includes('Developer') ||
+                user.id === currentUser.id ||
                 project?.members.includes(user.id)
              );
            }
@@ -120,7 +121,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         projectName,
         description,
         teamMembers,
-        project.columns, 
+        project.columns,
         docCategoryAccess,
         dueDate ? dueDate.toISOString() : null
       );
@@ -137,6 +138,11 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
       setIsLoading(false);
     }
   };
+  
+  const handleCloseDialog = () => {
+    setIsDatePickerOpen(false);
+    onClose();
+  };
 
   if (!project) return null;
 
@@ -145,17 +151,16 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
   const isCEO = currentUser?.email === CEO_EMAIL;
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
-        <DialogHeader className="shrink-0">
+    <Dialog open={isOpen} onOpenChange={handleCloseDialog}>
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-lg">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Project: {project.name}</DialogTitle>
           <DialogDescription>
             Modify the project's details below.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="flex-grow min-h-0 pr-3 -mr-3">
-          {/* Removed form tag, will use DialogFooter button's form prop */}
-          <div id="edit-project-form-fields" className="space-y-6 py-1"> 
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="p-6 space-y-6">
             <div className="space-y-2">
               <Label htmlFor="editProjectNameDialog">Project Name</Label>
               <Input
@@ -178,7 +183,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
             </div>
             <div className="space-y-2">
               <Label htmlFor="editProjectDueDateDialog">Due Date (Optional)</Label>
-              <Popover>
+              <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     variant={"outline"}
@@ -196,7 +201,10 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
                   <Calendar
                     mode="single"
                     selected={dueDate || undefined}
-                    onSelect={(date) => setDueDate(date || null)}
+                    onSelect={(date) => {
+                      setDueDate(date || null);
+                      setIsDatePickerOpen(false);
+                    }}
                     initialFocus
                   />
                 </PopoverContent>
@@ -211,11 +219,11 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
               ) : availableUsers.length === 0 ? (
                   <p className="text-sm text-muted-foreground italic p-2 border rounded-md">No users available for assignment.</p>
               ) : (
-              <ScrollArea className="h-32 rounded-md border p-2">
+              <ScrollArea className="max-h-32 rounded-md border p-2">
                 <div className="space-y-2">
                   {availableUsers.map(user => {
                     const isUserCEO = user.email === CEO_EMAIL;
-                    const userIsCGO = user.roles?.includes('CGO'); 
+                    const userIsCGO = user.roles?.includes('CGO');
                     let isUnselectableByCTO = false;
 
                     if (currentUser?.roles?.includes('CTO') && project?.createdBy === currentUser.id) {
@@ -284,13 +292,13 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
             )}
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t mt-2 shrink-0">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
+          <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isLoading}>
             Cancel
           </Button>
-          <Button 
-            type="button" // Changed from submit
-            onClick={handleSubmit} 
+          <Button
+            type="button"
+            onClick={handleSubmit}
             disabled={isLoading}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

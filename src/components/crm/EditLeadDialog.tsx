@@ -62,6 +62,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saraswateProjects, setSaraswateProjects] = useState<Project[]>([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   const {
     control,
@@ -86,7 +87,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
       lastContactDate: null,
     },
   });
-  
+
   const selectedProjectIds = watch("projectIds") || [];
 
   useEffect(() => {
@@ -112,7 +113,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
       if (!isOpen) return;
       setIsLoadingProjects(true);
       try {
-        const groups = await getGroups(null); 
+        const groups = await getGroups(null);
         const saraswateGroup = groups.find(g => g.name === SARASWATE_PROJECTS_GROUP_NAME);
         if (saraswateGroup) {
           const allProjects = await getAllProjects();
@@ -148,7 +149,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         projectIds: data.projectIds || [],
         lastContactDate: data.lastContactDate ? data.lastContactDate.toISOString() : null,
       };
-      
+
       // Only include lastContactBy if lastContactDate is being set or changed
       if (data.lastContactDate) {
         leadUpdates.lastContactBy = currentUser.id;
@@ -161,7 +162,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
       toast({ title: "Lead Updated", description: `${data.clientName}'s details have been updated.` });
       onLeadUpdated();
       setSaraswateProjects([]);
-      onClose(); 
+      onClose();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update lead.", variant: "destructive" });
     } finally {
@@ -186,12 +187,13 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
             lastContactDate: lead.lastContactDate ? parseISO(lead.lastContactDate) : null,
         });
     } else {
-        reset(); 
+        reset();
     }
     setSaraswateProjects([]);
+    setIsDatePickerOpen(false);
     onClose();
   };
-  
+
   const handleProjectSelection = (projectId: string) => {
     const currentSelected = selectedProjectIds;
     const newSelected = currentSelected.includes(projectId)
@@ -205,7 +207,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh] p-0">
+      <DialogContent className="flex flex-col max-h-[calc(100vh-8rem)] p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Lead: {lead.clientName}</DialogTitle>
           <DialogDescription>
@@ -213,7 +215,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="flex-1 min-h-0">
-          <div className="p-6">
+          <div className="p-6 space-y-4">
             <form onSubmit={handleSubmit(onSubmit)} id="edit-lead-form" className="space-y-4">
               {/* Fields are similar to AddLeadDialog, pre-filled via react-hook-form's reset */}
               <div className="grid md:grid-cols-2 gap-4">
@@ -255,7 +257,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                   {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
                 </div>
               </div>
-              
+
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="editPhone">Phone</Label>
@@ -296,7 +298,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                     No projects found in "{SARASWATE_PROJECTS_GROUP_NAME}" or group not found.
                   </p>
                 ) : (
-                  <ScrollArea className="h-32 rounded-md border p-2">
+                  <ScrollArea className="max-h-32 rounded-md border p-2">
                     <div className="space-y-1">
                       {saraswateProjects.map(project => (
                         <div key={project.id} className="flex items-center space-x-2">
@@ -316,7 +318,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                 )}
                 {errors.projectIds && <p className="text-xs text-destructive">{errors.projectIds.message}</p>}
               </div>
-              
+
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="editStatus">Status *</Label>
@@ -344,7 +346,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                     name="lastContactDate"
                     control={control}
                     render={({ field }) => (
-                      <Popover>
+                      <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                         <PopoverTrigger asChild>
                           <Button
                             variant={"outline"}
@@ -361,7 +363,10 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                           <Calendar
                             mode="single"
                             selected={field.value || undefined}
-                            onSelect={field.onChange}
+                            onSelect={(date) => {
+                              field.onChange(date);
+                              setIsDatePickerOpen(false);
+                            }}
                             initialFocus
                           />
                         </PopoverContent>
@@ -370,7 +375,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                   />
                 </div>
               </div>
-              
+
               <div className="space-y-1.5">
                 <Label htmlFor="editNotes">Notes</Label>
                 <Controller
