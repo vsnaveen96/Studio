@@ -46,15 +46,17 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
   const { toast } = useToast();
 
   // This state will hold the determined phaseId for the new task
-  const [phaseIdForNewTask, setPhaseIdForNewTask] = useState<string | null>(null);
+  // const [phaseIdForNewTask, setPhaseIdForNewTask] = useState<string | null>(null); // Removed as we will use prop directly in submit
+
+  console.log("[CreateTaskDialog RENDER] currentPhaseId PROP received:", currentPhaseId);
+
 
   const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
 
   useEffect(() => {
     if (open) {
-      console.log("[CreateTaskDialog] Dialog opened. currentPhaseId PROP received:", currentPhaseId);
-      // Determine the phaseId for the new task based on the prop
-      setPhaseIdForNewTask(typeof currentPhaseId === 'string' && currentPhaseId.trim() !== '' ? currentPhaseId : null);
+      console.log("[CreateTaskDialog USEEFFECT ON OPEN] currentPhaseId PROP:", currentPhaseId);
+      // setPhaseIdForNewTask(typeof currentPhaseId === 'string' && currentPhaseId.trim() !== '' ? currentPhaseId : null); // No longer setting state here
 
       const currentProjectCols = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
       const effectiveInitialColumnId = initialColumnId || (currentProjectCols.length > 0 ? currentProjectCols[0].id : undefined);
@@ -94,9 +96,11 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     }
     setIsLoading(true);
 
-    // Use the phaseIdForNewTask state determined in useEffect
+    // Directly use the currentPhaseId prop to determine phaseIdForTask
+    const phaseIdForTask: string | null = typeof currentPhaseId === 'string' && currentPhaseId.trim() !== '' ? currentPhaseId : null;
+
     console.log("[CreateTaskDialog handleSubmit] currentPhaseId PROP was:", currentPhaseId);
-    console.log("[CreateTaskDialog handleSubmit] phaseIdForNewTask to be sent to addTask:", phaseIdForNewTask);
+    console.log("[CreateTaskDialog handleSubmit] phaseIdForTask CALCULATED directly from prop:", phaseIdForTask);
 
     try {
       const newTask = await addTask(
@@ -106,7 +110,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
         assignedTo === "unassigned" ? undefined : assignedTo,
         selectedColumnId,
         dueDate?.toISOString(),
-        phaseIdForNewTask // Use the state here
+        phaseIdForTask // Use the directly calculated value
       );
       if (onTaskCreated) {
          onTaskCreated(newTask);
@@ -131,10 +135,11 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     setIsDatePickerOpen(false);
     setAvailableUsersForDropdown([]);
     setIsLoadingUsers(false);
-    setPhaseIdForNewTask(null); // Reset this state too
+    // setPhaseIdForNewTask(null); // State removed
     setOpen(false);
   };
 
+  const phaseNameForTitle = currentPhaseId && project.phases?.find(p => p.id === currentPhaseId)?.name;
 
   return (
     <Dialog open={open} onOpenChange={(isOpenState) => {
@@ -151,8 +156,9 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
       </DialogTrigger>
       <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
-          <DialogTitle>Create New Task for {project.name}
-            {phaseIdForNewTask && project.phases?.find(p => p.id === phaseIdForNewTask) && ` (Phase: ${project.phases.find(p => p.id === phaseIdForNewTask)!.name})`}
+          <DialogTitle>
+            Create New Task for {project.name}
+            {phaseNameForTitle && ` (Phase: ${phaseNameForTitle})`}
           </DialogTitle>
           <DialogDescription>
             Fill in the details for the new task.
@@ -274,4 +280,3 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     </Dialog>
   );
 }
-

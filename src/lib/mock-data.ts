@@ -827,8 +827,10 @@ export const addTask = async (
   assignedTo?: string,
   columnId?: string,
   dueDate?: string | null,
-  phaseId?: string, // Added phaseId
+  phaseId?: string | null, // Ensure it's explicitly string | null
 ): Promise<Task> => {
+  console.log(`[addTask mock-data] Received phaseId: ${phaseId} (type: ${typeof phaseId}) for task "${title}"`);
+
   const tasksCollRef = dbRef(db, 'tasks');
   const newTaskRef = push(tasksCollRef);
   const newTaskId = newTaskRef.key;
@@ -856,7 +858,7 @@ export const addTask = async (
   const newTaskData: Omit<Task, 'id'> & { createdAt: object } = {
     title,
     projectId,
-    phaseId: phaseId || null, // Store phaseId as null if not provided
+    phaseId: phaseId || null, 
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
     columnId: effectiveColumnId!,
@@ -864,6 +866,7 @@ export const addTask = async (
     createdAt: serverTimestamp(),
     commentCount: 0,
   };
+  console.log(`[addTask mock-data] newTaskData to be saved:`, JSON.stringify(newTaskData, null, 2));
   try {
     await set(newTaskRef, newTaskData);
     const taskSnapshot = await get(newTaskRef);
@@ -1839,4 +1842,3 @@ export const getAttendanceLogsForUserAndDate = async (userId: string, date: stri
     return [];
   }
 };
-
