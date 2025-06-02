@@ -198,7 +198,6 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
               toast({ title: "Project Not Found", description: "The parent project for this phase does not exist or you may not have access.", variant: "destructive"});
             }
           }
-         // if (isMounted && isLoading) setIsLoading(false); // Ensure loading is set to false after all operations
         }, (error: any) => {
           if (!isMounted) return;
           if (!currentUser && !authLoading) return;
@@ -222,7 +221,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
-                    initializePhaseData(); 
+                    initializePhaseData();
                 }
             })
             .catch(err => {
@@ -457,6 +456,10 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
 
+  if (project && currentPhase) {
+    console.log("[PhasePage] Rendering CreateTaskDialog with currentPhase.id:", currentPhase.id);
+  }
+
   return (
     <TooltipProvider>
     <div className="container mx-auto flex flex-col h-full py-1">
@@ -521,7 +524,13 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                   </AlertDialogContent>
                 </AlertDialog>
               )}
-              {canManageCurrentPhase && project && <CreateTaskDialog project={project} onTaskCreated={() => {}} currentPhaseId={currentPhase.id} />}
+              {canManageCurrentPhase && project && currentPhase && (
+                <CreateTaskDialog
+                    project={project}
+                    onTaskCreated={() => {}}
+                    currentPhaseId={currentPhase.id}
+                />
+              )}
             </div>
         </div>
       </div>
@@ -586,7 +595,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
         isOpen={isProjectDocsDialogOpen}
         onClose={() => { setIsProjectDocsDialogOpen(false); setSelectedDocCategory(null); }}
         project={project}
-        phaseId={currentPhase.id} // Pass currentPhase.id here
+        phaseId={currentPhase.id}
         category={selectedDocCategory}
         currentUser={currentUser}
       />
