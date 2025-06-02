@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -267,7 +267,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
 
             {currentPhases.map((phase, index) => (
                 phaseToEdit && phaseToEdit.id === phase.id
-                ? renderPhaseForm(phaseToEdit, true)
+                ? React.cloneElement(renderPhaseForm(phaseToEdit, true) as React.ReactElement, { key: phaseToEdit.id })
                 : (
                 <Card key={phase.id} className="p-4 space-y-2">
                   <div className="flex justify-between items-start">
@@ -333,3 +333,4 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     </>
   );
 }
+
