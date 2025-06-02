@@ -12,7 +12,7 @@ import { TaskCommentsDialog } from "@/components/tasks/TaskCommentsDialog";
 import { ManagePhasesDialog } from "@/components/projects/ManagePhasesDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked, Layers, ChevronDown, Eye } from "lucide-react"; // Added Eye
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked, Layers, ChevronDown, Eye } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -224,47 +224,54 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
             tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
             tasksListenerUnsubscribe = onValue(tasksQueryRef, (tasksSnapshot) => {
-              setAllSystemUsers(currentAllSystemUsersState => {
+              setAllSystemUsers(currentAllSystemUsersState => { // Use functional update for allSystemUsers
                 const currentProjectDataForEnrichment = projectDataFromDB;
 
                 if (!isMounted || !currentUser || !currentProjectDataForEnrichment) {
                     if(isMounted && !currentUser && !authLoading) {
-                        setTasks([]);
+                        setTasks([]); // Clear tasks if user logs out
                     }
                     if (isMounted && isLoading) setIsLoading(false);
-                    return currentAllSystemUsersState;
+                    return currentAllSystemUsersState; // Return previous state if conditions not met
                 }
                 const tasksFromDb: Task[] = [];
                 tasksSnapshot.forEach(childSnapshot => {
                   tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                 });
 
+                console.log("[MainProjectPage] Raw tasks fetched for project:", params.projectId, tasksFromDb.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId})));
+
+                const generalProjectTasks = tasksFromDb.filter(task => !task.phaseId || task.phaseId === null || task.phaseId === '');
+                console.log("[MainProjectPage] Filtered GENERAL tasks (no phaseId):", generalProjectTasks.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId})));
+
+
                 const currentProjectName = currentProjectDataForEnrichment.name;
                 const currentProjectColumns = currentProjectDataForEnrichment.columns;
                 const currentProjectPhases = currentProjectDataForEnrichment.phases || [];
 
-                const generalProjectTasks = tasksFromDb.filter(task => !task.phaseId); // Only tasks without phaseId
-
+                // Enrich ONLY the general project tasks
                 const enriched = generalProjectTasks.map(task => {
                   const assignedUser = task.assignedTo ? currentAllSystemUsersState.find(u => u.id === task.assignedTo) : undefined;
-                  const phaseName = task.phaseId ? currentProjectPhases.find(p => p.id === task.phaseId)?.name : undefined;
+                  // Phase name should not be relevant here as these are general tasks
                   return {
                     ...task,
                     assignedUser: assignedUser,
                     projectName: currentProjectName,
                     projectColumns: currentProjectColumns,
-                    phaseName: phaseName, // This will be undefined for general tasks
+                    phaseName: undefined, // Explicitly undefined for general tasks
                   };
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
                 if (isMounted) {
                   setTasks(enriched);
+                  console.log("[MainProjectPage] Setting GENERAL tasks to state for project:", params.projectId, "Tasks:", enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId})));
+
 
                   const today = startOfDay(new Date());
                   const twoDaysFromNow = startOfDay(addDays(today, 2));
                   const completedColumnId = getCompletedColumnId(currentProjectColumns);
 
-                  enriched.forEach(task => {
+                  enriched.forEach(task => { // Only iterate over enriched general tasks
                     if (task.dueDate && task.columnId !== completedColumnId) {
                       try {
                         const taskDueDate = startOfDay(parseISO(task.dueDate));
@@ -300,11 +307,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                   });
                 }
                 if (isMounted && isLoading) setIsLoading(false);
-                return currentAllSystemUsersState;
+                return currentAllSystemUsersState; // Return previous state from functional update
               });
-            }, (error: any) => {
+            }, (error: any) => { // Error callback for tasks listener
               if (!isMounted) return;
-              if (!currentUser && !authLoading) {
+              if (!currentUser && !authLoading) { // User logged out, not an actual error
                 console.log("Task listener permission error after logout (expected), ignoring toast.", error.message);
                  if (isLoading && isMounted) setIsLoading(false);
                 return;
@@ -318,7 +325,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
               if (isLoading && isMounted) setIsLoading(false);
             });
 
-          } else {
+          } else { // Project snapshot does not exist
             if (isMounted) {
               setProject(null);
               setProjectGroup(null);
@@ -327,9 +334,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
               toast({ title: "Project Not Found", description: "The requested project does not exist or you may not have access.", variant: "destructive"});
             }
           }
-        }, (error: any) => {
+        }, (error: any) => { // Error callback for project listener
           if (!isMounted) return;
-          if (!currentUser && !authLoading && !router.pathname?.startsWith('/login')) {
+          if (!currentUser && !authLoading && !router.pathname?.startsWith('/login')) { // User logged out
             console.log("Project listener permission error after logout (expected), ignoring toast.", error.message);
             if (isLoading && isMounted) setIsLoading(false);
             return;
@@ -343,10 +350,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           if (isMounted && isLoading) setIsLoading(false);
         });
 
-      } catch (error: any) {
+      } catch (error: any) { // Catch errors from initial data fetching (getUsers)
         if (!isMounted) return;
         console.error("Failed to initialize project page (initial data fetch):", error);
-        if (error.code === 'PERMISSION_DENIED') {
+        if (error.code === 'PERMISSION_DENIED') { // This might be for getUsers if rules are very strict
             toast({ title: "Access Denied", description: "You may not have permission to fetch initial project data.", variant: "destructive"});
         } else {
             toast({ title: "Error Loading Project Page", description: error.message || "Failed to load project details.", variant: "destructive" });
@@ -355,15 +362,16 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       }
     };
 
-    if (allSystemUsers.length > 0 || !authLoading) {
+    // Initial fetch logic based on auth state and allSystemUsers
+    if (allSystemUsers.length > 0 || !authLoading) { // If users are already fetched or auth is done
         initializeProjectData();
-    } else if (currentUser && !authLoading && allSystemUsers.length === 0) {
-        setIsLoading(true);
+    } else if (currentUser && !authLoading && allSystemUsers.length === 0) { // If user is loaded, auth done, but users not yet fetched
+        setIsLoading(true); // Keep loading true
         getUsers()
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
-                    initializeProjectData();
+                    initializeProjectData(); // Now initialize with users
                 }
             })
             .catch(err => {
@@ -374,21 +382,24 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     } else {
                         toast({ title: "Error", description: "Could not load system users for data enrichment.", variant: "destructive" });
                     }
-                    setIsLoading(false);
+                    setIsLoading(false); // Stop loading on error
                 }
             });
     }
 
+    // Cleanup function
     return () => {
       isMounted = false;
       if (tasksListenerUnsubscribe) {
          tasksListenerUnsubscribe();
+         // console.log("[MainProjectPage] Tasks listener unsubscribed for project:", params.projectId);
       }
       if (projectListenerUnsubscribe) {
          projectListenerUnsubscribe();
+         // console.log("[MainProjectPage] Project listener unsubscribed for project:", params.projectId);
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router]);
+  }, [params.projectId, currentUser, authLoading, toast, router]); // Dependencies for the main effect
 
 
   useEffect(() => {
@@ -398,6 +409,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if (taskToView) {
         setTaskForComments(taskToView);
         setIsCommentsDialogOpen(true);
+        // Clear the query param from URL without full page reload
         const currentPath = `/projects/${params.projectId}`;
         router.replace(currentPath, { scroll: false });
       }
@@ -406,22 +418,26 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
 
   const handleTaskCreated = (newTask: Task) => {
+    // RTDB listener should pick this up. We might add optimistic update here later if needed.
     console.log("Task created (handled by RTDB listener):", newTask.title);
   };
 
   const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
     const originalTasks = [...tasks];
+    // Optimistic update
     const taskIndex = originalTasks.findIndex(t => t.id === taskId);
     if (taskIndex === -1) return;
 
     const optimisticallyUpdatedTask = { ...originalTasks[taskIndex], columnId: newColumnId };
     const newOptimisticTasks = [...originalTasks];
     newOptimisticTasks[taskIndex] = optimisticallyUpdatedTask;
-    setTasks(newOptimisticTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
+    setTasks(newOptimisticTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))); // Keep sorting consistent
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
+      // RTDB listener should confirm this change.
     } catch (error: any) {
+      // Revert optimistic update on error
       setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
       toast({
         title: "Update Failed",
@@ -437,7 +453,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Invalid Name", description: "Column name cannot be empty.", variant: "destructive" });
       return;
     }
-
+    // Optimistic update for UI (will be confirmed by RTDB listener for project updates)
     const updatedColumns = project.columns?.map(col =>
       col.id === columnId ? { ...col, name: newName.trim() } : col
     ) || [];
@@ -445,15 +461,18 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate, project.phases);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
+      // Project state update will be handled by the project listener
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
+      // Revert might be complex here if project listener hasn't updated with old columns.
+      // For simplicity, we rely on the listener to eventually show the correct state or user re-edits.
     }
   };
 
   const handleAddNewColumn = async () => {
     if (!project || !currentUser || !canManageCurrentProjectFeatures || !newColumnName.trim()) {
       toast({ title: "Invalid Input", description: "New column name cannot be empty or action unauthorized.", variant: "destructive" });
-      if (!newColumnName.trim()) setNewColumnName("");
+      if (!newColumnName.trim()) setNewColumnName(""); // Clear input if only whitespace
       return;
     }
     setIsSavingColumn(true);
@@ -472,6 +491,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Added", description: `Column "${newColumnToAdd.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
+      // Project state update will be handled by the project listener
     } catch (error: any) {
       toast({ title: "Add Column Failed", description: error.message || "Could not add new column.", variant: "destructive" });
     } finally {
@@ -480,7 +500,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   };
 
   const handleOpenEditTaskDialog = (task: EnrichedTask) => {
-    if (!canManageCurrentProjectFeatures && task.assignedTo !== currentUser?.id) {
+    if (!canManageCurrentProjectFeatures && task.assignedTo !== currentUser?.id) { // Check if current user is the assignee
         toast({title: "Access Denied", description: "You cannot edit tasks not assigned to you unless you manage the project.", variant: "destructive"});
         return;
     }
@@ -489,6 +509,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   };
 
   const handleTaskUpdated = (updatedTaskData: Task) => {
+    // RTDB listener will update the tasks state.
     toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.`});
   };
 
@@ -522,6 +543,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Deleted", description: "The column has been deleted." });
       setColumnToDeleteId(null);
       setIsDeleteColumnConfirmOpen(false);
+      // Project state update will be handled by the project listener
     } catch (error: any) {
       toast({ title: "Delete Column Failed", description: error.message || "Could not delete column.", variant: "destructive" });
     } finally {
@@ -530,7 +552,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   };
 
   const handleOpenDeleteTaskDialog = (task: EnrichedTask) => {
-     if (!canManageCurrentProjectFeatures && task.assignedTo !== currentUser?.id) {
+     if (!canManageCurrentProjectFeatures && task.assignedTo !== currentUser?.id) { // Check if current user is the assignee
         toast({title: "Access Denied", description: "You cannot delete tasks not assigned to you unless you manage the project.", variant: "destructive"});
         return;
     }
@@ -544,6 +566,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     try {
       await deleteTaskData(taskToDelete.id);
       toast({ title: "Task Deleted", description: `Task "${taskToDelete.title}" has been deleted.` });
+      // RTDB listener will remove the task from the state.
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete task.", variant: "destructive" });
     } finally {
@@ -558,14 +581,17 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     setIsCommentsDialogOpen(true);
   };
 
+  // Handler for when phases are updated in ManagePhasesDialog
   const handlePhasesUpdated = () => {
-    fetchProjectData();
+    fetchProjectData(); // Re-fetch project data to get updated phases
   };
 
 
-  if (isLoading || (authLoading && !project)) {
+  // Initial loading state check
+  if (isLoading || (authLoading && !project)) { // Show skeleton if auth is loading AND project is not yet set
     return (
       <div className="container mx-auto py-4">
+        {/* Skeletons for header */}
         <Skeleton className="h-10 w-48 mb-2" />
         <Skeleton className="h-8 w-3/4 mb-4" />
         <div className="flex items-center space-x-2 mb-6">
@@ -573,6 +599,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             <Skeleton className="h-8 w-8 rounded-full" />
             <Skeleton className="h-8 w-8 rounded-full" />
         </div>
+        {/* Skeletons for Kanban columns */}
         <div className="flex flex-row overflow-x-auto gap-6 pb-4">
             {[1,2,3].map(i => (
                  <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" />
@@ -582,6 +609,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     );
   }
 
+  // Project not found state
   if (!project) {
     return (
       <div className="container mx-auto py-4 text-center">
@@ -594,10 +622,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     );
   }
 
+  // Ensure project.columns is an array before sorting/using
   const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
   const projectPhases = project.phases ? [...project.phases].sort((a, b) => a.order - b.order) : [];
 
 
+  // Ensure allSystemUsers is available for Avatar mapping
   const projectMembers: User[] = project.members && allSystemUsers.length > 0
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
@@ -606,17 +636,20 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   return (
     <TooltipProvider>
     <div className="container mx-auto flex flex-col h-full py-1">
+      {/* Header Section */}
       <div className="mb-6">
         <Button variant="outline" size="sm" asChild className="mb-4">
           <Link href="/groups"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Groups</Link>
         </Button>
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+            {/* Project Title and Description */}
             <div className="flex-grow">
                 <div className="flex items-center gap-3 mb-1">
                     <FolderKanban className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />
                     <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{project.name}</h1>
                 </div>
                 {project.description && <p className="text-muted-foreground mt-1 text-sm sm:text-base">{project.description}</p>}
+                {/* Project Members Avatars */}
                 <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-3">
                     <UsersIconHost className="h-5 w-5 text-muted-foreground" />
                     {projectMembers.map(member => (
@@ -637,6 +670,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     {projectMembers.length === 0 && <span className="text-sm text-muted-foreground">No members assigned</span>}
                 </div>
             </div>
+            {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center w-full sm:w-auto">
               {canManageCurrentProjectFeatures && (
                  <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setIsManagePhasesDialogOpen(true)}>
@@ -677,17 +711,19 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                   </AlertDialogContent>
                 </AlertDialog>
               )}
-              {canManageCurrentProjectFeatures && project && <CreateTaskDialog project={project} onTaskCreated={handleTaskCreated} />}
+              {/* Create Task Dialog - passing null for currentPhaseId for general tasks */}
+              {canManageCurrentProjectFeatures && project && <CreateTaskDialog project={project} onTaskCreated={handleTaskCreated} currentPhaseId={null} />}
             </div>
         </div>
       </div>
 
+      {/* Project Phases Section */}
       {projectPhases.length > 0 && (
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-3 flex items-center"><Layers className="mr-2 h-5 w-5 text-primary" />Project Phases</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {projectPhases.map((phase) => (
-              <Card key={phase.id} className="hover:shadow-md transition-shadow">
+              <Card key={phase.id} className="hover:shadow-md transition-shadow flex flex-col">
                 <CardHeader>
                   <CardTitle className="text-lg">{phase.name}</CardTitle>
                   <Badge variant={phase.status === 'Completed' ? 'default' : phase.status === 'In Progress' ? 'secondary' : 'outline'}
@@ -701,7 +737,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     {phase.status}
                   </Badge>
                 </CardHeader>
-                <CardContent className="text-sm text-muted-foreground space-y-1">
+                <CardContent className="text-sm text-muted-foreground space-y-1 flex-grow">
                   {phase.description && <p className="line-clamp-2">{phase.description}</p>}
                   {phase.startDate && <div><strong>Start:</strong> {format(parseISO(phase.startDate), "PP")}</div>}
                   {phase.endDate && <div><strong>End:</strong> {format(parseISO(phase.endDate), "PP")}</div>}
@@ -719,7 +755,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         </div>
       )}
 
-      {isLoading && projectColumns.length === 0 ? (
+      {/* General Project Tasks Kanban Board Section */}
+      {isLoading && projectColumns.length === 0 ? ( // Show skeleton if still loading AND columns aren't ready
          <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
             {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))}
         </div>
@@ -737,7 +774,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             <div key={column.id} className="w-80 flex-shrink-0">
               <KanbanColumn
                 column={column}
-                tasks={tasks.filter(task => task.columnId === column.id && !task.phaseId)} // Ensure only general tasks
+                // Pass only general tasks (tasks without phaseId) to this board
+                tasks={tasks.filter(task => task.columnId === column.id && !task.phaseId)}
                 project={project}
                 currentUser={currentUser}
                 onTaskColumnChange={handleTaskColumnChange}
@@ -756,6 +794,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       )}
     </div>
 
+    {/* Dialogs */}
     {isManagePhasesDialogOpen && project && currentUser && (
         <ManagePhasesDialog
             isOpen={isManagePhasesDialogOpen}
@@ -772,7 +811,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             onClose={() => { setIsEditTaskDialogOpen(false); setTaskToEdit(null); }}
             task={taskToEdit}
             project={project}
-            allSystemUsers={allSystemUsers}
+            allSystemUsers={allSystemUsers} // Pass all users
             onTaskUpdated={handleTaskUpdated}
         />
     )}
@@ -785,7 +824,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           setTaskForComments(null);
         }}
         task={taskForComments}
-        currentUser={currentUser}
+        currentUser={currentUser} // Pass current user
       />
     )}
 
@@ -831,5 +870,4 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
-
-
+    
