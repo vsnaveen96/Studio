@@ -827,7 +827,7 @@ export const addTask = async (
   assignedTo?: string,
   columnId?: string,
   dueDate?: string | null,
-  phaseId?: string | null, // Ensure it's explicitly string | null
+  phaseId?: string | null,
 ): Promise<Task> => {
   console.log(`[addTask mock-data] Received phaseId: ${phaseId} (type: ${typeof phaseId}) for task "${title}"`);
 
@@ -858,7 +858,7 @@ export const addTask = async (
   const newTaskData: Omit<Task, 'id'> & { createdAt: object } = {
     title,
     projectId,
-    phaseId: phaseId || null, 
+    phaseId: (typeof phaseId === 'string' && phaseId.trim() !== '') ? phaseId.trim() : null, // Ensure phaseId is null if not a valid string
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
     columnId: effectiveColumnId!,
@@ -1842,3 +1842,4 @@ export const getAttendanceLogsForUserAndDate = async (userId: string, date: stri
     return [];
   }
 };
+
