@@ -9,7 +9,7 @@ export interface User {
   createdBy?: string;
 }
 
-export type UserRole = (typeof ALL_AVAILABLE_ROLES)[number]; 
+export type UserRole = (typeof ALL_AVAILABLE_ROLES)[number];
 export const ALL_AVAILABLE_ROLES = ['CEO', 'CGO', 'CTO', 'Developer', 'CRM Manager'] as const;
 
 
@@ -30,6 +30,19 @@ export interface ProjectColumn {
   order: number;
 }
 
+export const PROJECT_PHASE_STATUSES = ['Not Started', 'In Progress', 'Completed', 'On Hold', 'Delayed'] as const;
+export type ProjectPhaseStatus = (typeof PROJECT_PHASE_STATUSES)[number];
+
+export interface ProjectPhase {
+  id: string;
+  name: string;
+  order: number;
+  description?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  status: ProjectPhaseStatus;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -37,6 +50,7 @@ export interface Project {
   description?: string;
   members: string[];
   columns?: ProjectColumn[];
+  phases?: ProjectPhase[];
   createdBy?: string;
   docCategoryAccess?: Record<string, UserRole[]>;
   createdAt?: number;
@@ -155,7 +169,7 @@ export interface ProjectDocument {
   projectId: string;
   categoryId: string;
   fileName: string;
-  downloadURL: string; 
+  downloadURL: string;
   description?: string | null;
   uploadedBy: string;
   uploadedByName: string;

@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { Project, User, EnrichedTask, Task, ProjectColumn, Group, ProjectDocument } from "@/types";
+import type { Project, User, EnrichedTask, Task, ProjectColumn, Group, ProjectDocument, ProjectPhase } from "@/types";
 import { useEffect, useState, use } from "react";
 import { getProjectById, getUsers, editProject, ensureProjectHasColumns, updateTaskColumnId, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
@@ -9,11 +9,14 @@ import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
 import { TaskCommentsDialog } from "@/components/tasks/TaskCommentsDialog";
 import { ProjectDocumentsDialog } from "@/components/projects/ProjectDocumentsDialog";
+import { ManagePhasesDialog } from "@/components/projects/ManagePhasesDialog"; // Import ManagePhasesDialog
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked } from "lucide-react";
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked, Layers, ChevronDown } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
 
 import {
   Tooltip,
@@ -40,8 +43,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter, useSearchParams } from "next/navigation";
-import { isPast, isSameDay, addDays, startOfDay, parseISO } from 'date-fns';
+import { isPast, isSameDay, addDays, startOfDay, parseISO, format } from 'date-fns'; // Added format
 import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
+import { cn } from "@/lib/utils";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -106,8 +110,35 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const [isDocumentsDialogOpen, setIsDocumentsDialogOpen] = useState(false);
   const [selectedDocCategoryForDialog, setSelectedDocCategoryForDialog] = useState<DocCategory | null>(null);
 
-  let projectQueryRef: any = null; 
-  let tasksQueryRef: any = null;   
+  const [isManagePhasesDialogOpen, setIsManagePhasesDialogOpen] = useState(false); // State for Manage Phases Dialog
+
+  let projectQueryRef: any = null;
+  let tasksQueryRef: any = null;
+
+
+  const fetchProjectData = useCallback(async () => {
+    if (!params.projectId || !currentUser) return; // Ensure currentUser is available
+    setIsLoading(true);
+    try {
+      const projectDataFromDB = await getProjectById(params.projectId);
+      if (projectDataFromDB) {
+        setProject(projectDataFromDB);
+        if (projectDataFromDB.groupId) {
+          const group = await getGroupById(projectDataFromDB.groupId);
+          setProjectGroup(group || null);
+        }
+      } else {
+        setProject(null);
+        setProjectGroup(null);
+        toast({ title: "Project Not Found", description: "The requested project does not exist or you may not have access.", variant: "destructive"});
+      }
+    } catch (error: any) {
+      console.error("Error fetching project details for phase update:", error);
+      toast({ title: "Error", description: "Could not refresh project details.", variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [params.projectId, currentUser, toast]);
 
 
   useEffect(() => {
@@ -128,9 +159,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     let isMounted = true;
     let tasksListenerUnsubscribe: Unsubscribe | undefined;
     let projectListenerUnsubscribe: Unsubscribe | undefined;
-    
-    projectQueryRef = null; 
-    tasksQueryRef = null;   
+
+    projectQueryRef = null;
+    tasksQueryRef = null;
 
     const initializeProjectData = async () => {
       if (!isMounted || !params.projectId) {
@@ -138,12 +169,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         return;
       }
 
-      if (authLoading) { 
+      if (authLoading) {
         if(isMounted) setIsLoading(true);
         return;
       }
 
-      if (!currentUser) { 
+      if (!currentUser) {
         if(isMounted) {
           setIsLoading(false);
           setProject(null);
@@ -153,7 +184,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         }
         return;
       }
-      
+
       if(isMounted) setIsLoading(true);
 
       try {
@@ -162,27 +193,28 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           if (!isMounted) return;
           setAllSystemUsers(usersData);
         }
-        
+
         projectQueryRef = dbRef(db, `projects/${params.projectId}`);
         projectListenerUnsubscribe = onValue(projectQueryRef, async (snapshot) => {
-          if (!isMounted || !currentUser) { 
-            if (isMounted && !currentUser && !authLoading && !router.pathname?.startsWith('/login')) { 
-               setProject(null); 
+          if (!isMounted || !currentUser) {
+            if (isMounted && !currentUser && !authLoading && !router.pathname?.startsWith('/login')) {
+               setProject(null);
                setProjectGroup(null);
                setTasks([]);
                setIsLoading(false);
-            } else if (isMounted) { 
+            } else if (isMounted) {
                setIsLoading(false);
             }
             return;
           }
           if (snapshot.exists()) {
             let projectDataFromDB = { id: snapshot.key!, ...snapshot.val() } as Project;
-            
+            projectDataFromDB.phases = projectDataFromDB.phases || []; // Ensure phases is an array
+
             try {
-              const ensuredProjectData = await ensureProjectHasColumns(projectDataFromDB); 
+              const ensuredProjectData = await ensureProjectHasColumns(projectDataFromDB);
               if(isMounted) setProject(ensuredProjectData);
-              projectDataFromDB = ensuredProjectData; 
+              projectDataFromDB = ensuredProjectData;
 
               if (projectDataFromDB.groupId) {
                 const group = await getGroupById(projectDataFromDB.groupId);
@@ -194,7 +226,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             } catch (ensureError: any) {
                 console.error("Error ensuring project columns or fetching group:", ensureError);
                 toast({ title: "Project Setup Error", description: ensureError.message || "Could not fully load project details.", variant: "destructive"});
-                if(isMounted) setProject(projectDataFromDB); 
+                if(isMounted) setProject(projectDataFromDB);
                 if(isMounted && projectDataFromDB.groupId) {
                     try {
                         const group = await getGroupById(projectDataFromDB.groupId);
@@ -206,19 +238,19 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     setProjectGroup(null);
                 }
             }
-            
+
             if (tasksListenerUnsubscribe) {
               tasksListenerUnsubscribe(); // Detach previous
             }
-            
+
             tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
             tasksListenerUnsubscribe = onValue(tasksQueryRef, (tasksSnapshot) => {
               setAllSystemUsers(currentAllSystemUsersState => { // Access most recent state
                 const currentProjectDataForEnrichment = projectDataFromDB;
 
-                if (!isMounted || !currentUser || !currentProjectDataForEnrichment) { 
-                    if(isMounted && !currentUser && !authLoading) { 
-                        setTasks([]); 
+                if (!isMounted || !currentUser || !currentProjectDataForEnrichment) {
+                    if(isMounted && !currentUser && !authLoading) {
+                        setTasks([]);
                     }
                     if (isMounted && isLoading) setIsLoading(false);
                     return currentAllSystemUsersState;
@@ -228,8 +260,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                   tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                 });
 
-                const currentProjectName = currentProjectDataForEnrichment.name; 
-                const currentProjectColumns = currentProjectDataForEnrichment.columns; 
+                const currentProjectName = currentProjectDataForEnrichment.name;
+                const currentProjectColumns = currentProjectDataForEnrichment.columns;
 
                 const enriched = tasksFromDb.map(task => {
                   const assignedUser = task.assignedTo ? currentAllSystemUsersState.find(u => u.id === task.assignedTo) : undefined;
@@ -239,7 +271,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     projectName: currentProjectName,
                     projectColumns: currentProjectColumns,
                   };
-                }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); 
+                }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
                 if (isMounted) {
                   setTasks(enriched);
@@ -247,7 +279,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                   const today = startOfDay(new Date());
                   const twoDaysFromNow = startOfDay(addDays(today, 2));
                   const completedColumnId = getCompletedColumnId(currentProjectColumns);
-                  
+
                   enriched.forEach(task => {
                     if (task.dueDate && task.columnId !== completedColumnId) {
                       try {
@@ -283,12 +315,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     }
                   });
                 }
-                if (isMounted && isLoading) setIsLoading(false); 
-                return currentAllSystemUsersState; 
+                if (isMounted && isLoading) setIsLoading(false);
+                return currentAllSystemUsersState;
               });
             }, (error: any) => {
               if (!isMounted) return;
-              if (!currentUser && !authLoading) { 
+              if (!currentUser && !authLoading) {
                 console.log("Task listener permission error after logout (expected), ignoring toast.", error.message);
                  if (isLoading && isMounted) setIsLoading(false);
                 return;
@@ -311,9 +343,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
               toast({ title: "Project Not Found", description: "The requested project does not exist or you may not have access.", variant: "destructive"});
             }
           }
-        }, (error: any) => { 
+        }, (error: any) => {
           if (!isMounted) return;
-          if (!currentUser && !authLoading && !router.pathname?.startsWith('/login')) { 
+          if (!currentUser && !authLoading && !router.pathname?.startsWith('/login')) {
             console.log("Project listener permission error after logout (expected), ignoring toast.", error.message);
             if (isLoading && isMounted) setIsLoading(false);
             return;
@@ -327,7 +359,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           if (isMounted && isLoading) setIsLoading(false);
         });
 
-      } catch (error: any) { 
+      } catch (error: any) {
         if (!isMounted) return;
         console.error("Failed to initialize project page (initial data fetch):", error);
         if (error.code === 'PERMISSION_DENIED') {
@@ -338,16 +370,16 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         if (isLoading && isMounted) setIsLoading(false);
       }
     };
-    
-    if (allSystemUsers.length > 0 || !authLoading) { 
+
+    if (allSystemUsers.length > 0 || !authLoading) {
         initializeProjectData();
     } else if (currentUser && !authLoading && allSystemUsers.length === 0) {
-        setIsLoading(true); 
+        setIsLoading(true);
         getUsers()
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
-                    initializeProjectData(); 
+                    initializeProjectData();
                 }
             })
             .catch(err => {
@@ -358,11 +390,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     } else {
                         toast({ title: "Error", description: "Could not load system users for data enrichment.", variant: "destructive" });
                     }
-                    setIsLoading(false); 
+                    setIsLoading(false);
                 }
             });
     }
-    
+
     return () => {
       isMounted = false;
       if (tasksListenerUnsubscribe) {
@@ -372,7 +404,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
          projectListenerUnsubscribe();
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router]); 
+  }, [params.projectId, currentUser, authLoading, toast, router]);
 
 
   useEffect(() => {
@@ -399,17 +431,17 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const originalTasks = [...tasks];
     const taskIndex = originalTasks.findIndex(t => t.id === taskId);
     if (taskIndex === -1) return;
-  
+
     const optimisticallyUpdatedTask = { ...originalTasks[taskIndex], columnId: newColumnId };
     const newOptimisticTasks = [...originalTasks];
     newOptimisticTasks[taskIndex] = optimisticallyUpdatedTask;
     setTasks(newOptimisticTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
-  
+
     try {
       await updateTaskColumnId(taskId, newColumnId);
       // Real-time listener will update the UI if the DB write was successful
     } catch (error: any) {
-      setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))); 
+      setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
       toast({
         title: "Update Failed",
         description: `Could not update column for "${optimisticallyUpdatedTask.title}". ${error.message || ""}`,
@@ -430,7 +462,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     ) || [];
 
     try {
-      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate);
+      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate, project.phases);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
       // RTDB listener for project will update UI
     } catch (error: any) {
@@ -456,7 +488,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const updatedColumns = [...currentColumns, newColumnToAdd];
 
     try {
-      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate);
+      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate, project.phases);
       toast({ title: "Column Added", description: `Column "${newColumnToAdd.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
@@ -507,7 +539,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const updatedColumns = project.columns?.filter(col => col.id !== columnToDeleteId) || [];
 
     try {
-      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate);
+      await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate, project.phases);
       toast({ title: "Column Deleted", description: "The column has been deleted." });
       setColumnToDeleteId(null);
       setIsDeleteColumnConfirmOpen(false);
@@ -554,8 +586,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     setIsDocumentsDialogOpen(true);
   };
 
+  const handlePhasesUpdated = () => {
+    fetchProjectData(); // Re-fetch project data to get updated phases
+  };
 
-  if (isLoading || (authLoading && !project)) { 
+
+  if (isLoading || (authLoading && !project)) {
     return (
       <div className="container mx-auto py-4">
         <Skeleton className="h-10 w-48 mb-2" />
@@ -587,16 +623,18 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   }
 
   const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
+  const projectPhases = project.phases ? [...project.phases].sort((a, b) => a.order - b.order) : [];
+
 
   const projectMembers: User[] = project.members && allSystemUsers.length > 0
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
 
-  
+
   let canViewAtLeastOneDocCategory = false;
   if (currentUser && project?.docCategoryAccess) {
     for (const categoryId in project.docCategoryAccess) {
-      if (categoryId === 'invoices') continue; 
+      if (categoryId === 'invoices') continue;
       const allowedRoles = project.docCategoryAccess[categoryId] || [];
       if (currentUser.roles?.some(userRole => allowedRoles.includes(userRole))) {
         canViewAtLeastOneDocCategory = true;
@@ -649,6 +687,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             </div>
             <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center w-full sm:w-auto"> {/* Made container full width on mobile */}
               {canManageCurrentProjectFeatures && (
+                 <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setIsManagePhasesDialogOpen(true)}>
+                    <Layers className="mr-2 h-4 w-4" /> Manage Phases
+                 </Button>
+              )}
+              {canManageCurrentProjectFeatures && (
                 <AlertDialog open={isAddColumnDialogOpen} onOpenChange={setIsAddColumnDialogOpen}>
                   <AlertDialogTrigger asChild>
                     <Button variant="outline" size="sm" className="w-full sm:w-auto"> {/* Button full width on mobile */}
@@ -687,6 +730,41 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         </div>
       </div>
 
+       {projectPhases.length > 0 && (
+        <div className="mb-8">
+          <h2 className="text-xl font-semibold mb-3 flex items-center"><Layers className="mr-2 h-5 w-5 text-primary" />Project Phases</h2>
+          <Accordion type="multiple" className="w-full space-y-2">
+            {projectPhases.map((phase) => (
+              <AccordionItem value={phase.id} key={phase.id} className="border bg-card rounded-md shadow-sm">
+                <AccordionTrigger className="px-4 py-3 hover:no-underline">
+                  <div className="flex items-center justify-between w-full">
+                    <span className="font-medium text-base">{phase.name}</span>
+                    <Badge variant={phase.status === 'Completed' ? 'default' : phase.status === 'In Progress' ? 'secondary' : 'outline'}
+                           className={cn(
+                            phase.status === 'Completed' && "bg-green-500 hover:bg-green-600 text-white",
+                            phase.status === 'In Progress' && "bg-blue-500 hover:bg-blue-600 text-white",
+                            phase.status === 'Delayed' && "bg-red-500 hover:bg-red-600 text-white",
+                            phase.status === 'On Hold' && "bg-yellow-500 hover:bg-yellow-600 text-black"
+                           )}
+                    >
+                        {phase.status}
+                    </Badge>
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent className="px-4 pb-4">
+                  {phase.description && <p className="text-sm text-muted-foreground mb-2">{phase.description}</p>}
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {phase.startDate && <div><strong>Start:</strong> {format(parseISO(phase.startDate), "PP")}</div>}
+                    {phase.endDate && <div><strong>End:</strong> {format(parseISO(phase.endDate), "PP")}</div>}
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
+      )}
+
+
       {isLoading && projectColumns.length === 0 ? (
          <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
             {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))}
@@ -706,7 +784,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 project={project}
                 currentUser={currentUser}
                 onTaskColumnChange={handleTaskColumnChange}
-                onTaskCreated={handleTaskCreated} 
+                onTaskCreated={handleTaskCreated}
                 onEditTask={handleOpenEditTaskDialog}
                 onDeleteTask={handleOpenDeleteTaskDialog}
                 onViewComments={handleViewComments}
@@ -729,12 +807,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             {docCategoriesForProjectPage.map(category => {
               let isCardVisible = false;
               if (currentUser?.email === CEO_EMAIL) {
-                isCardVisible = true; 
+                isCardVisible = true;
               } else if (category.id === 'invoices') {
-                isCardVisible = false; 
+                isCardVisible = false;
               } else if (project?.docCategoryAccess && project.docCategoryAccess[category.id]) {
                 const userRoles = currentUser?.roles || [];
-                const allowedRolesForCategory = project.docCategoryAccess[category.id]!; 
+                const allowedRolesForCategory = project.docCategoryAccess[category.id]!;
                 if (allowedRolesForCategory.length > 0) {
                    isCardVisible = userRoles.some(role => allowedRolesForCategory.includes(role));
                 }
@@ -753,9 +831,9 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground mb-4">{category.description}</p>
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => handleOpenDocumentsDialog(category)}
                     >
                       View/Add Docs
@@ -768,6 +846,16 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         </div>
       )}
     </div>
+
+    {isManagePhasesDialogOpen && project && currentUser && (
+        <ManagePhasesDialog
+            isOpen={isManagePhasesDialogOpen}
+            onClose={() => setIsManagePhasesDialogOpen(false)}
+            project={project}
+            currentUser={currentUser}
+            onPhasesUpdated={handlePhasesUpdated}
+        />
+    )}
 
     {taskToEdit && project && (
         <EditTaskDialog
@@ -847,4 +935,3 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
-

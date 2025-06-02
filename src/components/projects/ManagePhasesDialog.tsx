@@ -1,0 +1,334 @@
+
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { useToast } from "@/hooks/use-toast";
+import { editProject } from "@/lib/mock-data";
+import type { Project, User, ProjectPhase, ProjectPhaseStatus } from "@/types";
+import { PROJECT_PHASE_STATUSES } from "@/types";
+import { Loader2, PlusCircle, Edit3, Trash2, CalendarIcon, ArrowUp, ArrowDown, GripVertical } from "lucide-react";
+import { format, parseISO, isValid } from "date-fns";
+import { cn } from "@/lib/utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription as AlertDialogDescInternal,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+
+interface ManagePhasesDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  project: Project;
+  currentUser: User | null;
+  onPhasesUpdated: () => void;
+}
+
+const newPhaseInitialState: Omit<ProjectPhase, 'id' | 'order'> = {
+  name: "",
+  description: "",
+  startDate: null,
+  endDate: null,
+  status: "Not Started",
+};
+
+
+export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPhasesUpdated }: ManagePhasesDialogProps) {
+  const { toast } = useToast();
+  const [currentPhases, setCurrentPhases] = useState<ProjectPhase[]>([]);
+  const [phaseToEdit, setPhaseToEdit] = useState<ProjectPhase | null>(null);
+  const [newPhaseData, setNewPhaseData] = useState<Omit<ProjectPhase, 'id' | 'order'>>(newPhaseInitialState);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  const [phaseToDelete, setPhaseToDelete] = useState<ProjectPhase | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && project) {
+      const sortedPhases = [...(project.phases || [])].sort((a, b) => a.order - b.order);
+      setCurrentPhases(sortedPhases);
+      setPhaseToEdit(null);
+      setNewPhaseData(newPhaseInitialState);
+      setShowAddForm(false);
+    }
+  }, [isOpen, project]);
+
+  const handleInputChange = (field: keyof Omit<ProjectPhase, 'id' | 'order'>, value: string | Date | null | ProjectPhaseStatus) => {
+    if (phaseToEdit) {
+      setPhaseToEdit(prev => prev ? { ...prev, [field]: value } : null);
+    } else {
+      setNewPhaseData(prev => ({ ...prev, [field]: value as any }));
+    }
+  };
+
+  const handleAddOrUpdatePhase = () => {
+    let targetPhaseData = phaseToEdit || newPhaseData;
+    if (!targetPhaseData.name.trim()) {
+      toast({ title: "Validation Error", description: "Phase name cannot be empty.", variant: "destructive" });
+      return;
+    }
+
+    let updatedPhasesList: ProjectPhase[];
+    if (phaseToEdit) {
+      updatedPhasesList = currentPhases.map(p => p.id === phaseToEdit.id ? { ...phaseToEdit, name: targetPhaseData.name.trim(), description: targetPhaseData.description?.trim() || null } : p);
+    } else {
+      const newPhase: ProjectPhase = {
+        id: `phase_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        name: targetPhaseData.name.trim(),
+        description: targetPhaseData.description?.trim() || null,
+        startDate: targetPhaseData.startDate,
+        endDate: targetPhaseData.endDate,
+        status: targetPhaseData.status,
+        order: currentPhases.length > 0 ? Math.max(...currentPhases.map(p => p.order)) + 1 : 0,
+      };
+      updatedPhasesList = [...currentPhases, newPhase];
+    }
+    setCurrentPhases(updatedPhasesList.sort((a, b) => a.order - b.order));
+    setPhaseToEdit(null);
+    setNewPhaseData(newPhaseInitialState);
+    setShowAddForm(false);
+  };
+
+  const handleEditPhase = (phase: ProjectPhase) => {
+    setPhaseToEdit(phase);
+    setNewPhaseData(newPhaseInitialState); // Clear new phase form
+    setShowAddForm(false); // Hide add form if it was open
+  };
+
+  const handleOpenDeleteDialog = (phase: ProjectPhase) => {
+    setPhaseToDelete(phase);
+    setIsDeleteConfirmOpen(true);
+  };
+
+  const handleConfirmDeletePhase = () => {
+    if (!phaseToDelete) return;
+    setCurrentPhases(currentPhases.filter(p => p.id !== phaseToDelete.id).map((p, index) => ({ ...p, order: index })));
+    setPhaseToDelete(null);
+    setIsDeleteConfirmOpen(false);
+  };
+
+  const handleMovePhase = (phaseId: string, direction: 'up' | 'down') => {
+    const index = currentPhases.findIndex(p => p.id === phaseId);
+    if (index === -1) return;
+
+    if (direction === 'up' && index === 0) return;
+    if (direction === 'down' && index === currentPhases.length - 1) return;
+
+    const newIndex = direction === 'up' ? index - 1 : index + 1;
+    const reorderedPhases = [...currentPhases];
+    const [movedPhase] = reorderedPhases.splice(index, 1);
+    reorderedPhases.splice(newIndex, 0, movedPhase);
+
+    setCurrentPhases(reorderedPhases.map((p, idx) => ({ ...p, order: idx })));
+  };
+
+  const handleSaveChangesToDb = async () => {
+    if (!currentUser || !project) return;
+    setIsSubmitting(true);
+    try {
+      await editProject(
+        currentUser,
+        project.id,
+        project.name,
+        project.description,
+        project.members,
+        project.columns,
+        project.docCategoryAccess,
+        project.dueDate,
+        currentPhases
+      );
+      toast({ title: "Project Phases Updated", description: "Changes to project phases have been saved." });
+      onPhasesUpdated();
+      onClose();
+    } catch (error: any) {
+      toast({ title: "Error Saving Phases", description: error.message || "Could not save phase changes.", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+  
+  const renderPhaseForm = (data: Omit<ProjectPhase, 'id' | 'order'> | ProjectPhase, isEditing: boolean) => {
+     const currentData = data as ProjectPhase; // For type consistency when accessing startDate/endDate
+     return (
+        <div className="p-4 border rounded-md bg-muted/30 space-y-3 my-4">
+            <h3 className="text-lg font-semibold">{isEditing ? "Edit Phase" : "Add New Phase"}</h3>
+             <div className="space-y-1.5">
+                <Label htmlFor={isEditing ? `editPhaseName-${currentData.id}`: "newPhaseName"}>Phase Name *</Label>
+                <Input
+                    id={isEditing ? `editPhaseName-${currentData.id}`: "newPhaseName"}
+                    value={currentData.name}
+                    onChange={(e) => handleInputChange('name', e.target.value)}
+                    placeholder="e.g., Design, Development"
+                />
+            </div>
+            <div className="space-y-1.5">
+                <Label htmlFor={isEditing ? `editPhaseDesc-${currentData.id}`: "newPhaseDesc"}>Description (Optional)</Label>
+                <Textarea
+                    id={isEditing ? `editPhaseDesc-${currentData.id}`: "newPhaseDesc"}
+                    value={currentData.description || ""}
+                    onChange={(e) => handleInputChange('description', e.target.value)}
+                    placeholder="Briefly describe this phase"
+                    rows={2}
+                />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                    <Label htmlFor={isEditing ? `editPhaseStart-${currentData.id}`: "newPhaseStart"}>Start Date</Label>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !currentData.startDate && "text-muted-foreground")}>
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {currentData.startDate && isValid(parseISO(currentData.startDate)) ? format(parseISO(currentData.startDate), "PPP") : <span>Pick a date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                            <Calendar mode="single" selected={currentData.startDate ? parseISO(currentData.startDate) : undefined} onSelect={(date) => handleInputChange('startDate', date ? date.toISOString() : null)} initialFocus />
+                        </PopoverContent>
+                    </Popover>
+                </div>
+                <div className="space-y-1.5">
+                    <Label htmlFor={isEditing ? `editPhaseEnd-${currentData.id}`: "newPhaseEnd"}>End Date</Label>
+                     <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !currentData.endDate && "text-muted-foreground")}>
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {currentData.endDate && isValid(parseISO(currentData.endDate)) ? format(parseISO(currentData.endDate), "PPP") : <span>Pick a date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                            <Calendar mode="single" selected={currentData.endDate ? parseISO(currentData.endDate) : undefined} onSelect={(date) => handleInputChange('endDate', date ? date.toISOString() : null)} initialFocus />
+                        </PopoverContent>
+                    </Popover>
+                </div>
+            </div>
+            <div className="space-y-1.5">
+                <Label htmlFor={isEditing ? `editPhaseStatus-${currentData.id}`: "newPhaseStatus"}>Status</Label>
+                <Select value={currentData.status} onValueChange={(value) => handleInputChange('status', value as ProjectPhaseStatus)}>
+                    <SelectTrigger id={isEditing ? `editPhaseStatus-${currentData.id}`: "newPhaseStatus"}>
+                        <SelectValue placeholder="Select status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {PROJECT_PHASE_STATUSES.map(status => (
+                            <SelectItem key={status} value={status}>{status}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+            <div className="flex justify-end gap-2 mt-2">
+                <Button variant="outline" onClick={() => { setPhaseToEdit(null); setShowAddForm(false); setNewPhaseData(newPhaseInitialState); }}>Cancel</Button>
+                <Button onClick={handleAddOrUpdatePhase}>
+                    {isEditing ? "Update Phase" : "Add Phase"}
+                </Button>
+            </div>
+        </div>
+    );
+  };
+
+
+  return (
+    <>
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="flex flex-col max-h-[90vh] p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
+          <DialogTitle>Manage Phases for: {project.name}</DialogTitle>
+          <DialogDescription>
+            Define, edit, and reorder the phases for this project.
+          </DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="p-6 space-y-4">
+            {currentPhases.length === 0 && !showAddForm && !phaseToEdit && (
+              <p className="text-sm text-muted-foreground text-center py-4">No phases defined yet. Click "Add New Phase" to start.</p>
+            )}
+
+            {currentPhases.map((phase, index) => (
+                phaseToEdit && phaseToEdit.id === phase.id
+                ? renderPhaseForm(phaseToEdit, true)
+                : (
+                <Card key={phase.id} className="p-4 space-y-2">
+                  <div className="flex justify-between items-start">
+                    <h4 className="font-semibold text-md">{phase.name}</h4>
+                    <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleMovePhase(phase.id, 'up')} disabled={index === 0}><ArrowUp className="h-4 w-4"/></Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleMovePhase(phase.id, 'down')} disabled={index === currentPhases.length - 1}><ArrowDown className="h-4 w-4"/></Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEditPhase(phase)}><Edit3 className="h-4 w-4"/></Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(phase)}><Trash2 className="h-4 w-4"/></Button>
+                    </div>
+                  </div>
+                  {phase.description && <p className="text-sm text-muted-foreground">{phase.description}</p>}
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>Status: <span className="font-medium text-foreground">{phase.status}</span></span>
+                    {phase.startDate && <span>Start: {format(parseISO(phase.startDate), "PP")}</span>}
+                    {phase.endDate && <span>End: {format(parseISO(phase.endDate), "PP")}</span>}
+                  </div>
+                </Card>
+                )
+            ))}
+
+            {showAddForm && !phaseToEdit && renderPhaseForm(newPhaseData, false)}
+            
+            {!showAddForm && !phaseToEdit && (
+                <Button variant="outline" className="w-full mt-4" onClick={() => { setShowAddForm(true); setNewPhaseData(newPhaseInitialState); setPhaseToEdit(null); }}>
+                    <PlusCircle className="mr-2 h-4 w-4" /> Add New Phase
+                </Button>
+            )}
+
+          </div>
+        </ScrollArea>
+
+        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
+          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+            Cancel
+          </Button>
+          <Button type="button" onClick={handleSaveChangesToDb} disabled={isSubmitting || (phaseToEdit !== null || showAddForm) }>
+            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Save All Changes
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    {phaseToDelete && (
+      <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Project Phase?</AlertDialogTitle>
+            <AlertDialogDescInternal>
+              Are you sure you want to delete the phase: <span className="font-semibold">{phaseToDelete.name}</span>? This action cannot be undone.
+            </AlertDialogDescInternal>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPhaseToDelete(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDeletePhase} className="bg-destructive hover:bg-destructive/90">
+              Delete Phase
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
+    </>
+  );
+}
