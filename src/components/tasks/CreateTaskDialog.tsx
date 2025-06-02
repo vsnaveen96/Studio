@@ -29,9 +29,10 @@ interface CreateTaskDialogProps {
   project: Project;
   onTaskCreated: (newTask: Task) => void;
   initialColumnId?: string;
+  currentPhaseId?: string; // New prop for predetermined phase
 }
 
-export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: CreateTaskDialogProps) {
+export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, currentPhaseId }: CreateTaskDialogProps) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -39,6 +40,8 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
 
   const [projectColumns, setProjectColumns] = useState<ProjectColumn[]>([]);
   const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(undefined);
+  const [selectedPhaseId, setSelectedPhaseId] = useState<string | undefined | null>(currentPhaseId || undefined);
+
 
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
@@ -55,8 +58,10 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
     if (open) {
       const effectiveInitialColumnId = initialColumnId || (currentProjectColumns.length > 0 ? currentProjectColumns[0].id : undefined);
       setSelectedColumnId(effectiveInitialColumnId);
+      // If currentPhaseId is provided, set it, otherwise default to undefined (for general tasks or selection)
+      setSelectedPhaseId(currentPhaseId || undefined);
     }
-  }, [project, open, initialColumnId]);
+  }, [project, open, initialColumnId, currentPhaseId]);
 
 
   useEffect(() => {
@@ -108,14 +113,15 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
         description,
         assignedTo === "unassigned" ? undefined : assignedTo,
         selectedColumnId,
-        dueDate?.toISOString()
+        dueDate?.toISOString(),
+        selectedPhaseId === "none" ? null : selectedPhaseId // Pass selectedPhaseId, ensure "none" maps to null
       );
       if (onTaskCreated) {
          onTaskCreated(newTask);
       }
       const columnName = projectColumns.find(c => c.id === selectedColumnId)?.name || "the board";
       toast({ title: "Task Created", description: `Task "${newTask.title}" added to ${columnName}.` });
-      resetFormAndClose(); // Close after successful submission
+      resetFormAndClose(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create task.", variant: "destructive" });
     } finally {
@@ -129,6 +135,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
     setAssignedTo(undefined);
     const currentProjCols = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
     setSelectedColumnId(initialColumnId || (currentProjCols.length > 0 ? currentProjCols[0].id : undefined));
+    setSelectedPhaseId(currentPhaseId || undefined); // Reset to currentPhaseId or undefined
     setDueDate(undefined);
     setIsDatePickerOpen(false);
     setAvailableUsersForDropdown([]);
@@ -136,6 +143,8 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
     setIsLoadingUsers(false);
     setOpen(false);
   };
+
+  const projectHasPhases = project.phases && project.phases.length > 0;
 
   return (
     <Dialog open={open} onOpenChange={(isOpenState) => {
@@ -152,7 +161,9 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
       </DialogTrigger>
       <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
-          <DialogTitle>Create New Task for {project.name}</DialogTitle>
+          <DialogTitle>Create New Task for {project.name}
+            {currentPhaseId && project.phases?.find(p => p.id === currentPhaseId) && ` (Phase: ${project.phases.find(p => p.id === currentPhaseId)!.name})`}
+          </DialogTitle>
           <DialogDescription>
             Fill in the details for the new task.
           </DialogDescription>
@@ -224,6 +235,28 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId }: Cr
                 </Select>
               </div>
             </div>
+
+            {!currentPhaseId && projectHasPhases && (
+              <div className="space-y-2">
+                <Label htmlFor="phaseSelectCreateDialog">Phase (Optional)</Label>
+                <Select
+                  value={selectedPhaseId || "none"}
+                  onValueChange={(value) => setSelectedPhaseId(value === "none" ? null : value)}
+                  disabled={isLoading}
+                >
+                  <SelectTrigger id="phaseSelectCreateDialog">
+                    <SelectValue placeholder="Assign to a phase" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">General Project Task (No Phase)</SelectItem>
+                    {project.phases?.map(phase => (
+                      <SelectItem key={phase.id} value={phase.id}>{phase.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             <div className="space-y-2">
               <Label htmlFor="dueDateCreateDialog">Due Date (Optional)</Label>
               <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>

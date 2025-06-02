@@ -9,7 +9,7 @@ import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
 import { TaskCommentsDialog } from "@/components/tasks/TaskCommentsDialog";
 import { ProjectDocumentsDialog } from "@/components/projects/ProjectDocumentsDialog";
-import { docCategoriesConfig, type DocCategory } from "@/config/documentCategories"; // Updated import
+import { docCategoriesConfig, type DocCategory } from "@/config/documentCategories";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked, Layers, ChevronDown } from "lucide-react";
@@ -33,7 +33,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
+  AlertDialogDescription as AlertDialogDescInternal, // Renamed to avoid conflict
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -43,7 +43,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter, useSearchParams } from "next/navigation";
 import { format, parseISO } from "date-fns";
-import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data"; // May not be needed here directly
+import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -185,6 +185,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
               if (isMounted) {
                 setCurrentPhase(null);
                 setTasks([]);
+                if (isLoading) setIsLoading(false);
                 toast({ title: "Phase Not Found", description: "The requested phase does not exist in this project.", variant: "destructive"});
               }
             }
@@ -193,10 +194,11 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
               setProject(null);
               setCurrentPhase(null);
               setTasks([]);
+              if (isLoading) setIsLoading(false);
               toast({ title: "Project Not Found", description: "The parent project for this phase does not exist or you may not have access.", variant: "destructive"});
             }
           }
-          if (isMounted && isLoading) setIsLoading(false); // Ensure loading is set to false
+         // if (isMounted && isLoading) setIsLoading(false); // Ensure loading is set to false after all operations
         }, (error: any) => {
           if (!isMounted) return;
           if (!currentUser && !authLoading) return;
@@ -220,7 +222,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             .then(usersData => {
                 if (isMounted) {
                     setAllSystemUsers(usersData);
-                    initializePhaseData(); // Now call with users preloaded
+                    initializePhaseData(); 
                 }
             })
             .catch(err => {
@@ -425,11 +427,13 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
   if (!project) {
     return (
       <div className="container mx-auto py-4 text-center">
-        <h1 className="text-2xl font-bold">Project Not Found</h1>
-        <p className="text-muted-foreground">The parent project for this phase seems to be missing or inaccessible.</p>
-        <Button asChild variant="link" className="mt-4">
-          <Link href="/groups">Go back to Groups & Projects</Link>
+         <Button variant="outline" size="sm" asChild className="mb-4 mr-auto float-left">
+            <Link href="/groups"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Groups</Link>
         </Button>
+        <div className="clear-both pt-10">
+            <h1 className="text-2xl font-bold">Project Not Found</h1>
+            <p className="text-muted-foreground">The parent project for this phase seems to be missing or inaccessible.</p>
+        </div>
       </div>
     );
   }
@@ -437,11 +441,13 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
   if (!currentPhase) {
     return (
       <div className="container mx-auto py-4 text-center">
-         <Button variant="outline" size="sm" asChild className="mb-4 mr-auto">
+         <Button variant="outline" size="sm" asChild className="mb-4 mr-auto float-left">
             <Link href={`/projects/${params.projectId}`}><ArrowLeft className="mr-2 h-4 w-4" /> Back to Project</Link>
         </Button>
-        <h1 className="text-2xl font-bold mt-4">Phase Not Found</h1>
-        <p className="text-muted-foreground">The requested phase does not exist in this project or could not be loaded.</p>
+        <div className="clear-both pt-10">
+            <h1 className="text-2xl font-bold">Phase Not Found</h1>
+            <p className="text-muted-foreground">The requested phase does not exist in this project or could not be loaded.</p>
+        </div>
       </div>
     );
   }
@@ -491,9 +497,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                   <AlertDialogContent>
                     <AlertDialogHeader>
                       <AlertDialogTitle>Add New Column</AlertDialogTitle>
-                      <AlertDialogDescription>
+                      <AlertDialogDescInternal>
                         Enter a name for the new Kanban column for this phase.
-                      </AlertDialogDescription>
+                      </AlertDialogDescInternal>
                     </AlertDialogHeader>
                     <div className="py-2">
                       <Label htmlFor="new-column-name" className="sr-only">New Column Name</Label>
@@ -536,7 +542,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             <div key={column.id} className="w-80 flex-shrink-0">
               <KanbanColumn
                 column={column}
-                tasks={tasks.filter(task => task.columnId === column.id)}
+                tasks={tasks.filter(task => task.columnId === column.id)} // Already filtered for phase
                 project={project}
                 currentUser={currentUser}
                 onTaskColumnChange={handleTaskColumnChange}
@@ -575,12 +581,12 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
 
     </div>
 
-    {isProjectDocsDialogOpen && selectedDocCategory && currentUser && (
+    {isProjectDocsDialogOpen && selectedDocCategory && currentUser && currentPhase && (
       <ProjectDocumentsDialog
         isOpen={isProjectDocsDialogOpen}
         onClose={() => { setIsProjectDocsDialogOpen(false); setSelectedDocCategory(null); }}
         project={project}
-        phaseId={currentPhase.id}
+        phaseId={currentPhase.id} // Pass currentPhase.id here
         category={selectedDocCategory}
         currentUser={currentUser}
       />
@@ -614,9 +620,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>Are you sure you want to delete this column?</AlertDialogTitle>
-                    <AlertDialogDescription>
+                    <AlertDialogDescInternal>
                         This action cannot be undone. Deleting a column is only allowed if it contains no tasks for this phase.
-                    </AlertDialogDescription>
+                    </AlertDialogDescInternal>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel onClick={() => setColumnToDeleteId(null)} disabled={isDeletingColumn}>Cancel</AlertDialogCancel>
@@ -634,9 +640,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>Are you sure you want to delete this task?</AlertDialogTitle>
-                    <AlertDialogDescription>
+                    <AlertDialogDescInternal>
                         This action will permanently delete the task: <span className="font-semibold">{taskToDelete.title}</span>.
-                    </AlertDialogDescription>
+                    </AlertDialogDescInternal>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel onClick={() => setTaskToDelete(null)} disabled={isDeletingTask}>Cancel</AlertDialogCancel>
@@ -651,3 +657,4 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     </TooltipProvider>
   );
 }
+
