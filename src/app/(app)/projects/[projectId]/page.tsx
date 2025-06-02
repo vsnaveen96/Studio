@@ -2,7 +2,7 @@
 "use client";
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn, Group, ProjectDocument, ProjectPhase } from "@/types";
-import { useEffect, useState, use } from "react";
+import { useEffect, useState, use, useCallback } from "react"; // Added useCallback
 import { getProjectById, getUsers, editProject, ensureProjectHasColumns, updateTaskColumnId, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
