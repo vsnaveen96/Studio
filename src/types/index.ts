@@ -62,6 +62,7 @@ export interface Task {
   title: string;
   description?: string;
   projectId: string;
+  phaseId?: string; // Added for linking task to a specific phase
   assignedTo?: string | null;
   columnId: string;
   dueDate?: string | null;
@@ -73,6 +74,7 @@ export interface EnrichedTask extends Task {
   projectName?: string;
   projectColumns?: ProjectColumn[];
   assignedUser?: User;
+  phaseName?: string;
 }
 
 export interface TaskComment {
@@ -167,6 +169,7 @@ export interface LeadComment {
 export interface ProjectDocument {
   id: string;
   projectId: string;
+  phaseId?: string; // Documents can now belong to a specific phase
   categoryId: string;
   fileName: string;
   downloadURL: string;

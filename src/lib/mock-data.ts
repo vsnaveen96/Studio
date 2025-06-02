@@ -472,7 +472,13 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
 
       Object.keys(projectsData).forEach(projectId => {
         updates[`/projects/${projectId}`] = null;
-        updates[`/project_documents/${projectId}`] = null;
+        // Clean up phase-specific documents as well
+        const project = projectsData[projectId] as Project;
+        if (project.phases && project.phases.length > 0) {
+            project.phases.forEach(phase => {
+                updates[`/project_documents_by_phase/${projectId}/${phase.id}`] = null;
+            });
+        }
 
         const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId));
         projectDeletionPromises.push(
@@ -709,8 +715,21 @@ export const editProject = async (
       updates.columns = newColumns;
     }
     if (newPhases !== undefined) {
+      // Check for removed phases and delete their documents
+      const oldPhaseIds = new Set(projectData.phases?.map(p => p.id) || []);
+      const newPhaseIds = new Set(newPhases.map(p => p.id));
+      const removedPhaseIds = Array.from(oldPhaseIds).filter(id => !newPhaseIds.has(id));
+
+      if (removedPhaseIds.length > 0) {
+        const phaseDocDeletionUpdates: Record<string, null> = {};
+        removedPhaseIds.forEach(removedPhaseId => {
+            phaseDocDeletionUpdates[`/project_documents_by_phase/${projectId}/${removedPhaseId}`] = null;
+        });
+        await update(dbRef(db), phaseDocDeletionUpdates);
+      }
       updates.phases = newPhases;
     }
+
 
     if (newDocCategoryAccess !== undefined && currentUser.email === CEO_EMAIL) {
       updates.docCategoryAccess = newDocCategoryAccess;
@@ -767,7 +786,16 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
 
     const updates: Record<string, any> = {};
     updates[`/projects/${projectId}`] = null;
-    updates[`/project_documents/${projectId}`] = null;
+    // Old path for project documents - keep for now for safety, but ideally should be removed if migration is complete
+    // updates[`/project_documents/${projectId}`] = null;
+
+    // New: Clean up phase-specific documents
+    if (projectData.phases && projectData.phases.length > 0) {
+      projectData.phases.forEach(phase => {
+        updates[`/project_documents_by_phase/${projectId}/${phase.id}`] = null;
+      });
+    }
+
 
     const tasksSnapshot = await get(query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(projectId)));
     if (tasksSnapshot.exists()) {
@@ -794,7 +822,8 @@ export const addTask = async (
   description?: string,
   assignedTo?: string,
   columnId?: string,
-  dueDate?: string | null
+  dueDate?: string | null,
+  phaseId?: string, // Added phaseId
 ): Promise<Task> => {
   const tasksCollRef = dbRef(db, 'tasks');
   const newTaskRef = push(tasksCollRef);
@@ -823,6 +852,7 @@ export const addTask = async (
   const newTaskData: Omit<Task, 'id'> & { createdAt: object } = {
     title,
     projectId,
+    phaseId: phaseId || undefined, // Store phaseId
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
     columnId: effectiveColumnId!,
@@ -844,7 +874,7 @@ export const addTask = async (
             messageSnippet: `Task '${finalTask.title}' has been assigned to you.`,
             entityId: finalTask.id,
             entityName: finalTask.title,
-            navigateTo: `/projects/${finalTask.projectId}`,
+            navigateTo: `/projects/${finalTask.projectId}${finalTask.phaseId ? '/phases/' + finalTask.phaseId : ''}`,
           }).catch(console.error);
         }
         return finalTask;
@@ -875,6 +905,9 @@ export const updateTask = async (
     if (updates.hasOwnProperty('dueDate') && updates.dueDate === undefined) {
         finalUpdates.dueDate = null;
     }
+    if (updates.hasOwnProperty('phaseId') && updates.phaseId === undefined) {
+        finalUpdates.phaseId = null;
+    }
 
 
     await update(taskRef, finalUpdates);
@@ -890,7 +923,8 @@ export const updateTask = async (
             (finalUpdates.title && finalUpdates.title !== originalTaskData.title) ||
             (finalUpdates.description && finalUpdates.description !== originalTaskData.description) ||
             (finalUpdates.dueDate !== undefined && finalUpdates.dueDate !== originalTaskData.dueDate) ||
-            (finalUpdates.columnId && finalUpdates.columnId !== originalTaskData.columnId)
+            (finalUpdates.columnId && finalUpdates.columnId !== originalTaskData.columnId) ||
+            (finalUpdates.phaseId !== undefined && finalUpdates.phaseId !== originalTaskData.phaseId)
         );
       }
 
@@ -902,7 +936,7 @@ export const updateTask = async (
           messageSnippet: `Task '${updatedTaskData.title}' has been assigned to you.`,
           entityId: updatedTaskData.id,
           entityName: updatedTaskData.title,
-          navigateTo: `/projects/${updatedTaskData.projectId}`,
+          navigateTo: `/projects/${updatedTaskData.projectId}${updatedTaskData.phaseId ? '/phases/' + updatedTaskData.phaseId : ''}`,
         }).catch(console.error);
       } else if (relevantFieldChangedForCurrentAssignee && updatedTaskData.assignedTo) {
         sendUserNotification(updatedTaskData.assignedTo, {
@@ -911,7 +945,7 @@ export const updateTask = async (
           messageSnippet: `Task '${updatedTaskData.title}' has been updated.`,
           entityId: updatedTaskData.id,
           entityName: updatedTaskData.title,
-          navigateTo: `/projects/${updatedTaskData.projectId}`,
+          navigateTo: `/projects/${updatedTaskData.projectId}${updatedTaskData.phaseId ? '/phases/' + updatedTaskData.phaseId : ''}`,
         }).catch(console.error);
       }
       return updatedTaskData;
@@ -951,7 +985,7 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
         messageSnippet: `Task '${originalTaskData.title}' moved to a new column.`,
         entityId: taskId,
         entityName: originalTaskData.title,
-        navigateTo: `/projects/${originalTaskData.projectId}`,
+        navigateTo: `/projects/${originalTaskData.projectId}${originalTaskData.phaseId ? '/phases/' + originalTaskData.phaseId : ''}`,
       }).catch(console.error);
     }
     return { id: taskId, columnId: newColumnId };
@@ -1134,7 +1168,7 @@ export const addTaskComment = async (
         'task',
         taskId,
         taskData.title,
-        `/projects/${taskData.projectId}?openCommentsForTask=${taskId}`
+        `/projects/${taskData.projectId}${taskData.phaseId ? '/phases/'+taskData.phaseId : ''}?openCommentsForTask=${taskId}`
       ).catch(console.error);
     } else {
         console.warn("[addTaskComment] Could not fetch task details or all users for mention parsing.");
@@ -1528,10 +1562,11 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
 // --- Project Document Metadata Functions ---
 export const addProjectDocumentMetadata = async (
   projectId: string,
+  phaseId: string, // Added phaseId
   categoryId: string,
   documentData: Pick<ProjectDocument, 'fileName' | 'description' | 'uploadedBy' | 'uploadedByName'>
 ): Promise<ProjectDocument> => {
-  const docsMetadataPath = `project_documents/${projectId}/${categoryId}`;
+  const docsMetadataPath = `project_documents_by_phase/${projectId}/${phaseId}/${categoryId}`; // Updated path
   const newDocRef = push(dbRef(db, docsMetadataPath));
   const newDocId = newDocRef.key;
 
@@ -1539,7 +1574,7 @@ export const addProjectDocumentMetadata = async (
     throw new Error("Failed to generate document ID for metadata.");
   }
 
-  const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId'>> & { uploadedAt: object, status: string, downloadURL: string } = {
+  const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'phaseId'>> & { uploadedAt: object, status: string, downloadURL: string } = {
     fileName: documentData.fileName.trim(),
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
@@ -1554,10 +1589,7 @@ export const addProjectDocumentMetadata = async (
     docPayload.description = null;
   }
 
-  // console.log("[addProjectDocumentMetadata] Saving initial metadata to Firebase. Path:", `${docsMetadataPath}/${newDocId}`, "Payload:", JSON.stringify(docPayload));
   await set(newDocRef, docPayload);
-  // console.log(`[addProjectDocumentMetadata] Initial metadata saved. Doc ID: ${newDocId}`);
-
 
   try {
     const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
@@ -1566,19 +1598,14 @@ export const addProjectDocumentMetadata = async (
 
     const payloadToAppsScript = {
       projectId: projectId,
+      phaseId: phaseId, // Include phaseId in payload to Apps Script
       categoryId: categoryId,
       documentId: newDocId,
       fileName: docPayload.fileName,
       description: docPayload.description || "",
     };
 
-    // console.log("[addProjectDocumentMetadata] Payload to send to Apps Script:", JSON.stringify(payloadToAppsScript));
-    // console.log("[addProjectDocumentMetadata] Apps Script URL from settings:", appsScriptUrl);
-
-
     if (appsScriptUrl) {
-      // console.log("[addProjectDocumentMetadata] Calling Apps Script. URL:", appsScriptUrl);
-
       const response = await fetch(appsScriptUrl, {
         method: 'POST',
         mode: 'cors',
@@ -1589,8 +1616,6 @@ export const addProjectDocumentMetadata = async (
         body: JSON.stringify(payloadToAppsScript),
       });
 
-      // console.log("[addProjectDocumentMetadata] Apps Script fetch response status:", response.status, "StatusText:", response.statusText);
-
       if (!response.ok) {
         const errorText = await response.text();
         const errorMessage = `Apps Script HTTP Error: ${response.status} ${errorText.substring(0,200)}`;
@@ -1599,14 +1624,12 @@ export const addProjectDocumentMetadata = async (
         throw new Error(`Failed to trigger document creation. Server script error. Details: ${errorMessage}. Check browser console for detailed steps. Ensure Apps Script is deployed with 'Anyone' access and CORS is handled.`);
       } else {
         const appsScriptResponse = await response.json();
-        // console.log("[addProjectDocumentMetadata] Response from Apps Script:", appsScriptResponse);
         if (appsScriptResponse.status === 'error') {
             const scriptErrorMessage = `Apps Script Internal Error: ${String(appsScriptResponse.message).substring(0,200)}`;
             console.error(`[addProjectDocumentMetadata] Apps Script reported an error: ${scriptErrorMessage}`);
             await update(newDocRef, { status: "failed_gdrive_creation", error: scriptErrorMessage });
             throw new Error(`Google Apps Script reported an error during document creation: ${scriptErrorMessage}. Check Apps Script Execution Logs for more details.`);
         }
-        // console.log("[addProjectDocumentMetadata] Apps Script call successful. Script should update Firebase with the real link and status.");
       }
     } else {
       const noUrlMessage = "Apps Script Web App URL not configured in site settings. Document creation in Drive not triggered.";
@@ -1623,10 +1646,8 @@ export const addProjectDocumentMetadata = async (
            "3. DEPLOYMENT: After ANY Code.gs change, you MUST deploy a NEW VERSION of the web app.\n" +
            "4. EXECUTION LOGS: Check Google Apps Script Execution Logs for server-side errors when called from your website.\n" +
            "5. URL: Verify the Web App URL in Site Settings is the correct '/exec' URL from the LATEST deployment.";
-        // console.error(errorDetails);
     } else {
      errorDetails = `Client-side error during Apps Script call: ${String(error.message || error).substring(0,200)}`;
-     // console.error("[addProjectDocumentMetadata] CRITICAL: Error during Apps Script call or processing: ", error);
     }
     try {
      await update(newDocRef, { status: "failed_gdrive_creation", error: errorDetails });
@@ -1641,6 +1662,7 @@ export const addProjectDocumentMetadata = async (
     return {
       id: newDocId,
       projectId,
+      phaseId, // Include phaseId in returned document
       categoryId,
       ...snapshot.val()
     } as ProjectDocument;
@@ -1649,8 +1671,8 @@ export const addProjectDocumentMetadata = async (
 };
 
 
-export const getProjectDocuments = async (projectId: string, categoryId: string): Promise<ProjectDocument[]> => {
-  const categoryDocsRef = query(dbRef(db, `project_documents/${projectId}/${categoryId}`), orderByChild('uploadedAt'));
+export const getProjectDocuments = async (projectId: string, phaseId: string, categoryId: string): Promise<ProjectDocument[]> => {
+  const categoryDocsRef = query(dbRef(db, `project_documents_by_phase/${projectId}/${phaseId}/${categoryId}`), orderByChild('uploadedAt')); // Updated path
   try {
     const snapshot = await get(categoryDocsRef);
     if (snapshot.exists()) {
@@ -1658,15 +1680,16 @@ export const getProjectDocuments = async (projectId: string, categoryId: string)
       return Object.keys(docsData).map(key => ({
         id: key,
         projectId,
+        phaseId, // Include phaseId
         categoryId,
         ...docsData[key]
       } as ProjectDocument)).sort((a,b) => (b.uploadedAt || 0) - (a.uploadedAt || 0));
     }
     return [];
   } catch (error: any) {
-    console.error(`Error fetching documents for project ${projectId}, category ${categoryId} from RTDB:`, error);
+    console.error(`Error fetching documents for project ${projectId}, phase ${phaseId}, category ${categoryId} from RTDB:`, error);
      if (error.code === 'PERMISSION_DENIED') {
-       console.error(`RTDB Permission denied fetching documents for project ${projectId}, category ${categoryId}.`);
+       console.error(`RTDB Permission denied fetching documents for project ${projectId}, phase ${phaseId}, category ${categoryId}.`);
        throw error;
     }
     return [];
@@ -1675,14 +1698,15 @@ export const getProjectDocuments = async (projectId: string, categoryId: string)
 
 export const deleteProjectDocumentMetadata = async (
   projectId: string,
+  phaseId: string, // Added phaseId
   categoryId: string,
   documentId: string
 ): Promise<void> => {
-  const docRef = dbRef(db, `project_documents/${projectId}/${categoryId}/${documentId}`);
+  const docRef = dbRef(db, `project_documents_by_phase/${projectId}/${phaseId}/${categoryId}/${documentId}`); // Updated path
   try {
     await remove(docRef);
   } catch (error: any) {
-    console.error(`Error deleting document metadata ${documentId} for project ${projectId}, category ${categoryId} from RTDB:`, error);
+    console.error(`Error deleting document metadata ${documentId} for project ${projectId}, phase ${phaseId}, category ${categoryId} from RTDB:`, error);
     throw error;
   }
 };

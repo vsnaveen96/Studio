@@ -50,6 +50,7 @@ interface ProjectDocumentsDialogProps {
   isOpen: boolean;
   onClose: () => void;
   project: Project;
+  phaseId: string; // Now required
   category: DocCategory;
   currentUser: User;
 }
@@ -58,6 +59,7 @@ export function ProjectDocumentsDialog({
   isOpen,
   onClose,
   project,
+  phaseId, // Use this
   category,
   currentUser,
 }: ProjectDocumentsDialogProps) {
@@ -77,7 +79,7 @@ export function ProjectDocumentsDialog({
   const documentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
 
   useEffect(() => {
-    if (!isOpen || !project || !category) {
+    if (!isOpen || !project || !phaseId || !category) { // Ensure phaseId is present
       setDocuments([]);
       if (documentsListenerUnsubscribeRef.current) {
         documentsListenerUnsubscribeRef.current();
@@ -87,7 +89,8 @@ export function ProjectDocumentsDialog({
     }
 
     setIsLoadingDocs(true);
-    const documentsPath = `project_documents/${project.id}/${category.id}`;
+    // Updated path to be phase-specific
+    const documentsPath = `project_documents_by_phase/${project.id}/${phaseId}/${category.id}`;
     const documentsQuery = query(dbRef(db, documentsPath), orderByChild('uploadedAt'));
 
     documentsListenerUnsubscribeRef.current = onValue(documentsQuery, (snapshot) => {
@@ -97,6 +100,7 @@ export function ProjectDocumentsDialog({
           fetchedDocs.push({
             id: childSnapshot.key!,
             projectId: project.id,
+            phaseId: phaseId, // Ensure phaseId is part of the fetched doc
             categoryId: category.id,
             ...childSnapshot.val()
           });
@@ -105,11 +109,11 @@ export function ProjectDocumentsDialog({
       setDocuments(fetchedDocs.sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0)));
       setIsLoadingDocs(false);
     }, (error) => {
-      console.error(`Error fetching documents for ${project.id}/${category.id}:`, error);
+      console.error(`Error fetching documents for ${project.id}/phases/${phaseId}/${category.id}:`, error);
       if (error.code === 'PERMISSION_DENIED') {
-         toast({ title: "Access Denied", description: "You don't have permission to view documents in this category.", variant: "destructive" });
+         toast({ title: "Access Denied", description: "You don't have permission to view documents in this category for this phase.", variant: "destructive" });
       } else {
-         toast({ title: "Error Loading Documents", description: "Could not load documents for this category.", variant: "destructive" });
+         toast({ title: "Error Loading Documents", description: "Could not load documents for this phase category.", variant: "destructive" });
       }
       setDocuments([]);
       setIsLoadingDocs(false);
@@ -121,13 +125,17 @@ export function ProjectDocumentsDialog({
         documentsListenerUnsubscribeRef.current = null;
       }
     };
-  }, [isOpen, project?.id, category?.id, toast]);
+  }, [isOpen, project?.id, phaseId, category?.id, toast]);
 
 
   const handleCreateAndLinkDocument = async () => {
     if (!newDocumentName.trim()) {
       toast({ title: "Missing Information", description: "Please provide a file name.", variant: "destructive" });
       return;
+    }
+    if (!phaseId) {
+        toast({ title: "Phase Missing", description: "Cannot create document without a phase context.", variant: "destructive" });
+        return;
     }
     setIsSubmittingDoc(true);
     const docPayload: Pick<ProjectDocument, 'fileName' | 'description' | 'uploadedBy' | 'uploadedByName'> = {
@@ -138,7 +146,8 @@ export function ProjectDocumentsDialog({
     };
 
     try {
-      await addProjectDocumentMetadata(project.id, category.id, docPayload);
+      // Pass phaseId to the updated function
+      await addProjectDocumentMetadata(project.id, phaseId, category.id, docPayload);
       toast({ title: "Document Creation Triggered", description: `${newDocumentName.trim()} processing. Link will appear once ready.` });
       setNewDocumentName("");
       setNewDocumentDescription("");
@@ -157,10 +166,11 @@ export function ProjectDocumentsDialog({
   };
 
   const handleConfirmDelete = async () => {
-    if (!docToDelete) return;
+    if (!docToDelete || !docToDelete.phaseId) return; // Ensure phaseId is on docToDelete
     setIsDeleting(true);
     try {
-      await deleteProjectDocumentMetadata(project.id, category.id, docToDelete.id);
+      // Pass phaseId to the updated function
+      await deleteProjectDocumentMetadata(project.id, docToDelete.phaseId, category.id, docToDelete.id);
       toast({ title: "Document Link Deleted", description: `${docToDelete.fileName} link has been removed.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete document link.", variant: "destructive" });
@@ -191,6 +201,7 @@ export function ProjectDocumentsDialog({
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>
             {category.title} for: {project.name}
+            {project.phases?.find(p => p.id === phaseId) && ` (Phase: ${project.phases.find(p => p.id === phaseId)!.name})`}
           </DialogTitle>
           <DialogDescription>
             {category.description}
@@ -241,7 +252,7 @@ export function ProjectDocumentsDialog({
                     </div>
                     ) : documents.length === 0 ? (
                     <p className="text-sm text-muted-foreground text-center py-4">
-                        No documents linked in this category.
+                        No documents linked in this category for this phase.
                     </p>
                     ) : (
                     documents.map((doc) => (
