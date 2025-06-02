@@ -2,20 +2,19 @@
 "use client";
 
 import type { Project, User, EnrichedTask, Task, ProjectColumn, Group, ProjectDocument, ProjectPhase } from "@/types";
-import { useEffect, useState, use, useCallback } from "react"; // Added useCallback
+import { useEffect, useState, use, useCallback } from "react";
 import { getProjectById, getUsers, editProject, ensureProjectHasColumns, updateTaskColumnId, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
 import { CreateTaskDialog } from "@/components/tasks/CreateTaskDialog";
 import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
 import { TaskCommentsDialog } from "@/components/tasks/TaskCommentsDialog";
-import { ProjectDocumentsDialog } from "@/components/projects/ProjectDocumentsDialog";
-import { ManagePhasesDialog } from "@/components/projects/ManagePhasesDialog"; // Import ManagePhasesDialog
+// ProjectDocumentsDialog is now used on the phase-specific page
+import { ManagePhasesDialog } from "@/components/projects/ManagePhasesDialog";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked, Layers, ChevronDown } from "lucide-react";
+import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked, Layers, ChevronDown, Eye } from "lucide-react"; // Added Eye
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
 import {
@@ -43,28 +42,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter, useSearchParams } from "next/navigation";
-import { isPast, isSameDay, addDays, startOfDay, parseISO, format } from 'date-fns'; // Added format
+import { isPast, isSameDay, addDays, startOfDay, parseISO, format } from 'date-fns';
 import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 
 
 const CEO_EMAIL = "ceo@saraswate.com";
-
-interface DocCategory {
-  id: string;
-  title: string;
-  description: string;
-  icon: React.ElementType;
-}
-
-export const docCategoriesForProjectPage: DocCategory[] = [
-  { id: 'proposal', title: 'Proposal/Quotation', description: 'Documents related to project proposals and quotations.', icon: FileText },
-  { id: 'client_meetings', title: 'Meetings with Clients', description: 'Minutes and notes from client meetings.', icon: Users },
-  { id: 'dev_meetings', title: 'Meeting for Development', description: 'Internal development team meeting notes.', icon: UsersRound },
-  { id: 'testing', title: 'Testing', description: 'Test plans, cases, and reports.', icon: ClipboardCheck },
-  { id: 'closure', title: 'Closure', description: 'Project closure documents and sign-offs.', icon: FileCheck2 },
-  { id: 'invoices', title: 'Invoices', description: 'Billing and invoice documents.', icon: Receipt },
-];
 
 const getCompletedColumnId = (columns?: ProjectColumn[]): string | null => {
   if (!columns || columns.length === 0) {
@@ -84,7 +67,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   const [project, setProject] = useState<Project | null>(null);
   const [projectGroup, setProjectGroup] = useState<Group | null>(null);
-  const [tasks, setTasks] = useState<EnrichedTask[]>([]);
+  const [tasks, setTasks] = useState<EnrichedTask[]>([]); // Will hold only tasks without phaseId
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [canManageCurrentProjectFeatures, setCanManageCurrentProjectFeatures] = useState(false);
@@ -107,17 +90,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
   const [taskForComments, setTaskForComments] = useState<EnrichedTask | null>(null);
   const [isCommentsDialogOpen, setIsCommentsDialogOpen] = useState(false);
 
-  const [isDocumentsDialogOpen, setIsDocumentsDialogOpen] = useState(false);
-  const [selectedDocCategoryForDialog, setSelectedDocCategoryForDialog] = useState<DocCategory | null>(null);
-
-  const [isManagePhasesDialogOpen, setIsManagePhasesDialogOpen] = useState(false); // State for Manage Phases Dialog
+  const [isManagePhasesDialogOpen, setIsManagePhasesDialogOpen] = useState(false);
 
   let projectQueryRef: any = null;
   let tasksQueryRef: any = null;
 
 
   const fetchProjectData = useCallback(async () => {
-    if (!params.projectId || !currentUser) return; // Ensure currentUser is available
+    if (!params.projectId || !currentUser) return;
     setIsLoading(true);
     try {
       const projectDataFromDB = await getProjectById(params.projectId);
@@ -180,7 +160,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           setProject(null);
           setProjectGroup(null);
           setTasks([]);
-          // router.replace('/login'); // Already handled by withAuth
         }
         return;
       }
@@ -209,7 +188,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           }
           if (snapshot.exists()) {
             let projectDataFromDB = { id: snapshot.key!, ...snapshot.val() } as Project;
-            projectDataFromDB.phases = projectDataFromDB.phases || []; // Ensure phases is an array
+            projectDataFromDB.phases = projectDataFromDB.phases || [];
 
             try {
               const ensuredProjectData = await ensureProjectHasColumns(projectDataFromDB);
@@ -240,12 +219,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             }
 
             if (tasksListenerUnsubscribe) {
-              tasksListenerUnsubscribe(); // Detach previous
+              tasksListenerUnsubscribe();
             }
 
             tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
             tasksListenerUnsubscribe = onValue(tasksQueryRef, (tasksSnapshot) => {
-              setAllSystemUsers(currentAllSystemUsersState => { // Access most recent state
+              setAllSystemUsers(currentAllSystemUsersState => {
                 const currentProjectDataForEnrichment = projectDataFromDB;
 
                 if (!isMounted || !currentUser || !currentProjectDataForEnrichment) {
@@ -262,14 +241,19 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
                 const currentProjectName = currentProjectDataForEnrichment.name;
                 const currentProjectColumns = currentProjectDataForEnrichment.columns;
+                const currentProjectPhases = currentProjectDataForEnrichment.phases || [];
 
-                const enriched = tasksFromDb.map(task => {
+                const generalProjectTasks = tasksFromDb.filter(task => !task.phaseId); // Only tasks without phaseId
+
+                const enriched = generalProjectTasks.map(task => {
                   const assignedUser = task.assignedTo ? currentAllSystemUsersState.find(u => u.id === task.assignedTo) : undefined;
+                  const phaseName = task.phaseId ? currentProjectPhases.find(p => p.id === task.phaseId)?.name : undefined;
                   return {
                     ...task,
                     assignedUser: assignedUser,
                     projectName: currentProjectName,
                     projectColumns: currentProjectColumns,
+                    phaseName: phaseName, // This will be undefined for general tasks
                   };
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
@@ -414,7 +398,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       if (taskToView) {
         setTaskForComments(taskToView);
         setIsCommentsDialogOpen(true);
-        // Remove query param from URL
         const currentPath = `/projects/${params.projectId}`;
         router.replace(currentPath, { scroll: false });
       }
@@ -423,7 +406,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
 
   const handleTaskCreated = (newTask: Task) => {
-    // RTDB listener will handle adding the task to the UI
     console.log("Task created (handled by RTDB listener):", newTask.title);
   };
 
@@ -439,7 +421,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
     try {
       await updateTaskColumnId(taskId, newColumnId);
-      // Real-time listener will update the UI if the DB write was successful
     } catch (error: any) {
       setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
       toast({
@@ -464,7 +445,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate, project.phases);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
-      // RTDB listener for project will update UI
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
     }
@@ -480,7 +460,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     const currentColumns = project.columns || [];
     const newOrder = currentColumns.length > 0 ? Math.max(...currentColumns.map(c => c.order)) + 1 : 0;
     const newColumnToAdd: ProjectColumn = {
-      id: `col_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`, // More unique ID
+      id: `col_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       name: newColumnName.trim(),
       order: newOrder,
     };
@@ -492,7 +472,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Added", description: `Column "${newColumnToAdd.name}" has been added.` });
       setIsAddColumnDialogOpen(false);
       setNewColumnName("");
-      // RTDB listener for project will update UI
     } catch (error: any) {
       toast({ title: "Add Column Failed", description: error.message || "Could not add new column.", variant: "destructive" });
     } finally {
@@ -511,7 +490,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
 
   const handleTaskUpdated = (updatedTaskData: Task) => {
     toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.`});
-    // RTDB listener will handle UI update
   };
 
   const handleOpenDeleteColumnDialog = (columnId: string) => {
@@ -519,10 +497,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({title: "Access Denied", description: "You cannot delete columns.", variant: "destructive"});
       return;
     }
-    if (tasks.some(task => task.columnId === columnId)) {
+    // Check only general tasks for this project page
+    if (tasks.some(task => task.columnId === columnId && !task.phaseId)) {
       toast({
         title: "Cannot Delete Column",
-        description: "This column contains tasks. Please move or delete the tasks before deleting the column.",
+        description: "This column contains tasks for the general project. Please move or delete them before deleting the column.",
         variant: "destructive",
         duration: 7000,
       });
@@ -543,7 +522,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       toast({ title: "Column Deleted", description: "The column has been deleted." });
       setColumnToDeleteId(null);
       setIsDeleteColumnConfirmOpen(false);
-      // RTDB listener for project will update UI
     } catch (error: any) {
       toast({ title: "Delete Column Failed", description: error.message || "Could not delete column.", variant: "destructive" });
     } finally {
@@ -566,7 +544,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     try {
       await deleteTaskData(taskToDelete.id);
       toast({ title: "Task Deleted", description: `Task "${taskToDelete.title}" has been deleted.` });
-      // RTDB listener for tasks will handle UI update
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete task.", variant: "destructive" });
     } finally {
@@ -581,13 +558,8 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     setIsCommentsDialogOpen(true);
   };
 
-  const handleOpenDocumentsDialog = (category: DocCategory) => {
-    setSelectedDocCategoryForDialog(category);
-    setIsDocumentsDialogOpen(true);
-  };
-
   const handlePhasesUpdated = () => {
-    fetchProjectData(); // Re-fetch project data to get updated phases
+    fetchProjectData();
   };
 
 
@@ -631,26 +603,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     : [];
 
 
-  let canViewAtLeastOneDocCategory = false;
-  if (currentUser && project?.docCategoryAccess) {
-    for (const categoryId in project.docCategoryAccess) {
-      if (categoryId === 'invoices') continue;
-      const allowedRoles = project.docCategoryAccess[categoryId] || [];
-      if (currentUser.roles?.some(userRole => allowedRoles.includes(userRole))) {
-        canViewAtLeastOneDocCategory = true;
-        break;
-      }
-    }
-  }
-
-  const canViewDocsSectionOverall = currentUser && (
-    currentUser.email === CEO_EMAIL ||
-    currentUser.roles?.includes('CGO') ||
-    currentUser.roles?.includes('CTO') ||
-    canViewAtLeastOneDocCategory
-  );
-
-
   return (
     <TooltipProvider>
     <div className="container mx-auto flex flex-col h-full py-1">
@@ -659,13 +611,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           <Link href="/groups"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Groups</Link>
         </Button>
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-            <div className="flex-grow"> {/* This block contains title, description, members */}
+            <div className="flex-grow">
                 <div className="flex items-center gap-3 mb-1">
                     <FolderKanban className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />
                     <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{project.name}</h1>
                 </div>
                 {project.description && <p className="text-muted-foreground mt-1 text-sm sm:text-base">{project.description}</p>}
-                <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-3"> {/* Added flex-wrap and gap-y-1 */}
+                <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-3">
                     <UsersIconHost className="h-5 w-5 text-muted-foreground" />
                     {projectMembers.map(member => (
                         <Tooltip key={member.id}>
@@ -685,7 +637,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     {projectMembers.length === 0 && <span className="text-sm text-muted-foreground">No members assigned</span>}
                 </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center w-full sm:w-auto"> {/* Made container full width on mobile */}
+            <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center w-full sm:w-auto">
               {canManageCurrentProjectFeatures && (
                  <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setIsManagePhasesDialogOpen(true)}>
                     <Layers className="mr-2 h-4 w-4" /> Manage Phases
@@ -694,7 +646,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
               {canManageCurrentProjectFeatures && (
                 <AlertDialog open={isAddColumnDialogOpen} onOpenChange={setIsAddColumnDialogOpen}>
                   <AlertDialogTrigger asChild>
-                    <Button variant="outline" size="sm" className="w-full sm:w-auto"> {/* Button full width on mobile */}
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto">
                       <PlusCircle className="mr-2 h-4 w-4" /> Add Column
                     </Button>
                   </AlertDialogTrigger>
@@ -702,7 +654,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     <AlertDialogHeader>
                       <AlertDialogTitle>Add New Column</AlertDialogTitle>
                       <AlertDialogDescription>
-                        Enter a name for the new Kanban column.
+                        Enter a name for the new Kanban column for general project tasks.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <div className="py-2">
@@ -730,40 +682,42 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
         </div>
       </div>
 
-       {projectPhases.length > 0 && (
+      {projectPhases.length > 0 && (
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-3 flex items-center"><Layers className="mr-2 h-5 w-5 text-primary" />Project Phases</h2>
-          <Accordion type="multiple" className="w-full space-y-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {projectPhases.map((phase) => (
-              <AccordionItem value={phase.id} key={phase.id} className="border bg-card rounded-md shadow-sm">
-                <AccordionTrigger className="px-4 py-3 hover:no-underline">
-                  <div className="flex items-center justify-between w-full">
-                    <span className="font-medium text-base">{phase.name}</span>
-                    <Badge variant={phase.status === 'Completed' ? 'default' : phase.status === 'In Progress' ? 'secondary' : 'outline'}
-                           className={cn(
-                            phase.status === 'Completed' && "bg-green-500 hover:bg-green-600 text-white",
-                            phase.status === 'In Progress' && "bg-blue-500 hover:bg-blue-600 text-white",
-                            phase.status === 'Delayed' && "bg-red-500 hover:bg-red-600 text-white",
-                            phase.status === 'On Hold' && "bg-yellow-500 hover:bg-yellow-600 text-black"
-                           )}
-                    >
-                        {phase.status}
-                    </Badge>
-                  </div>
-                </AccordionTrigger>
-                <AccordionContent className="px-4 pb-4">
-                  {phase.description && <p className="text-sm text-muted-foreground mb-2">{phase.description}</p>}
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    {phase.startDate && <div><strong>Start:</strong> {format(parseISO(phase.startDate), "PP")}</div>}
-                    {phase.endDate && <div><strong>End:</strong> {format(parseISO(phase.endDate), "PP")}</div>}
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
+              <Card key={phase.id} className="hover:shadow-md transition-shadow">
+                <CardHeader>
+                  <CardTitle className="text-lg">{phase.name}</CardTitle>
+                  <Badge variant={phase.status === 'Completed' ? 'default' : phase.status === 'In Progress' ? 'secondary' : 'outline'}
+                         className={cn(
+                          phase.status === 'Completed' && "bg-green-500 hover:bg-green-600 text-white",
+                          phase.status === 'In Progress' && "bg-blue-500 hover:bg-blue-600 text-white",
+                          phase.status === 'Delayed' && "bg-red-500 hover:bg-red-600 text-white",
+                          phase.status === 'On Hold' && "bg-yellow-500 hover:bg-yellow-600 text-black"
+                         )}
+                  >
+                    {phase.status}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="text-sm text-muted-foreground space-y-1">
+                  {phase.description && <p className="line-clamp-2">{phase.description}</p>}
+                  {phase.startDate && <div><strong>Start:</strong> {format(parseISO(phase.startDate), "PP")}</div>}
+                  {phase.endDate && <div><strong>End:</strong> {format(parseISO(phase.endDate), "PP")}</div>}
+                </CardContent>
+                <CardFooter>
+                  <Button asChild variant="outline" size="sm" className="w-full">
+                    <Link href={`/projects/${project.id}/phases/${phase.id}`}>
+                      <Eye className="mr-2 h-4 w-4" /> Open Phase
+                    </Link>
+                  </Button>
+                </CardFooter>
+              </Card>
             ))}
-          </Accordion>
+          </div>
         </div>
       )}
-
 
       {isLoading && projectColumns.length === 0 ? (
          <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
@@ -775,12 +729,15 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           {canManageCurrentProjectFeatures && <p>Click "Add Column" to get started.</p>}
         </div>
       ) : (
+        <>
+        <h2 className="text-xl font-semibold mb-3 flex items-center"><FolderKanban className="mr-2 h-5 w-5 text-primary" />General Project Tasks</h2>
+        <p className="text-sm text-muted-foreground mb-4">Tasks not assigned to a specific phase are shown here.</p>
         <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
           {projectColumns.map(column => (
             <div key={column.id} className="w-80 flex-shrink-0">
               <KanbanColumn
                 column={column}
-                tasks={tasks.filter(task => task.columnId === column.id)}
+                tasks={tasks.filter(task => task.columnId === column.id && !task.phaseId)} // Ensure only general tasks
                 project={project}
                 currentUser={currentUser}
                 onTaskColumnChange={handleTaskColumnChange}
@@ -795,55 +752,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             </div>
           ))}
         </div>
-      )}
-
-      {canViewDocsSectionOverall && (
-        <div className="mt-12 mb-8">
-          <div className="flex items-center mb-6 space-x-3">
-            <BookMarked className="h-7 w-7 text-primary" />
-            <h2 className="text-2xl font-semibold tracking-tight">Project Documents</h2>
-          </div>
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {docCategoriesForProjectPage.map(category => {
-              let isCardVisible = false;
-              if (currentUser?.email === CEO_EMAIL) {
-                isCardVisible = true;
-              } else if (category.id === 'invoices') {
-                isCardVisible = false;
-              } else if (project?.docCategoryAccess && project.docCategoryAccess[category.id]) {
-                const userRoles = currentUser?.roles || [];
-                const allowedRolesForCategory = project.docCategoryAccess[category.id]!;
-                if (allowedRolesForCategory.length > 0) {
-                   isCardVisible = userRoles.some(role => allowedRolesForCategory.includes(role));
-                }
-              }
-
-              if (!isCardVisible) return null;
-
-              const IconComponent = category.icon;
-              return (
-                <Card key={category.id}>
-                  <CardHeader>
-                    <CardTitle className="flex items-center text-lg">
-                      <IconComponent className="mr-3 h-6 w-6 text-muted-foreground" />
-                      {category.title}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-muted-foreground mb-4">{category.description}</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleOpenDocumentsDialog(category)}
-                    >
-                      View/Add Docs
-                    </Button>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        </div>
+        </>
       )}
     </div>
 
@@ -880,26 +789,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       />
     )}
 
-    {selectedDocCategoryForDialog && project && currentUser && (
-        <ProjectDocumentsDialog
-            isOpen={isDocumentsDialogOpen}
-            onClose={() => {
-                setIsDocumentsDialogOpen(false);
-                setSelectedDocCategoryForDialog(null);
-            }}
-            project={project}
-            category={selectedDocCategoryForDialog}
-            currentUser={currentUser}
-        />
-    )}
-
     {columnToDeleteId && (
         <AlertDialog open={isDeleteColumnConfirmOpen} onOpenChange={setIsDeleteColumnConfirmOpen}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>Are you sure you want to delete this column?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        This action cannot be undone. Deleting a column is only allowed if it contains no tasks.
+                        This action cannot be undone. Deleting a column is only allowed if it contains no general project tasks.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -935,3 +831,5 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
+
+
