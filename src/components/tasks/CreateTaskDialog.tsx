@@ -29,7 +29,7 @@ interface CreateTaskDialogProps {
   project: Project;
   onTaskCreated: (newTask: Task) => void;
   initialColumnId?: string;
-  currentPhaseId?: string | null; // Changed to allow null explicitly
+  currentPhaseId?: string | null;
 }
 
 export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, currentPhaseId }: CreateTaskDialogProps) {
@@ -37,39 +37,28 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assignedTo, setAssignedTo] = useState<string | undefined>(undefined);
-
-  const [projectColumns, setProjectColumns] = useState<ProjectColumn[]>([]);
   const [selectedColumnId, setSelectedColumnId] = useState<string | undefined>(undefined);
-
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
-
-  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [availableUsersForDropdown, setAvailableUsersForDropdown] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
+  const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
+
   useEffect(() => {
-    const currentProjectCols = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
-    setProjectColumns(currentProjectCols);
     if (open) {
+      console.log("[CreateTaskDialog] Dialog opened. currentPhaseId PROP received:", currentPhaseId);
+      
+      const currentProjectCols = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
       const effectiveInitialColumnId = initialColumnId || (currentProjectCols.length > 0 ? currentProjectCols[0].id : undefined);
       setSelectedColumnId(effectiveInitialColumnId);
-    }
-  }, [project, open, initialColumnId]);
 
-
-  useEffect(() => {
-    async function loadUsersAndDetermineAvailable() {
-      if (open) {
-        setIsLoadingUsers(true);
-        try {
-          const fetchedUsers = await getUsers();
-          setAllSystemUsers(fetchedUsers);
-
+      setIsLoadingUsers(true);
+      getUsers()
+        .then(fetchedUsers => {
           const projectMemberIds = project.members || [];
-
           let usersForDropdown: User[] = [];
           if (projectMemberIds.length > 0) {
             const projectMembers = fetchedUsers.filter(u => projectMemberIds.includes(u.id));
@@ -78,18 +67,15 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
             usersForDropdown = fetchedUsers;
           }
           setAvailableUsersForDropdown(usersForDropdown);
-
-        } catch (error) {
+        })
+        .catch(error => {
           console.error("[CreateTaskDialog] Failed to load users for assignment:", error);
           toast({ title: "Error", description: "Failed to load users.", variant: "destructive" });
           setAvailableUsersForDropdown([]);
-        } finally {
-          setIsLoadingUsers(false);
-        }
-      }
+        })
+        .finally(() => setIsLoadingUsers(false));
     }
-    loadUsersAndDetermineAvailable();
-  }, [open, project, toast]);
+  }, [open, project, initialColumnId, currentPhaseId, toast]);
 
 
   const handleSubmit = async () => {
@@ -102,10 +88,14 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
       return;
     }
     setIsLoading(true);
-    try {
-      // phaseId is now directly determined by currentPhaseId prop or null if not provided
-      const phaseIdForNewTask = currentPhaseId || null;
 
+    // Explicitly use the currentPhaseId prop if available, otherwise null.
+    const phaseIdForNewTask: string | null = typeof currentPhaseId === 'string' && currentPhaseId.trim() !== '' ? currentPhaseId : null;
+
+    console.log("[CreateTaskDialog] handleSubmit: currentPhaseId PROP used:", currentPhaseId);
+    console.log("[CreateTaskDialog] handleSubmit: phaseIdForNewTask to be sent to addTask:", phaseIdForNewTask);
+
+    try {
       const newTask = await addTask(
         title,
         project.id,
@@ -137,8 +127,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     setDueDate(undefined);
     setIsDatePickerOpen(false);
     setAvailableUsersForDropdown([]);
-    setAllSystemUsers([]);
-    setIsLoadingUsers(false);
+    setIsLoadingUsers(false); // Reset this too
     setOpen(false);
   };
 
@@ -168,9 +157,9 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
         <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6 space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="taskTitleCreateDialog">Title</Label>
+              <Label htmlFor="taskTitleCreateDialogNew">Title</Label>
               <Input
-                id="taskTitleCreateDialog"
+                id="taskTitleCreateDialogNew"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g., Implement feature X"
@@ -178,9 +167,9 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="taskDescriptionCreateDialog">Description (Optional)</Label>
+              <Label htmlFor="taskDescriptionCreateDialogNew">Description (Optional)</Label>
               <Textarea
-                id="taskDescriptionCreateDialog"
+                id="taskDescriptionCreateDialogNew"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Detailed description of the task"
@@ -189,14 +178,14 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="assignedToCreateDialog">Assign To (Optional)</Label>
+                <Label htmlFor="assignedToCreateDialogNew">Assign To (Optional)</Label>
                 {isLoadingUsers ? (
                   <div className="flex items-center justify-center h-10 rounded-md border border-input">
                       <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                   </div>
                 ) : (
                 <Select value={assignedTo} onValueChange={setAssignedTo} disabled={isLoading}>
-                  <SelectTrigger id="assignedToCreateDialog">
+                  <SelectTrigger id="assignedToCreateDialogNew">
                     <SelectValue placeholder="Select user" />
                   </SelectTrigger>
                   <SelectContent>
@@ -212,13 +201,13 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="columnSelectCreateDialog">Column</Label>
+                <Label htmlFor="columnSelectCreateDialogNew">Column</Label>
                 <Select
                   value={selectedColumnId}
                   onValueChange={(value) => setSelectedColumnId(value as string)}
                   disabled={isLoading || projectColumns.length === 0}
                 >
-                  <SelectTrigger id="columnSelectCreateDialog">
+                  <SelectTrigger id="columnSelectCreateDialogNew">
                     <SelectValue placeholder={projectColumns.length > 0 ? "Select column" : "No columns available"} />
                   </SelectTrigger>
                   <SelectContent>
@@ -234,7 +223,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="dueDateCreateDialog">Due Date (Optional)</Label>
+              <Label htmlFor="dueDateCreateDialogNew">Due Date (Optional)</Label>
               <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -254,7 +243,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
                     mode="single"
                     selected={dueDate}
                     onSelect={(date) => {
-                        setDueDate(date);
+                        setDueDate(date || undefined);
                         setIsDatePickerOpen(false);
                     }}
                     initialFocus
@@ -281,3 +270,4 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     </Dialog>
   );
 }
+
