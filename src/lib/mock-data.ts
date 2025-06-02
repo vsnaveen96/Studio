@@ -827,13 +827,11 @@ export const addTask = async (
   assignedTo?: string,
   columnId?: string,
   dueDate?: string | null,
-  phaseId?: string | null,
+  phaseId?: string | null, // This is the parameter from CreateTaskDialog
 ): Promise<Task> => {
-  console.log(`[addTask mock-data] Received phaseId: ${phaseId} (type: ${typeof phaseId}) for task "${title}"`);
-
   const tasksCollRef = dbRef(db, 'tasks');
-  const newTaskRef = push(tasksCollRef);
-  const newTaskId = newTaskRef.key;
+  const newProjectTaskRef = push(tasksCollRef); // Renamed to avoid confusion with newTaskRef
+  const newTaskId = newProjectTaskRef.key;
   if (!newTaskId) throw new Error("Failed to generate task ID");
 
   let effectiveColumnId = columnId;
@@ -855,10 +853,15 @@ export const addTask = async (
     }
   }
 
+  // Ensure phaseId is either a valid string or null.
+  const phaseIdToSave: string | null = (typeof phaseId === 'string' && phaseId.trim() !== '') ? phaseId.trim() : null;
+  console.log(`[addTask MOCK-DATA] Received phaseId: "${phaseId}" (type: ${typeof phaseId}), phaseIdToSave: "${phaseIdToSave}" for task "${title}"`);
+
+
   const newTaskData: Omit<Task, 'id'> & { createdAt: object } = {
     title,
     projectId,
-    phaseId: (typeof phaseId === 'string' && phaseId.trim() !== '') ? phaseId.trim() : null, // Ensure phaseId is null if not a valid string
+    phaseId: phaseIdToSave, // Use the processed phaseIdToSave
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
     columnId: effectiveColumnId!,
@@ -866,10 +869,10 @@ export const addTask = async (
     createdAt: serverTimestamp(),
     commentCount: 0,
   };
-  console.log(`[addTask mock-data] newTaskData to be saved:`, JSON.stringify(newTaskData, null, 2));
+  console.log(`[addTask MOCK-DATA] >>> FINAL DATA TO SAVE to tasks/${newTaskId}:`, JSON.stringify(newTaskData, null, 2));
   try {
-    await set(newTaskRef, newTaskData);
-    const taskSnapshot = await get(newTaskRef);
+    await set(newProjectTaskRef, newTaskData); // Use newProjectTaskRef here
+    const taskSnapshot = await get(newProjectTaskRef); // And here
     if(taskSnapshot.exists()){
         const savedTaskData = taskSnapshot.val();
         const finalTask = { id: newTaskId, ...savedTaskData, createdAt: savedTaskData.createdAt || 0 } as Task;

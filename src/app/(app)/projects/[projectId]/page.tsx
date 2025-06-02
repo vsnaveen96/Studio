@@ -238,15 +238,12 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 tasksSnapshot.forEach(childSnapshot => {
                   tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                 });
-                console.log("[MainProjectPage] Raw tasks fetched from DB for project:", params.projectId, tasksFromDb.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                
+                console.log("[MainProjectPage LISTENER] Raw tasksFromDb (before filter):", tasksFromDb.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId})));
 
-
-                const generalProjectTasks = tasksFromDb.filter(task => {
-                  const isGeneral = !task.phaseId || task.phaseId === null || task.phaseId === '';
-                  // console.log(`[MainProjectPage] Filtering task: ${task.title} (ID: ${task.id}), phaseId: '${String(task.phaseId)}', isGeneral: ${isGeneral}`);
-                  return isGeneral;
-                });
-                console.log("[MainProjectPage] Filtered GENERAL tasks (no/empty phaseId):", generalProjectTasks.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                // Filter for tasks that DO NOT have a phaseId (general project tasks)
+                const generalProjectTasks = tasksFromDb.filter(task => !task.phaseId || task.phaseId === null || task.phaseId === '');
+                console.log("[MainProjectPage LISTENER] Filtered generalProjectTasks (phaseId is null, undefined, or empty):", generalProjectTasks.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId})));
 
 
                 const currentProjectName = currentProjectDataForEnrichment.name;
@@ -259,13 +256,14 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     assignedUser: assignedUser,
                     projectName: currentProjectName,
                     projectColumns: currentProjectColumns,
-                    phaseName: undefined, 
+                    phaseName: undefined, // General tasks don't have a phase name here
                   };
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
                 if (isMounted) {
                   setTasks(enriched);
-                  console.log("[MainProjectPage] Setting GENERAL tasks to state for project:", params.projectId, "Tasks:", enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                  console.log("[MainProjectPage LISTENER] Setting GENERAL tasks to state for project:", params.projectId, "Tasks:", enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+
 
                   const today = startOfDay(new Date());
                   const twoDaysFromNow = startOfDay(addDays(today, 2));

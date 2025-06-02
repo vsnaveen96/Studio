@@ -129,31 +129,30 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
 
             const phaseData = ensuredProjectData.phases?.find(p => p.id === params.phaseId);
             if (phaseData) {
-              setCurrentPhase(phaseData);
+              if(isMounted) setCurrentPhase(phaseData);
 
               const projectGroup = ensuredProjectData.groupId ? await getGroupById(ensuredProjectData.groupId) : null;
               const isUserCEO = currentUser.email === CEO_EMAIL;
               const isUserCTO = currentUser.roles?.includes('CTO') || false;
               const isSaraswateProject = projectGroup?.name === SARASWATE_PROJECTS_GROUP_NAME;
-              setCanManageCurrentPhase(isUserCEO || (isUserCTO && isSaraswateProject));
+              if(isMounted) setCanManageCurrentPhase(isUserCEO || (isUserCTO && isSaraswateProject));
 
 
               if (tasksListenerUnsubscribe) tasksListenerUnsubscribe();
               tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
               tasksListenerUnsubscribe = onValue(tasksQueryRef, (tasksSnapshot) => {
                  setAllSystemUsers(currentAllSystemUsersState => {
-                    const currentProjectDataForEnrichment = ensuredProjectData; // Use the project from this listener's scope
-                    const currentPhaseDataForEnrichment = phaseData; // Use the phase from this listener's scope
+                    const currentProjectDataForEnrichment = ensuredProjectData; 
+                    const currentPhaseDataForEnrichment = phaseData; 
 
-                    // INTENSIFIED LOGGING START
-                    console.log(`[PhasePage Listener - ${params.phaseId}] CB Triggered. Current params.phaseId from URL: ${params.phaseId}`);
+                    console.log(`[PhasePage LISTENER] Current params.phaseId: "${params.phaseId}"`);
 
                     if (!isMounted || !currentUser || !currentProjectDataForEnrichment || !currentPhaseDataForEnrichment) {
                         if(isMounted && !currentUser && !authLoading) {
                             setTasks([]);
                         }
                         if (isMounted && isLoading) setIsLoading(false);
-                        console.log(`[PhasePage Listener - ${params.phaseId}] Bailing out of tasks processing: isMounted=${isMounted}, currentUser=${!!currentUser}, projectData=${!!currentProjectDataForEnrichment}, phaseData=${!!currentPhaseDataForEnrichment}`);
+                        console.log(`[PhasePage LISTENER] Bailing out of tasks processing: isMounted=${isMounted}, currentUser=${!!currentUser}, projectData=${!!currentProjectDataForEnrichment}, phaseData=${!!currentPhaseDataForEnrichment}`);
                         return currentAllSystemUsersState;
                     }
 
@@ -161,23 +160,18 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                     tasksSnapshot.forEach(childSnapshot => {
                         tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                     });
-                    console.log(`[PhasePage Listener - ${params.phaseId}] RAW tasksFromDb for project ${params.projectId} (Count: ${tasksFromDb.length}):`, tasksFromDb.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
-
-                    const targetPhaseIdForFiltering = params.phaseId; // The phaseId we are currently viewing
-                    console.log(`[PhasePage Listener - ${params.phaseId}] Filtering tasks for targetPhaseId: "${targetPhaseIdForFiltering}"`);
+                    console.log(`[PhasePage LISTENER] Raw tasksFromDb (before filter for phase ${params.phaseId}):`, tasksFromDb.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                    
+                    const targetPhaseIdForFiltering = params.phaseId; 
+                    console.log(`[PhasePage LISTENER] Filtering tasks where task.phaseId === "${targetPhaseIdForFiltering}"`);
 
                     const phaseSpecificTasks = tasksFromDb.filter(task => {
                       const isMatch = task.phaseId === targetPhaseIdForFiltering;
-                      if (!isMatch && task.phaseId) { // Log tasks that have a phaseId but don't match
-                        // console.log(`[PhasePage Listener - ${params.phaseId}] Task ${task.id} (${task.title}) - task.phaseId: "${task.phaseId}" (NO MATCH)`);
-                      } else if (isMatch) {
-                        // console.log(`[PhasePage Listener - ${params.phaseId}] Task ${task.id} (${task.title}) - task.phaseId: "${task.phaseId}" (MATCH!)`);
-                      }
+                      console.log(`[PhasePage LISTENER] Task ${task.id} ("${task.title}") - DB phaseId: "${task.phaseId}" --- Match with "${targetPhaseIdForFiltering}": ${isMatch}`);
                       return isMatch;
                     });
-                    console.log(`[PhasePage Listener - ${params.phaseId}] Filtered phaseSpecificTasks (Count: ${phaseSpecificTasks.length}):`, phaseSpecificTasks.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
-                    // INTENSIFIED LOGGING END
-
+                    console.log(`[PhasePage LISTENER] Filtered phaseSpecificTasks (Count: ${phaseSpecificTasks.length}):`, phaseSpecificTasks.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                    
                     const currentProjectName = currentProjectDataForEnrichment.name;
                     const currentProjectColumns = currentProjectDataForEnrichment.columns;
                     const currentPhaseName = currentPhaseDataForEnrichment.name;
@@ -193,12 +187,12 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                         };
                     }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
                     
-                    console.log(`[PhasePage Listener - ${params.phaseId}] ENRICHED tasks to be set to state (Count: ${enriched.length}):`, enriched.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                    console.log(`[PhasePage LISTENER] Setting tasks for phase ${params.phaseId}:`, enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId})));
 
                     if (isMounted) {
                       setTasks(enriched);
                     }
-                    if (isMounted && isLoading) setIsLoading(false); // Set loading false after tasks (and project/phase) are processed
+                    if (isMounted && isLoading) setIsLoading(false); 
                     return currentAllSystemUsersState;
                  });
               }, (error: any) => {
@@ -266,7 +260,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
       if (tasksListenerUnsubscribe) tasksListenerUnsubscribe();
       if (projectListenerUnsubscribe) projectListenerUnsubscribe();
     };
-  }, [params.projectId, params.phaseId, currentUser, authLoading, toast]); // Removed allSystemUsers from here as it's fetched inside
+  }, [params.projectId, params.phaseId, currentUser, authLoading, toast]); 
 
 
   useEffect(() => {
@@ -689,3 +683,4 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     </TooltipProvider>
   );
 }
+
