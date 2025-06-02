@@ -856,7 +856,7 @@ export const addTask = async (
   const newTaskData: Omit<Task, 'id'> & { createdAt: object } = {
     title,
     projectId,
-    phaseId: phaseId || undefined, // Store phaseId
+    phaseId: phaseId || null, // Store phaseId as null if not provided
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
     columnId: effectiveColumnId!,
@@ -1839,3 +1839,4 @@ export const getAttendanceLogsForUserAndDate = async (userId: string, date: stri
     return [];
   }
 };
+
