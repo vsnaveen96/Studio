@@ -20,7 +20,7 @@ import type { Project, User, UserRole } from "@/types";
 import { Loader2, User as UserIconLucide, Settings, CalendarIcon } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { docCategoriesForProjectPage as DOC_CATEGORIES_CONFIG } from "@/app/(app)/projects/[projectId]/page";
+import { docCategoriesConfig } from "@/config/documentCategories"; // Updated import
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { format, parseISO } from "date-fns";
@@ -123,7 +123,8 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         teamMembers,
         project.columns,
         docCategoryAccess,
-        dueDate ? dueDate.toISOString() : null
+        dueDate ? dueDate.toISOString() : null,
+        project.phases // Pass existing phases
       );
       if (updatedProject) {
         onProjectUpdated(updatedProject);
@@ -265,7 +266,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
                 <p className="text-xs text-muted-foreground">
                   Configure which roles can view specific document categories for this project. "Invoices" are always CEO-only.
                 </p>
-                {DOC_CATEGORIES_CONFIG.filter(cat => cat.id !== 'invoices').map(category => (
+                {docCategoriesConfig.filter(cat => cat.id !== 'invoices').map(category => (
                   <div key={category.id} className="space-y-1.5 p-2 border rounded-md">
                     <Label className="font-medium text-sm">{category.title}</Label>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">

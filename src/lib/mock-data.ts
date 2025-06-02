@@ -4,6 +4,7 @@ import { ALL_AVAILABLE_ROLES, PROJECT_PHASE_STATUSES } from '@/types'; // Import
 import { db } from '@/lib/firebase';
 import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe, off, increment } from 'firebase/database';
 import { format } from 'date-fns';
+import { docCategoriesConfig } from '@/config/documentCategories';
 
 const CEO_EMAIL = "ceo@saraswate.com";
 export const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
@@ -14,14 +15,14 @@ export const DEFAULT_PROJECT_COLUMNS: ProjectColumn[] = [
   { id: 'col_completed', name: 'Completed', order: 2 }
 ];
 
-export const DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS: Project['docCategoryAccess'] = {
-  'proposal': ['CGO'],
-  'client_meetings': ['CGO', 'CTO'],
-  'dev_meetings': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
-  'testing': ['CGO', 'CTO', 'Developer', 'CRM Manager'],
-  'closure': ['CGO'],
-  // Invoices are CEO only by UI logic, not defined here by default roles
-};
+export const DEFAULT_DOC_CATEGORY_ACCESS_FOR_NEW_PROJECTS: Project['docCategoryAccess'] =
+  docCategoriesConfig.reduce((acc, category) => {
+    if (category.defaultAccess && category.id !== 'invoices') { // 'invoices' is CEO only by UI
+      acc[category.id] = category.defaultAccess;
+    }
+    return acc;
+  }, {} as Record<string, UserRole[]>);
+
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSetting[] = [
   { type: 'new_user_registration', label: 'New User Registrations', allowedRoles: ['CEO'] },
@@ -717,13 +718,16 @@ export const editProject = async (
     if (newPhases !== undefined) {
       // Check for removed phases and delete their documents
       const oldPhaseIds = new Set(projectData.phases?.map(p => p.id) || []);
-      const newPhaseIds = new Set(newPhases.map(p => p.id));
-      const removedPhaseIds = Array.from(oldPhaseIds).filter(id => !newPhaseIds.has(id));
+      const currentNewPhaseIds = new Set(newPhases.map(p => p.id)); // Renamed to avoid conflict
+      const removedPhaseIds = Array.from(oldPhaseIds).filter(id => !currentNewPhaseIds.has(id));
 
       if (removedPhaseIds.length > 0) {
         const phaseDocDeletionUpdates: Record<string, null> = {};
         removedPhaseIds.forEach(removedPhaseId => {
-            phaseDocDeletionUpdates[`/project_documents_by_phase/${projectId}/${removedPhaseId}`] = null;
+            // Remove documents for each category within the removed phase
+            docCategoriesConfig.forEach(category => {
+                phaseDocDeletionUpdates[`/project_documents_by_phase/${projectId}/${removedPhaseId}/${category.id}`] = null;
+            });
         });
         await update(dbRef(db), phaseDocDeletionUpdates);
       }
@@ -786,13 +790,13 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
 
     const updates: Record<string, any> = {};
     updates[`/projects/${projectId}`] = null;
-    // Old path for project documents - keep for now for safety, but ideally should be removed if migration is complete
-    // updates[`/project_documents/${projectId}`] = null;
 
     // New: Clean up phase-specific documents
     if (projectData.phases && projectData.phases.length > 0) {
       projectData.phases.forEach(phase => {
-        updates[`/project_documents_by_phase/${projectId}/${phase.id}`] = null;
+        docCategoriesConfig.forEach(category => {
+            updates[`/project_documents_by_phase/${projectId}/${phase.id}/${category.id}`] = null;
+        });
       });
     }
 
