@@ -33,7 +33,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription as AlertDialogDescInternal, // Renamed to avoid conflict
+  AlertDialogDescription as AlertDialogDescInternal, 
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -145,7 +145,8 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                     const currentProjectDataForEnrichment = ensuredProjectData; 
                     const currentPhaseDataForEnrichment = phaseData; 
 
-                    console.log(`[PhasePage LISTENER] Current params.phaseId: "${params.phaseId}"`);
+                    const targetPhaseIdForFiltering = params.phaseId;
+                    console.log(`[PhasePage LISTENER] Current params.phaseId: "${targetPhaseIdForFiltering}"`);
 
                     if (!isMounted || !currentUser || !currentProjectDataForEnrichment || !currentPhaseDataForEnrichment) {
                         if(isMounted && !currentUser && !authLoading) {
@@ -160,17 +161,10 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                     tasksSnapshot.forEach(childSnapshot => {
                         tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                     });
-                    console.log(`[PhasePage LISTENER] Raw tasksFromDb (before filter for phase ${params.phaseId}):`, tasksFromDb.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                    console.log(`[PhasePage LISTENER] Raw tasksFromDb (before filter for phase ${targetPhaseIdForFiltering}):`, tasksFromDb.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
                     
-                    const targetPhaseIdForFiltering = params.phaseId; 
-                    console.log(`[PhasePage LISTENER] Filtering tasks where task.phaseId === "${targetPhaseIdForFiltering}"`);
-
-                    const phaseSpecificTasks = tasksFromDb.filter(task => {
-                      const isMatch = task.phaseId === targetPhaseIdForFiltering;
-                      console.log(`[PhasePage LISTENER] Task ${task.id} ("${task.title}") - DB phaseId: "${task.phaseId}" --- Match with "${targetPhaseIdForFiltering}": ${isMatch}`);
-                      return isMatch;
-                    });
-                    console.log(`[PhasePage LISTENER] Filtered phaseSpecificTasks (Count: ${phaseSpecificTasks.length}):`, phaseSpecificTasks.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                    const phaseSpecificTasks = tasksFromDb.filter(task => task.phaseId === targetPhaseIdForFiltering);
+                    console.log(`[PhasePage LISTENER] Filtered phaseSpecificTasks (task.phaseId MUST BE "${targetPhaseIdForFiltering}"):`, phaseSpecificTasks.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
                     
                     const currentProjectName = currentProjectDataForEnrichment.name;
                     const currentProjectColumns = currentProjectDataForEnrichment.columns;
@@ -260,7 +254,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
       if (tasksListenerUnsubscribe) tasksListenerUnsubscribe();
       if (projectListenerUnsubscribe) projectListenerUnsubscribe();
     };
-  }, [params.projectId, params.phaseId, currentUser, authLoading, toast]); 
+  }, [params.projectId, params.phaseId, currentUser, authLoading, toast]); // Removed allSystemUsers from dependency array
 
 
   useEffect(() => {
@@ -544,7 +538,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
               {canManageCurrentPhase && project && currentPhase && (
                 <CreateTaskDialog
                     project={project}
-                    onTaskCreated={() => {}} // Task creation is handled by RTDB listener
+                    onTaskCreated={() => {}} 
                     currentPhaseId={currentPhase.id}
                 />
               )}
@@ -552,7 +546,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
         </div>
       </div>
 
-      {/* Phase Kanban Board */}
+      
       <h2 className="text-xl font-semibold mb-3 flex items-center"><FolderKanban className="mr-2 h-5 w-5 text-primary" />Tasks for {currentPhase.name}</h2>
       {isLoading && projectColumns.length === 0 ? (
          <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
@@ -568,11 +562,11 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             <div key={column.id} className="w-80 flex-shrink-0">
               <KanbanColumn
                 column={column}
-                tasks={tasks.filter(task => task.columnId === column.id)} // tasks state should already be filtered for this phase
+                tasks={tasks.filter(task => task.columnId === column.id)} 
                 project={project}
                 currentUser={currentUser}
                 onTaskColumnChange={handleTaskColumnChange}
-                onTaskCreated={() => {}} // Task creation is handled by RTDB listener
+                onTaskCreated={() => {}} 
                 onEditTask={handleOpenEditTaskDialog}
                 onDeleteTask={handleOpenDeleteTaskDialog}
                 onViewComments={handleViewComments}
@@ -585,7 +579,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
         </div>
       )}
 
-      {/* Phase Documents */}
+      
       <div className="mt-8">
         <h2 className="text-xl font-semibold mb-3 flex items-center"><FileText className="mr-2 h-5 w-5 text-primary" />Phase Documents</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

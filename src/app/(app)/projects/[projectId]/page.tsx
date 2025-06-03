@@ -241,9 +241,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                 
                 console.log("[MainProjectPage LISTENER] Raw tasksFromDb (before filter):", tasksFromDb.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId})));
 
-                // Filter for tasks that DO NOT have a phaseId (general project tasks)
-                const generalProjectTasks = tasksFromDb.filter(task => !task.phaseId || task.phaseId === null || task.phaseId === '');
-                console.log("[MainProjectPage LISTENER] Filtered generalProjectTasks (phaseId is null, undefined, or empty):", generalProjectTasks.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId})));
+                const generalProjectTasks = tasksFromDb.filter(task => 
+                    task.phaseId === null || task.phaseId === undefined
+                );
+                console.log("[MainProjectPage LISTENER] Filtered generalProjectTasks (phaseId MUST BE null/undefined):", generalProjectTasks.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId})));
 
 
                 const currentProjectName = currentProjectDataForEnrichment.name;
@@ -256,13 +257,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
                     assignedUser: assignedUser,
                     projectName: currentProjectName,
                     projectColumns: currentProjectColumns,
-                    phaseName: undefined, // General tasks don't have a phase name here
+                    phaseName: undefined, 
                   };
                 }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
                 if (isMounted) {
                   setTasks(enriched);
-                  console.log("[MainProjectPage LISTENER] Setting GENERAL tasks to state for project:", params.projectId, "Tasks:", enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                  console.log("[MainProjectPage LISTENER] Setting GENERAL tasks to state for project:", params.projectId, "Tasks:", enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId })));
 
 
                   const today = startOfDay(new Date());
@@ -397,7 +398,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
          
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router]); 
+  }, [params.projectId, currentUser, authLoading, toast, router]); // Removed allSystemUsers from dependency array of main effect
 
 
   useEffect(() => {
@@ -517,10 +518,11 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       return;
     }
     
-    if (tasks.some(task => task.columnId === columnId && !task.phaseId)) {
+    // Check against the `tasks` state which should only contain general project tasks
+    if (tasks.some(task => task.columnId === columnId)) {
       toast({
         title: "Cannot Delete Column",
-        description: "This column contains tasks for the general project. Please move or delete them before deleting the column.",
+        description: "This column contains general project tasks. Please move or delete them before deleting the column.",
         variant: "destructive",
         duration: 7000,
       });
@@ -772,8 +774,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
             <div key={column.id} className="w-80 flex-shrink-0">
               <KanbanColumn
                 column={column}
-                
-                tasks={tasks.filter(task => task.columnId === column.id && (!task.phaseId || task.phaseId === null || task.phaseId === ''))}
+                tasks={tasks.filter(task => task.columnId === column.id)}
                 project={project}
                 currentUser={currentUser}
                 onTaskColumnChange={handleTaskColumnChange}
