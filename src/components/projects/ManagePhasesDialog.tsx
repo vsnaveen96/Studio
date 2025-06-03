@@ -30,7 +30,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription as AlertDialogDescInternal,
+  AlertDialogDescription as AlertDialogDescInternal, // Renamed to avoid conflict with DialogDescription
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -77,7 +77,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     if (isOpen && project) {
       const sortedPhases = [...(project.phases || [])].sort((a, b) => a.order - b.order);
       setCurrentPhases(sortedPhases);
-      setInitialPhasesOnOpen(JSON.parse(JSON.stringify(sortedPhases))); // Deep copy for dirty checking
+      setInitialPhasesOnOpen(JSON.parse(JSON.stringify(sortedPhases)));
       setPhaseToEdit(null);
       setOriginalPhaseBeforeEdit(null);
       setNewPhaseData(newPhaseInitialState);
@@ -130,16 +130,16 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
   };
 
   const handleEditPhase = (phase: ProjectPhase) => {
-    setPhaseToEdit(JSON.parse(JSON.stringify(phase))); // Store a copy for editing
-    setOriginalPhaseBeforeEdit(phase); // Store original for cancel
+    setPhaseToEdit(JSON.parse(JSON.stringify(phase)));
+    setOriginalPhaseBeforeEdit(phase);
     setNewPhaseData(newPhaseInitialState);
     setShowAddForm(false);
-    setIsInlineFormDirty(false); // Reset inline dirty when starting edit
+    setIsInlineFormDirty(false);
   };
 
   const handleCancelInlineForm = () => {
     if (phaseToEdit && originalPhaseBeforeEdit) {
-      setPhaseToEdit(null); // Or revert to originalPhaseBeforeEdit if needed, but just closing is fine
+      setPhaseToEdit(null); 
     }
     setOriginalPhaseBeforeEdit(null);
     setShowAddForm(false);
@@ -158,7 +158,6 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     setCurrentPhases(currentPhases.filter(p => p.id !== phaseToDelete.id).map((p, index) => ({ ...p, order: index })));
     setPhaseToDelete(null);
     setIsDeleteConfirmOpen(false);
-    // isPhaseListDirty will be true now
   };
 
   const handleMovePhase = (phaseId: string, direction: 'up' | 'down') => {
@@ -174,13 +173,12 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     reorderedPhases.splice(newIndex, 0, movedPhase);
 
     setCurrentPhases(reorderedPhases.map((p, idx) => ({ ...p, order: idx })));
-    // isPhaseListDirty will be true now
   };
 
   const handleSaveChangesToDb = async () => {
     if (!currentUser || !project) return;
-    if (showAddForm || phaseToEdit) { // If inline form is open and potentially dirty, prompt to save/cancel it first
-        toast({title: "Unsaved Phase Details", description: "Please save or cancel the current phase being added/edited before saving all changes.", variant: "default"});
+    if (showAddForm || phaseToEdit) { 
+        toast({title: "Unsaved Phase Details", description: "Please save or cancel the current phase form before saving all changes.", variant: "default"});
         return;
     }
     setIsSubmitting(true);
@@ -198,7 +196,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
       );
       toast({ title: "Project Phases Updated", description: "Changes to project phases have been saved." });
       onPhasesUpdated();
-      onClose(); // This will trigger useEffect to reset states
+      onClose(); 
     } catch (error: any) {
       toast({ title: "Error Saving Phases", description: error.message || "Could not save phase changes.", variant: "destructive" });
     } finally {
@@ -283,30 +281,41 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     );
   };
 
-  const handleDialogClose = () => {
+  const handleDialogCloseAttempt = () => {
     if (isOverallDirty) {
-        // Handled by onInteractOutside or user must explicitly save/cancel
+        // Let onInteractOutside handle it if it's an outside click
+        // For 'X' or Escape, the user might expect it to close, so we allow it but they'd lose changes.
+        // Or, we could add a specific confirmation here. For now, aligning with onInteractOutside logic for consistency.
+        // If onOpenChange itself is preventing closure, then we need to ensure onClose is called to reset states.
+        // The current onOpenChange only calls onClose if not dirty.
     } else {
-        onClose();
+        onClose(); // This resets states as intended
     }
   };
 
 
   return (
     <>
-    <Dialog open={isOpen} onOpenChange={(open) => {
-        if (!open) { // If attempting to close
-          if (isOverallDirty) {
-            // Do nothing on onOpenChange for now.
-            // onInteractOutside will handle preventing closure for outside clicks.
-            // 'X' or 'Cancel All' button will trigger its own logic or this.
-          } else {
-            onClose(); // If not dirty, standard close procedure
-          }
-        } else {
-           // Dialog is opening
-        }
-      }}>
+    <Dialog 
+        open={isOpen} 
+        onOpenChange={(open) => {
+            if (!open) { // If attempting to close
+                if (isOverallDirty) {
+                    // If onInteractOutside didn't prevent it (e.g., user pressed Esc or 'X'),
+                    // we still need to decide if we should truly close and reset.
+                    // For now, the toast from onInteractOutside is the main guard for outside clicks.
+                    // The 'Cancel All' button or saving successfully handles resetting.
+                    // 'X' or Esc will currently close it even if dirty, which might be acceptable for those explicit actions.
+                    // To prevent 'X'/Esc closure if dirty, more complex logic on `onOpenChange` would be needed,
+                    // possibly involving a separate confirmation.
+                    // For now, let's assume onClose is fine to be called if the dialog is actually closing.
+                     onClose(); // Call the original onClose to reset states
+                } else {
+                    onClose(); // If not dirty, standard close procedure
+                }
+            }
+        }}
+    >
       <DialogContent 
         className="flex flex-col max-h-[90vh] p-0 sm:max-w-2xl"
         onInteractOutside={(event) => {
@@ -314,7 +323,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
             event.preventDefault();
             toast({
               title: "Unsaved Changes",
-              description: "You have unsaved changes to the phases list or an open phase form. Please save or cancel.",
+              description: "You have unsaved changes. Please save or cancel the active form, or save all changes.",
             });
           }
         }}
@@ -368,7 +377,18 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
         </ScrollArea>
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+          <Button type="button" variant="outline" onClick={() => {
+            if (isOverallDirty) {
+                // Consider a confirmation dialog here if you want to be very safe
+                toast({
+                    title: "Unsaved Changes",
+                    description: "You have unsaved changes. Closing will discard them.",
+                    variant: "default"
+                });
+                // For now, we will proceed to call onClose which resets state based on isOpen & project effect.
+            }
+            onClose(); // Calls the original onClose to reset.
+          }} disabled={isSubmitting}>
             Cancel All
           </Button>
           <Button 
