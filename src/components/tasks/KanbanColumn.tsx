@@ -16,30 +16,32 @@ interface KanbanColumnProps {
   column: ProjectColumn;
   tasks: EnrichedTask[];
   project: Project;
-  currentUser: User | null; // Added currentUser
+  currentUser: User | null; 
   onTaskColumnChange: (taskId: string, newColumnId: string) => void;
   onTaskCreated: (newTask: Task) => void;
   onEditTask: (task: EnrichedTask) => void;
   onDeleteTask: (task: EnrichedTask) => void;
-  onViewComments: (task: EnrichedTask) => void; // Added
+  onViewComments: (task: EnrichedTask) => void; 
   onSaveColumnName: (columnId: string, newName: string) => void;
   onDeleteColumn: (columnId: string) => void;
   canManageColumn: boolean;
+  phaseContextId?: string | null; // New prop for phase context
 }
 
 export function KanbanColumn({
   column,
   tasks,
   project,
-  currentUser, // Added currentUser
+  currentUser, 
   onTaskColumnChange,
   onTaskCreated,
   onEditTask,
   onDeleteTask,
-  onViewComments, // Added
+  onViewComments, 
   onSaveColumnName,
   onDeleteColumn,
-  canManageColumn
+  canManageColumn,
+  phaseContextId // Destructure new prop
 }: KanbanColumnProps) {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editingName, setEditingName] = useState(column.name);
@@ -76,7 +78,7 @@ export function KanbanColumn({
 
   const columnColor = () => {
     if (column.name.toLowerCase() === 'completed') {
-      return "border-t-emerald-500"; // Using emerald for a nice green
+      return "border-t-emerald-500"; 
     }
     const colors = ["border-t-sky-500", "border-t-amber-500", "border-t-rose-500", "border-t-indigo-500"];
     const orderIndex = column.order % colors.length;
@@ -139,7 +141,7 @@ export function KanbanColumn({
               onColumnChange={onTaskColumnChange}
               onEditTask={onEditTask}
               onDeleteTask={onDeleteTask}
-              onViewComments={onViewComments} // Pass down
+              onViewComments={onViewComments} 
               canManageTask={canManageColumn || (!!currentUser && task.assignedTo === currentUser.id) }
             />
           ))}
@@ -147,7 +149,12 @@ export function KanbanColumn({
       </ScrollArea>
       <CardFooter className="p-2 border-t">
          { (canManageColumn || (project.members && currentUser && project.members.includes(currentUser.id))) &&
-           <CreateTaskDialog project={project} onTaskCreated={onTaskCreated} initialColumnId={column.id} />
+           <CreateTaskDialog
+             project={project}
+             onTaskCreated={onTaskCreated}
+             initialColumnId={column.id}
+             currentPhaseId={phaseContextId} // Pass the phaseContextId here
+           />
          }
       </CardFooter>
     </Card>

@@ -127,10 +127,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             if (!isMounted) return;
             setProject(ensuredProjectData);
 
-            const targetPhaseIdFromParams = params.phaseId; // For clarity
-            console.log(`[PhasePage Listener] Target Phase ID from params: "${targetPhaseIdFromParams}"`);
+            const targetPhaseIdFromParams = params.phaseId;
             const phaseData = ensuredProjectData.phases?.find(p => p.id === targetPhaseIdFromParams);
-            console.log(`[PhasePage Listener] Found phaseData in project:`, phaseData);
+            console.log(`[PhasePage LISTENER] Project data loaded. Target Phase ID from params: "${targetPhaseIdFromParams}". Found phaseData:`, phaseData ? {id: phaseData.id, name: phaseData.name} : "Not Found");
 
 
             if (phaseData) {
@@ -151,14 +150,14 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                     const currentPhaseDataForEnrichment = phaseData; 
 
                     const targetPhaseIdForFiltering = params.phaseId;
-                    // console.log(`[PhasePage LISTENER] Current params.phaseId for task filtering: "${targetPhaseIdForFiltering}"`);
+                    // console.log(`[PhasePage LISTENER Task Processing] Target phase for filtering: "${targetPhaseIdForFiltering}"`);
+
 
                     if (!isMounted || !currentUser || !currentProjectDataForEnrichment || !currentPhaseDataForEnrichment) {
                         if(isMounted && !currentUser && !authLoading) {
                             setTasks([]);
                         }
                         if (isMounted && isLoading) setIsLoading(false);
-                        // console.log(`[PhasePage LISTENER] Bailing out of tasks processing: isMounted=${isMounted}, currentUser=${!!currentUser}, projectData=${!!currentProjectDataForEnrichment}, phaseData=${!!currentPhaseDataForEnrichment}`);
                         return currentAllSystemUsersState;
                     }
 
@@ -166,10 +165,13 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                     tasksSnapshot.forEach(childSnapshot => {
                         tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                     });
-                    // console.log(`[PhasePage LISTENER] Raw tasksFromDb (before filter for phase ${targetPhaseIdForFiltering}):`, tasksFromDb.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                    // console.log(`[PhasePage LISTENER Task Processing] Raw tasksFromDb (before filter):`, tasksFromDb.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId})));
                     
-                    const phaseSpecificTasks = tasksFromDb.filter(task => task.phaseId === targetPhaseIdForFiltering);
-                    // console.log(`[PhasePage LISTENER] Filtered phaseSpecificTasks (task.phaseId MUST BE "${targetPhaseIdForFiltering}"):`, phaseSpecificTasks.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId, columnId: t.columnId })));
+                    const phaseSpecificTasks = tasksFromDb.filter(task => {
+                        // console.log(`[PhasePage LISTENER Task Processing] Filtering task: ${task.title} (ID: ${task.id}), task.phaseId: "${task.phaseId}", targetPhaseId: "${targetPhaseIdForFiltering}", Match: ${task.phaseId === targetPhaseIdForFiltering}`);
+                        return task.phaseId === targetPhaseIdForFiltering;
+                    });
+                    // console.log(`[PhasePage LISTENER Task Processing] Filtered phaseSpecificTasks:`, phaseSpecificTasks.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId })));
                     
                     const currentProjectName = currentProjectDataForEnrichment.name;
                     const currentProjectColumns = currentProjectDataForEnrichment.columns;
@@ -186,7 +188,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                         };
                     }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
                     
-                    console.log(`[PhasePage LISTENER] Setting tasks for phase ${params.phaseId}:`, enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId})));
+                    console.log(`[PhasePage] Setting tasks for phase ${params.phaseId}:`, enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId})));
 
 
                     if (isMounted) {
@@ -477,10 +479,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
   
-  if (currentPhase) { // Add console log here for the CreateTaskDialog prop
-    console.log(`[PhasePage] About to render CreateTaskDialog. currentPhase.id = "${currentPhase.id}", type: ${typeof currentPhase.id}`);
-  }
-
+  console.log("[PhasePage] Rendering CreateTaskDialog with currentPhase.id:", currentPhase?.id);
 
   return (
     <TooltipProvider>
@@ -550,7 +549,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                 <CreateTaskDialog
                     project={project}
                     onTaskCreated={() => {}} 
-                    currentPhaseId={currentPhase.id}
+                    currentPhaseId={currentPhase.id} 
                 />
               )}
             </div>
@@ -584,6 +583,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                 onSaveColumnName={handleSaveColumnName}
                 onDeleteColumn={handleOpenDeleteColumnDialog}
                 canManageColumn={canManageCurrentPhase}
+                phaseContextId={currentPhase.id} 
               />
             </div>
           ))}
