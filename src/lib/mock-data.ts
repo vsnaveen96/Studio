@@ -827,10 +827,10 @@ export const addTask = async (
   assignedTo?: string,
   columnId?: string,
   dueDate?: string | null,
-  phaseId?: string | null, // This is the parameter from CreateTaskDialog
+  phaseId?: string | null, // Parameter received
 ): Promise<Task> => {
   const tasksCollRef = dbRef(db, 'tasks');
-  const newProjectTaskRef = push(tasksCollRef); // Renamed to avoid confusion with newTaskRef
+  const newProjectTaskRef = push(tasksCollRef);
   const newTaskId = newProjectTaskRef.key;
   if (!newTaskId) throw new Error("Failed to generate task ID");
 
@@ -852,16 +852,15 @@ export const addTask = async (
         effectiveColumnId = DEFAULT_PROJECT_COLUMNS[0].id;
     }
   }
-
-  // Ensure phaseId is either a valid string or null.
-  const phaseIdToSave: string | null = (typeof phaseId === 'string' && phaseId.trim() !== '') ? phaseId.trim() : null;
-  console.log(`[addTask MOCK-DATA] Received phaseId: "${phaseId}" (type: ${typeof phaseId}), phaseIdToSave: "${phaseIdToSave}" for task "${title}"`);
-
+  
+  console.log(`[addTask MOCK-DATA] Received raw phaseId parameter: "${phaseId}" (type: ${typeof phaseId}) for task "${title}"`);
 
   const newTaskData: Omit<Task, 'id'> & { createdAt: object } = {
     title,
     projectId,
-    phaseId: phaseIdToSave, // Use the processed phaseIdToSave
+    // Directly use the phaseId parameter. If it's a valid non-empty string, it's used.
+    // Otherwise, phaseId will be null, and Firebase RTDB omits fields with null values.
+    phaseId: (typeof phaseId === 'string' && phaseId.trim() !== '') ? phaseId.trim() : null,
     description: description || "",
     assignedTo: (assignedTo && assignedTo !== "unassigned") ? assignedTo : null,
     columnId: effectiveColumnId!,
@@ -871,8 +870,8 @@ export const addTask = async (
   };
   console.log(`[addTask MOCK-DATA] >>> FINAL DATA TO SAVE to tasks/${newTaskId}:`, JSON.stringify(newTaskData, null, 2));
   try {
-    await set(newProjectTaskRef, newTaskData); // Use newProjectTaskRef here
-    const taskSnapshot = await get(newProjectTaskRef); // And here
+    await set(newProjectTaskRef, newTaskData);
+    const taskSnapshot = await get(newProjectTaskRef);
     if(taskSnapshot.exists()){
         const savedTaskData = taskSnapshot.val();
         const finalTask = { id: newTaskId, ...savedTaskData, createdAt: savedTaskData.createdAt || 0 } as Task;
