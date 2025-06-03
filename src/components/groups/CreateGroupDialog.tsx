@@ -37,6 +37,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isFormDirty, setIsFormDirty] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -56,14 +57,19 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
         }
       }
     }
-    loadUsersForSelection();
+    if (open) {
+      setIsFormDirty(false); // Reset dirty state when dialog opens
+      loadUsersForSelection();
+    }
   }, [open, memberAccess, currentUser, toast]);
 
 
   const handleMemberToggle = (userId: string) => {
-    setSelectedMemberIds(prev =>
-      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
-    );
+    setSelectedMemberIds(prev => {
+      const newSelected = prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId];
+      setIsFormDirty(true);
+      return newSelected;
+    });
   };
 
   const handleSubmit = async () => {
@@ -90,7 +96,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
       );
       onGroupCreated(newGroup);
       toast({ title: "Group Created", description: `Group "${newGroup.name}" has been successfully created.` });
-      setOpen(false);
+      resetFormAndClose(false); // Pass false to not set isFormDirty
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create group.", variant: "destructive" });
     } finally {
@@ -98,29 +104,48 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
     }
   };
 
-  const resetFormAndClose = () => {
+  const resetFormAndClose = (markDirty = false) => {
     setGroupName("");
     setDescription("");
     setMemberAccess("all");
     setSelectedMemberIds([]);
     setAvailableUsers([]);
+    setIsFormDirty(markDirty);
     setOpen(false);
   };
 
-  return (
-    <Dialog open={open} onOpenChange={(isOpen) => {
-      if (!isOpen) {
-        resetFormAndClose();
+  const handleOpenChange = (isOpen: boolean) => {
+    if (!isOpen) {
+      if (isFormDirty) {
+        // Do nothing, onInteractOutside will handle it
       } else {
-        setOpen(true);
+        resetFormAndClose();
       }
-    }}>
+    } else {
+      setOpen(true);
+      setIsFormDirty(false); // Reset dirty on open
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="outline">
           <PlusCircle className="mr-2 h-4 w-4" /> Create Group
         </Button>
       </DialogTrigger>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
+        onInteractOutside={(event) => {
+          if (isFormDirty) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Create New Group</DialogTitle>
           <DialogDescription>
@@ -135,7 +160,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
               <Input
                 id="groupNameModal"
                 value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
+                onChange={(e) => { setGroupName(e.target.value); setIsFormDirty(true); }}
                 placeholder="e.g., Marketing Team, Q3 Project"
                 disabled={isLoading}
               />
@@ -145,7 +170,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
               <Textarea
                 id="groupDescriptionModal"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => { setDescription(e.target.value); setIsFormDirty(true); }}
                 placeholder="A brief description of the group"
                 disabled={isLoading}
               />
@@ -154,7 +179,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
               <Label>Member Access</Label>
               <RadioGroup
                 value={memberAccess}
-                onValueChange={(value: string) => setMemberAccess(value as GroupMemberAccess)}
+                onValueChange={(value: string) => { setMemberAccess(value as GroupMemberAccess); setIsFormDirty(true); }}
                 className="flex flex-col sm:flex-row sm:space-x-4 space-y-2 sm:space-y-0"
                 disabled={isLoading}
               >
@@ -211,7 +236,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
         </div>
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => resetFormAndClose(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button

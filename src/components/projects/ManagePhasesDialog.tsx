@@ -58,25 +58,40 @@ const newPhaseInitialState: Omit<ProjectPhase, 'id' | 'order'> = {
 export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPhasesUpdated }: ManagePhasesDialogProps) {
   const { toast } = useToast();
   const [currentPhases, setCurrentPhases] = useState<ProjectPhase[]>([]);
+  const [initialPhasesOnOpen, setInitialPhasesOnOpen] = useState<ProjectPhase[]>([]);
+  
   const [phaseToEdit, setPhaseToEdit] = useState<ProjectPhase | null>(null);
+  const [originalPhaseBeforeEdit, setOriginalPhaseBeforeEdit] = useState<ProjectPhase | null>(null);
+  
   const [newPhaseData, setNewPhaseData] = useState<Omit<ProjectPhase, 'id' | 'order'>>(newPhaseInitialState);
+  
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
 
   const [phaseToDelete, setPhaseToDelete] = useState<ProjectPhase | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  
+  const [isInlineFormDirty, setIsInlineFormDirty] = useState(false);
 
   useEffect(() => {
     if (isOpen && project) {
       const sortedPhases = [...(project.phases || [])].sort((a, b) => a.order - b.order);
       setCurrentPhases(sortedPhases);
+      setInitialPhasesOnOpen(JSON.parse(JSON.stringify(sortedPhases))); // Deep copy for dirty checking
       setPhaseToEdit(null);
+      setOriginalPhaseBeforeEdit(null);
       setNewPhaseData(newPhaseInitialState);
       setShowAddForm(false);
+      setIsInlineFormDirty(false);
     }
   }, [isOpen, project]);
 
+  const isPhaseListDirty = JSON.stringify(currentPhases) !== JSON.stringify(initialPhasesOnOpen);
+  const isOverallDirty = isPhaseListDirty || isInlineFormDirty;
+
+
   const handleInputChange = (field: keyof Omit<ProjectPhase, 'id' | 'order'>, value: string | Date | null | ProjectPhaseStatus) => {
+    setIsInlineFormDirty(true);
     if (phaseToEdit) {
       setPhaseToEdit(prev => prev ? { ...prev, [field]: value } : null);
     } else {
@@ -108,15 +123,30 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     }
     setCurrentPhases(updatedPhasesList.sort((a, b) => a.order - b.order));
     setPhaseToEdit(null);
+    setOriginalPhaseBeforeEdit(null);
     setNewPhaseData(newPhaseInitialState);
     setShowAddForm(false);
+    setIsInlineFormDirty(false);
   };
 
   const handleEditPhase = (phase: ProjectPhase) => {
-    setPhaseToEdit(phase);
-    setNewPhaseData(newPhaseInitialState); // Clear new phase form
-    setShowAddForm(false); // Hide add form if it was open
+    setPhaseToEdit(JSON.parse(JSON.stringify(phase))); // Store a copy for editing
+    setOriginalPhaseBeforeEdit(phase); // Store original for cancel
+    setNewPhaseData(newPhaseInitialState);
+    setShowAddForm(false);
+    setIsInlineFormDirty(false); // Reset inline dirty when starting edit
   };
+
+  const handleCancelInlineForm = () => {
+    if (phaseToEdit && originalPhaseBeforeEdit) {
+      setPhaseToEdit(null); // Or revert to originalPhaseBeforeEdit if needed, but just closing is fine
+    }
+    setOriginalPhaseBeforeEdit(null);
+    setShowAddForm(false);
+    setNewPhaseData(newPhaseInitialState);
+    setIsInlineFormDirty(false);
+  };
+
 
   const handleOpenDeleteDialog = (phase: ProjectPhase) => {
     setPhaseToDelete(phase);
@@ -128,6 +158,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     setCurrentPhases(currentPhases.filter(p => p.id !== phaseToDelete.id).map((p, index) => ({ ...p, order: index })));
     setPhaseToDelete(null);
     setIsDeleteConfirmOpen(false);
+    // isPhaseListDirty will be true now
   };
 
   const handleMovePhase = (phaseId: string, direction: 'up' | 'down') => {
@@ -143,10 +174,15 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     reorderedPhases.splice(newIndex, 0, movedPhase);
 
     setCurrentPhases(reorderedPhases.map((p, idx) => ({ ...p, order: idx })));
+    // isPhaseListDirty will be true now
   };
 
   const handleSaveChangesToDb = async () => {
     if (!currentUser || !project) return;
+    if (showAddForm || phaseToEdit) { // If inline form is open and potentially dirty, prompt to save/cancel it first
+        toast({title: "Unsaved Phase Details", description: "Please save or cancel the current phase being added/edited before saving all changes.", variant: "default"});
+        return;
+    }
     setIsSubmitting(true);
     try {
       await editProject(
@@ -162,7 +198,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
       );
       toast({ title: "Project Phases Updated", description: "Changes to project phases have been saved." });
       onPhasesUpdated();
-      onClose();
+      onClose(); // This will trigger useEffect to reset states
     } catch (error: any) {
       toast({ title: "Error Saving Phases", description: error.message || "Could not save phase changes.", variant: "destructive" });
     } finally {
@@ -171,10 +207,10 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
   };
   
   const renderPhaseForm = (data: Omit<ProjectPhase, 'id' | 'order'> | ProjectPhase, isEditing: boolean) => {
-     const currentData = data as ProjectPhase; // For type consistency when accessing startDate/endDate
+     const currentData = data as ProjectPhase; 
      return (
-        <div className="p-4 border rounded-md bg-muted/30 space-y-3 my-4">
-            <h3 className="text-lg font-semibold">{isEditing ? "Edit Phase" : "Add New Phase"}</h3>
+        <div className="p-4 border rounded-md bg-card shadow-sm space-y-3 my-4">
+            <h3 className="text-lg font-semibold">{isEditing ? `Editing: ${originalPhaseBeforeEdit?.name || 'Phase'}` : "Add New Phase"}</h3>
              <div className="space-y-1.5">
                 <Label htmlFor={isEditing ? `editPhaseName-${currentData.id}`: "newPhaseName"}>Phase Name *</Label>
                 <Input
@@ -238,8 +274,8 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
                 </Select>
             </div>
             <div className="flex justify-end gap-2 mt-2">
-                <Button variant="outline" onClick={() => { setPhaseToEdit(null); setShowAddForm(false); setNewPhaseData(newPhaseInitialState); }}>Cancel</Button>
-                <Button onClick={handleAddOrUpdatePhase}>
+                <Button variant="outline" onClick={handleCancelInlineForm}>Cancel</Button>
+                <Button onClick={handleAddOrUpdatePhase} disabled={!isInlineFormDirty && isEditing}>
                     {isEditing ? "Update Phase" : "Add Phase"}
                 </Button>
             </div>
@@ -247,11 +283,42 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     );
   };
 
+  const handleDialogClose = () => {
+    if (isOverallDirty) {
+        // Handled by onInteractOutside or user must explicitly save/cancel
+    } else {
+        onClose();
+    }
+  };
+
 
   return (
     <>
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex flex-col max-h-[90vh] p-0 sm:max-w-2xl">
+    <Dialog open={isOpen} onOpenChange={(open) => {
+        if (!open) { // If attempting to close
+          if (isOverallDirty) {
+            // Do nothing on onOpenChange for now.
+            // onInteractOutside will handle preventing closure for outside clicks.
+            // 'X' or 'Cancel All' button will trigger its own logic or this.
+          } else {
+            onClose(); // If not dirty, standard close procedure
+          }
+        } else {
+           // Dialog is opening
+        }
+      }}>
+      <DialogContent 
+        className="flex flex-col max-h-[90vh] p-0 sm:max-w-2xl"
+        onInteractOutside={(event) => {
+          if (isOverallDirty) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "You have unsaved changes to the phases list or an open phase form. Please save or cancel.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Manage Phases for: {project.name}</DialogTitle>
           <DialogDescription>
@@ -269,21 +336,21 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
                 phaseToEdit && phaseToEdit.id === phase.id
                 ? React.cloneElement(renderPhaseForm(phaseToEdit, true) as React.ReactElement, { key: phaseToEdit.id })
                 : (
-                <Card key={phase.id} className="p-4 space-y-2">
+                <Card key={phase.id} className="p-3 space-y-1.5 bg-background">
                   <div className="flex justify-between items-start">
-                    <h4 className="font-semibold text-md">{phase.name}</h4>
-                    <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleMovePhase(phase.id, 'up')} disabled={index === 0}><ArrowUp className="h-4 w-4"/></Button>
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleMovePhase(phase.id, 'down')} disabled={index === currentPhases.length - 1}><ArrowDown className="h-4 w-4"/></Button>
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEditPhase(phase)}><Edit3 className="h-4 w-4"/></Button>
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(phase)}><Trash2 className="h-4 w-4"/></Button>
+                    <h4 className="font-semibold text-md pt-0.5">{phase.name}</h4>
+                    <div className="flex items-center gap-0.5">
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleMovePhase(phase.id, 'up')} disabled={index === 0 || !!phaseToEdit || showAddForm}><ArrowUp className="h-4 w-4"/></Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleMovePhase(phase.id, 'down')} disabled={index === currentPhases.length - 1 || !!phaseToEdit || showAddForm}><ArrowDown className="h-4 w-4"/></Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEditPhase(phase)} disabled={!!phaseToEdit || showAddForm}><Edit3 className="h-4 w-4"/></Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(phase)} disabled={!!phaseToEdit || showAddForm}><Trash2 className="h-4 w-4"/></Button>
                     </div>
                   </div>
                   {phase.description && <p className="text-sm text-muted-foreground">{phase.description}</p>}
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>Status: <span className="font-medium text-foreground">{phase.status}</span></span>
-                    {phase.startDate && <span>Start: {format(parseISO(phase.startDate), "PP")}</span>}
-                    {phase.endDate && <span>End: {format(parseISO(phase.endDate), "PP")}</span>}
+                    {phase.startDate && isValid(parseISO(phase.startDate)) && <span>Start: {format(parseISO(phase.startDate), "PP")}</span>}
+                    {phase.endDate && isValid(parseISO(phase.endDate)) && <span>End: {format(parseISO(phase.endDate), "PP")}</span>}
                   </div>
                 </Card>
                 )
@@ -292,7 +359,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
             {showAddForm && !phaseToEdit && renderPhaseForm(newPhaseData, false)}
             
             {!showAddForm && !phaseToEdit && (
-                <Button variant="outline" className="w-full mt-4" onClick={() => { setShowAddForm(true); setNewPhaseData(newPhaseInitialState); setPhaseToEdit(null); }}>
+                <Button variant="outline" className="w-full mt-4" onClick={() => { setShowAddForm(true); setNewPhaseData(newPhaseInitialState); setPhaseToEdit(null); setIsInlineFormDirty(false); }}>
                     <PlusCircle className="mr-2 h-4 w-4" /> Add New Phase
                 </Button>
             )}
@@ -302,9 +369,13 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-            Cancel
+            Cancel All
           </Button>
-          <Button type="button" onClick={handleSaveChangesToDb} disabled={isSubmitting || (phaseToEdit !== null || showAddForm) }>
+          <Button 
+            type="button" 
+            onClick={handleSaveChangesToDb} 
+            disabled={isSubmitting || (phaseToEdit !== null || showAddForm) || !isPhaseListDirty }
+          >
             {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save All Changes
           </Button>
@@ -318,7 +389,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Project Phase?</AlertDialogTitle>
             <AlertDialogDescInternal>
-              Are you sure you want to delete the phase: <span className="font-semibold">{phaseToDelete.name}</span>? This action cannot be undone.
+              Are you sure you want to delete the phase: <span className="font-semibold">{phaseToDelete.name}</span>? This action cannot be undone and will remove the phase from the list. Tasks within this phase will become general project tasks.
             </AlertDialogDescInternal>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -333,4 +404,3 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     </>
   );
 }
-

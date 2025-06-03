@@ -67,7 +67,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
     control,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
     setValue,
     watch
   } = useForm<LeadFormData>({
@@ -114,8 +114,23 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
 
     if (isOpen) {
         fetchSaraswateProjects();
+    } else {
+      // Reset form when dialog is closed, even if not submitted
+      reset({
+        clientName: "",
+        companyName: "",
+        roleDesignation: "",
+        email: "",
+        phone: "",
+        address: "",
+        projectIds: [],
+        country: "",
+        notes: "",
+        status: "Lead",
+        lastContactDate: null,
+      });
     }
-  }, [isOpen, toast]);
+  }, [isOpen, toast, reset]);
 
   const onSubmit = async (data: LeadFormData) => {
     setIsSubmitting(true);
@@ -161,8 +176,48 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && resetFormAndClose()}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
+    <Dialog 
+      open={isOpen} 
+      onOpenChange={(open) => {
+        if (!open) { // If attempting to close
+          if (isDirty) {
+            // If form is dirty, do nothing on onOpenChange for now.
+            // onInteractOutside will handle preventing closure.
+            // The 'X' button will still call this, so user can still close dirty form with 'X'.
+          } else {
+            resetFormAndClose(); // If not dirty, standard close procedure
+          }
+        } else {
+           // Dialog is opening
+           reset({ // Ensure form is reset when opening
+            clientName: "",
+            companyName: "",
+            roleDesignation: "",
+            email: "",
+            phone: "",
+            address: "",
+            projectIds: [],
+            country: "",
+            notes: "",
+            status: "Lead",
+            lastContactDate: null,
+          });
+        }
+      }}
+    >
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl"
+        onInteractOutside={(event) => {
+          if (isDirty) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes.",
+              variant: "default",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Add New Lead</DialogTitle>
           <DialogDescription>
