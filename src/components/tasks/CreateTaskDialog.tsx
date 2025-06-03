@@ -29,10 +29,11 @@ interface CreateTaskDialogProps {
   project: Project;
   onTaskCreated: (newTask: Task) => void;
   initialColumnId?: string;
-  currentPhaseId?: string | null; // Can be null if it's a general project task
+  currentPhaseId?: string | null; 
 }
 
 export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, currentPhaseId }: CreateTaskDialogProps) {
+  console.log("[CreateTaskDialog RENDER START] currentPhaseId PROP RECEIVED:", currentPhaseId);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -45,19 +46,12 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
-  // This state will hold the determined phaseId for the new task
-  // const [phaseIdForNewTask, setPhaseIdForNewTask] = useState<string | null>(null); // Removed as we will use prop directly in submit
-
-  console.log("[CreateTaskDialog RENDER] currentPhaseId PROP received:", currentPhaseId);
-
-
   const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
 
   useEffect(() => {
     if (open) {
-      console.log("[CreateTaskDialog USEEFFECT ON OPEN] currentPhaseId PROP:", currentPhaseId);
-      // setPhaseIdForNewTask(typeof currentPhaseId === 'string' && currentPhaseId.trim() !== '' ? currentPhaseId : null); // No longer setting state here
-
+      console.log("[CreateTaskDialog USEEFFECT ON OPEN] currentPhaseId PROP:", currentPhaseId, "Type:", typeof currentPhaseId);
+      
       const currentProjectCols = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
       const effectiveInitialColumnId = initialColumnId || (currentProjectCols.length > 0 ? currentProjectCols[0].id : undefined);
       setSelectedColumnId(effectiveInitialColumnId);
@@ -82,7 +76,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
         })
         .finally(() => setIsLoadingUsers(false));
     }
-  }, [open, project, initialColumnId, currentPhaseId, toast]);
+  }, [open, project, initialColumnId, toast, currentPhaseId]);
 
 
   const handleSubmit = async () => {
@@ -96,11 +90,12 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     }
     setIsLoading(true);
 
-    // Directly use the currentPhaseId prop to determine phaseIdForTask
-    const phaseIdForTask: string | null = typeof currentPhaseId === 'string' && currentPhaseId.trim() !== '' ? currentPhaseId : null;
+    // Directly use the currentPhaseId prop for the task's phaseId.
+    // addTask function will handle if it's null/undefined.
+    const phaseIdToSendToAddTask = currentPhaseId; 
+    console.log("[CreateTaskDialog handleSubmit] Value of currentPhaseId prop at submit time:", currentPhaseId);
+    console.log("[CreateTaskDialog handleSubmit] Value being sent as phaseId to addTask:", phaseIdToSendToAddTask);
 
-    console.log("[CreateTaskDialog handleSubmit] currentPhaseId PROP was:", currentPhaseId);
-    console.log("[CreateTaskDialog handleSubmit] phaseIdForTask CALCULATED directly from prop:", phaseIdForTask);
 
     try {
       const newTask = await addTask(
@@ -110,7 +105,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
         assignedTo === "unassigned" ? undefined : assignedTo,
         selectedColumnId,
         dueDate?.toISOString(),
-        phaseIdForTask // Use the directly calculated value
+        phaseIdToSendToAddTask 
       );
       if (onTaskCreated) {
          onTaskCreated(newTask);
@@ -135,7 +130,6 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     setIsDatePickerOpen(false);
     setAvailableUsersForDropdown([]);
     setIsLoadingUsers(false);
-    // setPhaseIdForNewTask(null); // State removed
     setOpen(false);
   };
 
