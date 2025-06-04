@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, DollarSign } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -57,6 +57,7 @@ interface NavItemSpec {
   roles?: UserRole[];
   ceoOnly?: boolean;
   crmAccess?: boolean;
+  external?: boolean;
 }
 
 const allHeaderItems: NavItemSpec[] = [
@@ -66,10 +67,11 @@ const allHeaderItems: NavItemSpec[] = [
   { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", crmAccess: true },
   { href: "/admin/user-management", label: "Users", icon: Users, key: "user-management", ceoOnly: true },
   { href: "/invoices", label: "Invoices", icon: Receipt, key: "invoices", ceoOnly: true },
+  { href: "/financials", label: "Financials", icon: DollarSign, key: "financials", ceoOnly: true },
 ];
 
 // Desired order for the header navigation bar
-const headerOrder: string[] = ["dashboard", "my-tasks", "groups", "crm", "user-management", "invoices"];
+const headerOrder: string[] = ["dashboard", "my-tasks", "groups", "crm", "user-management", "invoices", "financials"];
 
 
 function UserNav() {
@@ -99,6 +101,7 @@ function UserNav() {
   const userManagementLink = "/admin/user-management";
   const siteSettingsLink = "/admin/settings";
   const invoicesLink = "/invoices";
+  const financialsLink = "/financials";
   const outlookUrl = "https://outlook.office.com/mail/";
 
 
@@ -153,6 +156,14 @@ function UserNav() {
               <Link href={invoicesLink}>
                 <Receipt className="mr-2 h-4 w-4" />
                 <span>Invoices</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {isCEO && (
+            <DropdownMenuItem asChild>
+              <Link href={financialsLink}>
+                <DollarSign className="mr-2 h-4 w-4" />
+                <span>Financials</span>
               </Link>
             </DropdownMenuItem>
           )}
@@ -434,7 +445,10 @@ export function AppHeader() {
             if (isUserCEO) visibleItems.push(item);
         } else if (item.crmAccess) {
             if (canUserAccessCrm) visibleItems.push(item);
-        } else {
+        } else if (item.external) { // Keep external links as they were
+            visibleItems.push(item);
+        }
+         else {
             visibleItems.push(item);
         }
     }
@@ -481,6 +495,19 @@ export function AppHeader() {
               isActive ? "text-foreground font-semibold border-b-2 border-primary" : "text-muted-foreground"
           );
 
+          if (item.external) {
+            return (
+              <a
+                key={item.key}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={commonClassNames}
+              >
+                {item.label}
+              </a>
+            );
+          }
           return (
             <Link
               key={item.key}

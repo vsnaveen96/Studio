@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ListChecks, FolderKanban, Users, Briefcase as CrmIcon, Home, LayoutDashboard, Receipt } from "lucide-react";
+import { ListChecks, FolderKanban, Users, Briefcase as CrmIcon, Home, LayoutDashboard, Receipt, DollarSign } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { User, UserRole } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -17,7 +17,7 @@ interface NavItem {
   key: string;
   allowedRoles?: UserRole[];
   ceoOnly?: boolean;
-  ceoCanAccess?: boolean; 
+  ceoCanAccess?: boolean;
 }
 
 const allPossibleNavItems: NavItem[] = [
@@ -27,10 +27,11 @@ const allPossibleNavItems: NavItem[] = [
   { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", allowedRoles: ['CRM Manager' as UserRole], ceoCanAccess: true },
   { href: "/admin/user-management", label: "Users", icon: Users, key: "user-management", ceoOnly: true },
   { href: "/invoices", label: "Invoices", icon: Receipt, key: "invoices", ceoOnly: true },
+  { href: "/financials", label: "Financials", icon: DollarSign, key: "financials", ceoOnly: true },
 ];
 
 // Desired order for the bottom navigation bar
-const bottomNavPriorityOrder = ["dashboard", "my-tasks", "groups", "crm", "user-management", "invoices"];
+const bottomNavPriorityOrder = ["dashboard", "my-tasks", "groups", "crm", "user-management", "invoices", "financials"];
 
 
 export function BottomNavigationBar() {
@@ -38,7 +39,7 @@ export function BottomNavigationBar() {
   const { currentUser } = useAuth();
 
   if (!currentUser) {
-    return null; 
+    return null;
   }
 
   const isCEO = currentUser.email === CEO_EMAIL;
@@ -56,11 +57,11 @@ export function BottomNavigationBar() {
         if (item.ceoCanAccess && isCEO && !eligibleItems.find(ei => ei.key === item.key)) {
           eligibleItems.push(item);
         }
-      } else { 
+      } else {
         eligibleItems.push(item);
       }
     });
-    
+
      const uniqueEligibleItems = eligibleItems.reduce((acc, current) => {
         if (!acc.find(item => item.key === current.key)) {
             acc.push(current);
@@ -69,8 +70,8 @@ export function BottomNavigationBar() {
     }, [] as NavItem[]);
 
     uniqueEligibleItems.sort((a, b) => bottomNavPriorityOrder.indexOf(a.key) - bottomNavPriorityOrder.indexOf(b.key));
-    
-    const maxItems = isCEO ? 5 : 4; 
+
+    const maxItems = isCEO ? 5 : 4;
     return uniqueEligibleItems.slice(0, maxItems);
   };
 
@@ -87,7 +88,7 @@ export function BottomNavigationBar() {
               key={item.key}
               href={item.href}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 p-2 text-xs", 
+                "flex flex-1 flex-col items-center justify-center gap-1 p-2 text-xs",
                 isActive ? "text-primary font-medium" : "text-muted-foreground hover:text-primary"
               )}
             >
