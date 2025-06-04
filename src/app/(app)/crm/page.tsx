@@ -6,10 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2, FolderPlus, LayoutGrid, List, Eye } from "lucide-react"; // Added Eye
+import { Briefcase, PlusCircle, Edit, Trash2, Loader2, ChevronDown, ArrowUp, ArrowDown, ListFilter, CheckSquare, MessageSquare, Link2, FolderPlus, LayoutGrid, List, Eye } from "lucide-react";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { getLeads, deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, getAllProjects, updateMultipleLeadsStatus } from "@/lib/mock-data";
+import { deleteLead, updateLead, deleteMultipleLeadsFromDB, getUsers, getAllProjects, updateMultipleLeadsStatus } from "@/lib/mock-data"; // getLeads removed
 import type { Lead, LeadStatus, User, Project } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,7 +19,7 @@ import { AddLeadDialog } from "@/components/crm/AddLeadDialog";
 import { EditLeadDialog } from "@/components/crm/EditLeadDialog";
 import { LeadCommentsDialog } from "@/components/crm/LeadCommentsDialog";
 import { CreateProjectForLeadDialog } from "@/components/crm/CreateProjectForLeadDialog";
-import { LeadDetailsDialog } from "@/components/crm/LeadDetailsDialog"; // Added
+import { LeadDetailsDialog } from "@/components/crm/LeadDetailsDialog";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
   AlertDialog,
@@ -50,11 +50,11 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { LeadCard } from "@/components/crm/LeadCard";
 import { Skeleton } from "@/components/ui/skeleton";
-
+import { db } from "@/lib/firebase"; // Firebase db import
+import { ref as dbRef, onValue, off } from "firebase/database"; // Firebase Realtime Database functions
 
 const CEO_EMAIL = "ceo@saraswate.com";
 const SARASWATE_PROJECTS_GROUP_NAME = "Saraswate Projects";
-
 
 interface ColumnConfig {
   key: keyof Lead | 'leadIndex' | 'select' | 'comments' | 'linkedProjects';
@@ -95,7 +95,7 @@ export default function CrmPage() {
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [allSystemProjects, setAllSystemProjects] = useState<Project[]>([]);
-  const [isLoading, setIsLoading] = useState(true); // Combined loading state
+  const [isLoading, setIsLoading] = useState(true);
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
   const [leadToEdit, setLeadToEdit] = useState<Lead | null>(null);
   const [isEditLeadDialogOpen, setIsEditLeadDialogOpen] = useState(false);
@@ -140,32 +140,33 @@ export default function CrmPage() {
     return map;
   }, [allSystemProjects]);
 
-
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const [fetchedLeads, users, projects] = await Promise.all([
-        getLeads(),
-        getUsers(),
-        getAllProjects()
-      ]);
-      setAllLeads(fetchedLeads);
-      setAllSystemUsers(users);
-      setAllSystemProjects(projects);
-    } catch (error: any) {
-      console.error("Failed to fetch CRM data:", error);
-      toast({ title: "Error", description: "Could not load CRM data.", variant: "destructive" });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [toast]);
-
   const canAccessCrm = useMemo(() => {
     if (!currentUser) return false;
     return currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager');
   }, [currentUser]);
 
+  // Fetch users and projects once
+  useEffect(() => {
+    if (!authLoading && currentUser && canAccessCrm) {
+      const fetchStaticData = async () => {
+        try {
+          const [users, projects] = await Promise.all([
+            getUsers(),
+            getAllProjects()
+          ]);
+          setAllSystemUsers(users);
+          setAllSystemProjects(projects);
+        } catch (error: any) {
+          console.error("Failed to fetch users/projects:", error);
+          toast({ title: "Error", description: "Could not load auxiliary CRM data.", variant: "destructive" });
+        }
+      };
+      fetchStaticData();
+    }
+  }, [currentUser, authLoading, canAccessCrm, toast]);
 
+
+  // Real-time listener for leads
   useEffect(() => {
     if (!authLoading && !currentUser) {
       router.replace("/login");
@@ -180,12 +181,43 @@ export default function CrmPage() {
       router.replace("/my-tasks");
       return;
     }
+
     if (canAccessCrm) {
-      fetchData();
+      setIsLoading(true);
+      const leadsDbRef = dbRef(db, 'crm/leads');
+      const listener = onValue(leadsDbRef, (snapshot) => {
+        if (snapshot.exists()) {
+          const leadsData = snapshot.val();
+          const fetchedLeads: Lead[] = Object.keys(leadsData)
+            .map(key => ({
+              id: key,
+              ...leadsData[key],
+              projectIds: leadsData[key].projectIds || [],
+              createdAt: leadsData[key].createdAt || 0,
+            } as Lead))
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          setAllLeads(fetchedLeads);
+        } else {
+          setAllLeads([]);
+        }
+        setIsLoading(false);
+      }, (error) => {
+        console.error("Firebase Realtime Database error fetching leads:", error);
+        toast({ title: "Error", description: "Could not load leads in real-time.", variant: "destructive" });
+        setIsLoading(false);
+      });
+
+      return () => off(leadsDbRef, 'value', listener); // Cleanup listener
     } else if (!authLoading && !canAccessCrm) {
-      setIsLoading(false); // Ensure loading stops if access denied after auth check
+      setIsLoading(false);
     }
-  }, [currentUser, authLoading, router, toast, fetchData, canAccessCrm]);
+  }, [currentUser, authLoading, router, toast, canAccessCrm]);
+
+
+  const handleLeadAddedOrUpdated = useCallback(() => {
+    // With real-time listener, explicit fetch is no longer primary way to update.
+    // This can be used for toast messages or optimistic updates if needed, but listener handles data.
+  }, []);
 
   useEffect(() => {
     const leadIdToOpenComments = searchParams.get('openCommentsForLead');
@@ -198,10 +230,6 @@ export default function CrmPage() {
       }
     }
   }, [searchParams, allLeads, router]);
-
-  const handleLeadAddedOrUpdated = useCallback(() => {
-    fetchData();
-  }, [fetchData]);
 
   const handleOpenEditDialog = useCallback((lead: Lead) => {
     setLeadToEdit(lead);
@@ -220,16 +248,16 @@ export default function CrmPage() {
       await deleteLead(leadToDelete.id);
       toast({ title: "Lead Deleted", description: `${leadToDelete.clientName} has been removed. This also removes associated comments/follow-ups.` });
       setSelectedLeadIds(prevIds => prevIds.filter(id => id !== leadToDelete.id));
-      fetchData();
+      // Data will refresh via listener
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete lead.", variant: "destructive" });
-      fetchData();
+      // Data will refresh via listener if error was transient or backend corrected
     } finally {
       setIsDeleting(false);
       setIsDeleteConfirmOpen(false);
       setLeadToDelete(null);
     }
-  }, [leadToDelete, toast, fetchData]);
+  }, [leadToDelete, toast]);
 
  const handleStatusChange = useCallback(async (leadId: string, newStatus: LeadStatus) => {
     if (!currentUser) return;
@@ -237,14 +265,14 @@ export default function CrmPage() {
     try {
       await updateLead(leadId, { status: newStatus, lastContactDate: new Date().toISOString(), lastContactBy: currentUser.id }, currentUser.id);
       toast({ title: "Status Updated", description: `Lead status changed to ${newStatus}.` });
-      fetchData();
+      // Data will refresh via listener
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status.", variant: "destructive" });
-      fetchData();
+      // Data will refresh via listener
     } finally {
       setUpdatingStatusLeadId(null);
     }
-  }, [currentUser, toast, fetchData]);
+  }, [currentUser, toast]);
 
   const handleMoveColumn = useCallback((colKeyToMove: string, direction: 'up' | 'down') => {
     setOrderedColumns(currentColumns => {
@@ -305,7 +333,6 @@ export default function CrmPage() {
       toast({ title: "No Leads Selected", description: "Please select leads to delete.", variant: "destructive"});
       return;
     }
-    // Check if any selected leads are from the "Customers" tab AND the user is not CEO
     const hasCustomerLeadSelectedByNonCeo = selectedLeadIds.some(id => {
         const lead = allLeads.find(l => l.id === id);
         return lead && lead.status === "Customer" && currentUser?.email !== CEO_EMAIL;
@@ -325,15 +352,15 @@ export default function CrmPage() {
       await deleteMultipleLeadsFromDB(selectedLeadIds);
       toast({ title: "Leads Deleted", description: `${selectedLeadIds.length} lead(s) have been removed. This also removes associated comments/follow-ups.`});
       setSelectedLeadIds([]);
-      fetchData();
+      // Data will refresh via listener
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete selected leads.", variant: "destructive"});
-      fetchData();
+      // Data will refresh via listener
     } finally {
       setIsBulkDeleting(false);
       setIsBulkDeleteConfirmOpen(false);
     }
-  }, [selectedLeadIds, toast, fetchData]);
+  }, [selectedLeadIds, toast]);
 
   const handleBulkStatusUpdate = useCallback(async (newStatus: LeadStatus) => {
     if (selectedLeadIds.length === 0) {
@@ -346,16 +373,16 @@ export default function CrmPage() {
     try {
       await updateMultipleLeadsStatus(selectedLeadIds, newStatus, currentUser.id);
       toast({ title: "Status Updated", description: `${selectedLeadIds.length} lead(s) status updated to ${newStatus}.`});
-      fetchData();
       setSelectedLeadIds([]);
+      // Data will refresh via listener
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update status for selected leads.", variant: "destructive"});
-      fetchData();
       setSelectedLeadIds([]);
+      // Data will refresh via listener
     } finally {
       setIsBulkUpdatingStatus(false);
     }
-  }, [selectedLeadIds, currentUser, toast, fetchData]);
+  }, [selectedLeadIds, currentUser, toast]);
 
   const handleViewLeadComments = useCallback((lead: Lead) => {
     setLeadForComments(lead);
@@ -514,7 +541,7 @@ export default function CrmPage() {
       default:
         return '-';
     }
-  }, [selectedLeadIds, handleSelectLead, handleViewLeadComments, projectMap, handleStatusChange, updatingStatusLeadId, allSystemUsers, currentUser, handleOpenEditDialog, handleOpenDeleteDialog, handleOpenCreateProjectForLeadDialog, canCurrentUserCreateProject]);
+  }, [selectedLeadIds, handleSelectLead, handleViewLeadComments, projectMap, handleStatusChange, updatingStatusLeadId, allSystemUsers, currentUser]);
 
   const displayedColumns = orderedColumns.filter(col => visibleColumns[col.key] || col.alwaysVisible);
 
@@ -954,7 +981,7 @@ export default function CrmPage() {
           onClose={() => {
             setIsLeadCommentsDialogOpen(false);
             setLeadForComments(null);
-            fetchData();
+            // Data refreshes via listener
           }}
           lead={leadForComments}
           currentUser={currentUser}

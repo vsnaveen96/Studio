@@ -10,9 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Loader2, UserCircle, Lock, Image as ImageIcon } from "lucide-react";
+import { Loader2, UserCircle, Lock, Image as ImageIcon, KeyRound } from "lucide-react";
 import { auth, db } from "@/lib/firebase"; 
-import { updatePassword as firebaseUpdatePassword } from "firebase/auth";
+import { updatePassword as firebaseUpdatePassword, EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
 import { ref as dbRef, update as updateRtdb } from "firebase/database"; 
 import type { User as AppUser } from "@/types";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -25,6 +25,7 @@ export default function ProfilePage() {
   const { toast } = useToast();
 
   const [name, setName] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [photo, setPhoto] = useState<string | null>(null); 
@@ -69,7 +70,6 @@ export default function ProfilePage() {
             duration: Infinity, 
           });
           setPhoto(null);
-          // Revert preview to current user's avatar if upload fails or is too large
           setPhotoPreview(currentUser?.avatarUrl || null); 
           setStagedDataAiHint(currentUser?.dataAiHint);
         } else {
@@ -106,14 +106,12 @@ export default function ProfilePage() {
       
       setCurrentUser(updatedUserForContext); 
       if (!photo) {
-        // If photo wasn't updated, but name might have, ensure preview/hint reset to current (possibly new name but old photo)
         setPhotoPreview(updatedUserForContext.avatarUrl || null); 
         setStagedDataAiHint(updatedUserForContext.dataAiHint);
       } else {
-        // If photo was updated, staged hint is already 'custom portrait'
         setStagedDataAiHint(updatedUserForContext.dataAiHint);
       }
-      setPhoto(null); // Clear staged photo after successful update
+      setPhoto(null); 
 
       toast({ title: "Profile Updated", description: "Your profile has been successfully updated." });
     } catch (error: any) {
@@ -128,25 +126,42 @@ export default function ProfilePage() {
   };
 
   const handlePasswordChange = async () => {
-    if (!firebaseUser) return;
+    if (!firebaseUser || !firebaseUser.email) {
+        toast({ title: "Error", description: "User information not available for password change.", variant: "destructive"});
+        return;
+    }
+    if (!currentPassword) {
+        toast({ title: "Current Password Required", description: "Please enter your current password.", variant: "destructive" });
+        return;
+    }
     if (newPassword !== confirmPassword) {
       toast({ title: "Password Mismatch", description: "New passwords do not match.", variant: "destructive" });
       return;
     }
     if (newPassword.length < 6) {
-        toast({ title: "Password Too Short", description: "Password must be at least 6 characters long.", variant: "destructive" });
+        toast({ title: "Password Too Short", description: "New password must be at least 6 characters long.", variant: "destructive" });
         return;
     }
 
     setIsPasswordLoading(true);
     try {
+      const credential = EmailAuthProvider.credential(firebaseUser.email, currentPassword);
+      await reauthenticateWithCredential(firebaseUser, credential);
+      
       await firebaseUpdatePassword(firebaseUser, newPassword);
       toast({ title: "Password Updated", description: "Your password has been changed successfully." });
+      setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (error: any) {
       console.error("Password update error:", error);
-      if (error.code === 'auth/requires-recent-login') {
+      if (error.code === 'auth/wrong-password') {
+         toast({
+          title: "Incorrect Current Password",
+          description: "The current password you entered is incorrect. Please try again.",
+          variant: "destructive",
+        });
+      } else if (error.code === 'auth/requires-recent-login') {
          toast({
           title: "Re-authentication Required",
           description: "For security, please log out and log back in before changing your password.",
@@ -223,9 +238,13 @@ export default function ProfilePage() {
                 <Lock className="h-5 w-5 text-primary" />
                 <h3 className="text-lg font-semibold">Change Password</h3>
             </div>
-            <p className="text-sm text-muted-foreground">Enter a new password below. It must be at least 6 characters long.</p>
+            <p className="text-sm text-muted-foreground">Enter your current password, then your new password (min 6 characters).</p>
           </div>
-
+          
+          <div className="space-y-2">
+            <Label htmlFor="currentPassword">Current Password</Label>
+            <PasswordInput id="currentPassword" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Enter your current password" disabled={isPasswordLoading}/>
+          </div>
           <div className="space-y-2">
             <Label htmlFor="newPassword">New Password</Label>
             <PasswordInput id="newPassword" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Enter new password" disabled={isPasswordLoading}/>
@@ -236,7 +255,7 @@ export default function ProfilePage() {
           </div>
         </CardContent>
         <CardFooter>
-          <Button onClick={handlePasswordChange} disabled={isPasswordLoading || !newPassword || !confirmPassword} className="w-full sm:w-auto">
+          <Button onClick={handlePasswordChange} disabled={isPasswordLoading || !currentPassword || !newPassword || !confirmPassword} className="w-full sm:w-auto">
             {isPasswordLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Change Password
           </Button>
