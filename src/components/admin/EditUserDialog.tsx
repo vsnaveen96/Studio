@@ -29,11 +29,11 @@ interface EditUserDialogProps {
 export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpdated }: EditUserDialogProps) {
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [isFormDirty, setIsFormDirty] = useState(false); // For dirty check
+  const [isFormDirty, setIsFormDirty] = useState(false); 
   const { toast } = useToast();
 
   useEffect(() => {
-    if (isOpen && userToEdit) { // Reset dirty state when dialog opens or user data changes
+    if (isOpen && userToEdit) { 
       setName(userToEdit.name);
       setIsFormDirty(false);
     }
@@ -56,7 +56,7 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
       if (updatedUser) {
         onUserUpdated(updatedUser);
         toast({ title: "User Updated", description: `${updatedUser.name}'s information has been updated.` });
-        closeAndResetDialog(false); // Pass false as form is no longer dirty
+        internalCloseAndResetDialog(false); 
       } else {
         toast({ title: "Update Failed", description: "Could not update user information.", variant: "destructive" });
       }
@@ -67,20 +67,16 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
     }
   };
 
-  const closeAndResetDialog = (markDirty = false) => {
+  const internalCloseAndResetDialog = (markDirty = false) => {
     setIsFormDirty(markDirty);
     onClose();
-    // State reset is handled by useEffect on isOpen and userToEdit change
   };
 
   const handleOpenChange = (openStatus: boolean) => {
     if (!openStatus) {
-      if (isFormDirty && !isLoading) {
-        // onInteractOutside will handle toast
-      } else {
-        closeAndResetDialog();
-      }
+      internalCloseAndResetDialog();
     }
+    // If opening, useEffect will set state based on isOpen and userToEdit
   };
 
   if (!userToEdit) return null;
@@ -134,7 +130,7 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
             </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => closeAndResetDialog(false)} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => internalCloseAndResetDialog(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
@@ -150,5 +146,3 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
     </Dialog>
   );
 }
-
-    

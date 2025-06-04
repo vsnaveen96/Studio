@@ -57,6 +57,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   useEffect(() => {
     async function loadInitialData() {
       if (open && currentUser) {
+        setIsFormDirty(false);
         setIsLoadingUsers(true);
         try {
           let users = await getUsers();
@@ -88,8 +89,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         }
       }
     }
-    if (open) { // Only load when dialog is truly opening
-      setIsFormDirty(false); // Reset dirty state
+    if (open) {
       loadInitialData();
     }
   }, [open, currentUser, toast, showLinkToCrmOption, group.name]);
@@ -119,7 +119,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   };
 
 
-  const resetFormAndClose = (markDirty = false) => {
+  const internalResetAndClose = (markDirty = false) => {
     setProjectName("");
     setDescription("");
     setDueDate(undefined);
@@ -164,7 +164,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         }
       }
 
-      resetFormAndClose(false);
+      internalResetAndClose(false);
     } catch (error:any) {
       toast({ title: "Error", description: error.message || "Failed to create project.", variant: "destructive" });
     } finally {
@@ -174,15 +174,10 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   
   const handleOpenChange = (isOpenState: boolean) => {
     if (!isOpenState) {
-      if (isFormDirty && !isLoading) {
-        // If form is dirty and not submitting, onInteractOutside will handle toast.
-        // Let the default Radix behavior try to close, onInteractOutside will catch it.
-      } else {
-        resetFormAndClose(); // If not dirty, or submitting, allow close and reset
-      }
+      internalResetAndClose();
     } else {
-      setOpen(true); // Handles opening the dialog
-      setIsFormDirty(false); // Explicitly reset dirty state on open
+      setOpen(true); 
+      setIsFormDirty(false); 
     }
   };
 
@@ -333,7 +328,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => resetFormAndClose(false)} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => internalResetAndClose(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
@@ -349,4 +344,3 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
     </Dialog>
   );
 }
-

@@ -114,21 +114,19 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
 
     if (isOpen) {
         fetchSaraswateProjects();
-    } else {
-      // Reset form when dialog is closed, even if not submitted
-      reset({
-        clientName: "",
-        companyName: "",
-        roleDesignation: "",
-        email: "",
-        phone: "",
-        address: "",
-        projectIds: [],
-        country: "",
-        notes: "",
-        status: "Lead",
-        lastContactDate: null,
-      });
+         reset({ // Ensure form is reset when opening
+            clientName: "",
+            companyName: "",
+            roleDesignation: "",
+            email: "",
+            phone: "",
+            address: "",
+            projectIds: [],
+            country: "",
+            notes: "",
+            status: "Lead",
+            lastContactDate: null,
+          });
     }
   }, [isOpen, toast, reset]);
 
@@ -152,7 +150,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
       await addLead(leadPayload, currentUser.id);
       toast({ title: "Lead Added", description: `${data.clientName} has been added to your leads.` });
       onLeadAdded();
-      resetFormAndClose();
+      internalResetAndClose();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to add lead.", variant: "destructive" });
     } finally {
@@ -160,8 +158,20 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
     }
   };
 
-  const resetFormAndClose = () => {
-    reset();
+  const internalResetAndClose = () => {
+    reset({
+        clientName: "",
+        companyName: "",
+        roleDesignation: "",
+        email: "",
+        phone: "",
+        address: "",
+        projectIds: [],
+        country: "",
+        notes: "",
+        status: "Lead",
+        lastContactDate: null,
+      });
     setSaraswateProjects([]);
     setIsDatePickerOpen(false);
     onClose();
@@ -178,37 +188,16 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
   return (
     <Dialog 
       open={isOpen} 
-      onOpenChange={(open) => {
-        if (!open) { // If attempting to close
-          if (isDirty) {
-            // If form is dirty, do nothing on onOpenChange for now.
-            // onInteractOutside will handle preventing closure.
-            // The 'X' button will still call this, so user can still close dirty form with 'X'.
-          } else {
-            resetFormAndClose(); // If not dirty, standard close procedure
-          }
-        } else {
-           // Dialog is opening
-           reset({ // Ensure form is reset when opening
-            clientName: "",
-            companyName: "",
-            roleDesignation: "",
-            email: "",
-            phone: "",
-            address: "",
-            projectIds: [],
-            country: "",
-            notes: "",
-            status: "Lead",
-            lastContactDate: null,
-          });
+      onOpenChange={(openStatus) => {
+        if (!openStatus) {
+            internalResetAndClose();
         }
       }}
     >
       <DialogContent 
         className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl"
         onInteractOutside={(event) => {
-          if (isDirty) {
+          if (isDirty && !isSubmitting) {
             event.preventDefault();
             toast({
               title: "Unsaved Changes",
@@ -402,7 +391,7 @@ export function AddLeadDialog({ isOpen, onClose, onLeadAdded, currentUser }: Add
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isSubmitting}>
+          <Button type="button" variant="outline" onClick={internalResetAndClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" form="add-lead-form" disabled={isSubmitting}>

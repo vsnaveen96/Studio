@@ -43,7 +43,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
   const [availableUsersForDropdown, setAvailableUsersForDropdown] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isFormDirty, setIsFormDirty] = useState(false); // Added for dirty check
+  const [isFormDirty, setIsFormDirty] = useState(false); 
   const { toast } = useToast();
 
   const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
@@ -53,7 +53,9 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
       const currentProjectCols = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
       const effectiveInitialColumnId = initialColumnId || (currentProjectCols.length > 0 ? currentProjectCols[0].id : undefined);
       setSelectedColumnId(effectiveInitialColumnId);
-      setIsFormDirty(false); // Reset dirty state on open
+      setIsFormDirty(false);
+
+      console.log("[CreateTaskDialog USEEFFECT ON OPEN] currentPhaseId PROP:", currentPhaseId, "Type:", typeof currentPhaseId);
 
       setIsLoadingUsers(true);
       getUsers()
@@ -100,6 +102,8 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     setIsLoading(true);
 
     const phaseIdToSendToAddTask = currentPhaseId; 
+    console.log("[CreateTaskDialog handleSubmit] Value of currentPhaseId prop at submit time:", currentPhaseId);
+    console.log("[CreateTaskDialog handleSubmit] Value being sent as phaseId to addTask:", phaseIdToSendToAddTask);
 
     try {
       const newTask = await addTask(
@@ -116,7 +120,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
       }
       const columnName = projectColumns.find(c => c.id === selectedColumnId)?.name || "the board";
       toast({ title: "Task Created", description: `Task "${newTask.title}" added to ${columnName}.` });
-      resetFormAndClose(false); // Pass false as form is no longer dirty
+      internalResetAndClose(false); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create task.", variant: "destructive" });
     } finally {
@@ -124,7 +128,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     }
   };
 
-  const resetFormAndClose = (markDirty = false) => {
+  const internalResetAndClose = (markDirty = false) => {
     setTitle("");
     setDescription("");
     setAssignedTo(undefined);
@@ -140,17 +144,14 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
 
   const handleOpenChange = (isOpenState: boolean) => {
     if (!isOpenState) {
-      if (isFormDirty && !isLoading) {
-        // onInteractOutside will handle toast
-      } else {
-        resetFormAndClose();
-      }
+      internalResetAndClose();
     } else {
       setOpen(true);
-      setIsFormDirty(false); // Reset on open
+      setIsFormDirty(false); 
     }
   };
-
+  
+  console.log("[CreateTaskDialog RENDER START] currentPhaseId PROP RECEIVED:", currentPhaseId);
   const phaseNameForTitle = currentPhaseId && project.phases?.find(p => p.id === currentPhaseId)?.name;
 
   return (
@@ -282,7 +283,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => resetFormAndClose(false)} disabled={isLoading || isLoadingUsers}>
+          <Button type="button" variant="outline" onClick={() => internalResetAndClose(false)} disabled={isLoading || isLoadingUsers}>
             Cancel
           </Button>
           <Button
@@ -298,5 +299,3 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     </Dialog>
   );
 }
-
-    

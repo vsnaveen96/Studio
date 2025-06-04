@@ -45,20 +45,20 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   const [allUsers, setAllUsers] = useState<User[]>([]);
 
   useEffect(() => {
-    if (isOpen && currentUser) {
-      getUsers().then(users => {
-        const filteredUsers = users.filter(u => u.id !== currentUser.id);
-        setAllUsers(filteredUsers);
-      }).catch(err => {
-        console.error("Failed to fetch users for mentions:", err);
-        toast({ title: "Error", description: "Could not load users for mentions.", variant: "destructive" });
-      });
+    if (isOpen) {
+      setIsFormDirty(false);
+      setNewCommentText(""); 
+      if (currentUser) {
+        getUsers().then(users => {
+          const filteredUsers = users.filter(u => u.id !== currentUser.id);
+          setAllUsers(filteredUsers);
+        }).catch(err => {
+          console.error("Failed to fetch users for mentions:", err);
+          toast({ title: "Error", description: "Could not load users for mentions.", variant: "destructive" });
+        });
+      }
     } else {
       setAllUsers([]);
-    }
-    if (!isOpen) { // Reset dirty state when dialog is closed
-      setIsFormDirty(false);
-      setNewCommentText("");
     }
   }, [isOpen, currentUser, toast]);
 
@@ -164,7 +164,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
         newCommentText.trim()
       );
       setNewCommentText("");
-      setIsFormDirty(false); // Reset dirty after successful submission
+      setIsFormDirty(false); 
     } catch (error: any) {
       toast({ title: "Error Adding Comment", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
@@ -172,9 +172,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     }
   };
   
-  const handleDialogClose = () => {
-    // No need to check isFormDirty here, onInteractOutside handles it.
-    // 'X' button or Esc key should close it.
+  const internalHandleDialogClose = () => {
     setNewCommentText("");
     setIsFormDirty(false);
     onClose();
@@ -186,7 +184,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && handleDialogClose()}>
+    <Dialog open={isOpen} onOpenChange={(openStatus) => !openStatus && internalHandleDialogClose()}>
       <DialogContent 
         className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
         onInteractOutside={(event) => {
@@ -287,4 +285,3 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     </Dialog>
   );
 }
-

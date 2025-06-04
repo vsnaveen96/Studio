@@ -36,12 +36,12 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isSending, setIsSending] = useState(false);
-  const [isFormDirty, setIsFormDirty] = useState(false); // For dirty check
+  const [isFormDirty, setIsFormDirty] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
     if (isOpen) {
-      setIsFormDirty(false); // Reset dirty state on open
+      setIsFormDirty(false); 
       if (targetType === "selected") {
         setIsLoadingUsers(true);
         getUsers()
@@ -83,7 +83,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
     try {
       await addAnnouncement(ceoUser, message.trim(), targetType, selectedUserIds);
       toast({ title: "Announcement Sent", description: "Your announcement has been dispatched." });
-      closeAndResetDialog(false); // Pass false as form is no longer dirty
+      internalCloseAndResetDialog(false); 
     } catch (error: any) {
       toast({ title: "Failed to Send", description: error.message || "Could not send announcement.", variant: "destructive" });
     } finally {
@@ -91,7 +91,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
     }
   };
 
-  const closeAndResetDialog = (markDirty = false) => {
+  const internalCloseAndResetDialog = (markDirty = false) => {
     if (isSending) return;
     setMessage("");
     setTargetType("all");
@@ -103,12 +103,9 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
 
   const handleOpenChange = (openStatus: boolean) => {
     if (!openStatus) {
-      if (isFormDirty && !isSending) {
-        // onInteractOutside handles the toast
-      } else {
-        closeAndResetDialog();
-      }
+      internalCloseAndResetDialog();
     }
+    // If opening, useEffect will handle reset
   };
 
 
@@ -205,7 +202,7 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => closeAndResetDialog(false)} disabled={isSending}>
+          <Button type="button" variant="outline" onClick={() => internalCloseAndResetDialog(false)} disabled={isSending}>
             Cancel
           </Button>
           <Button
@@ -225,5 +222,3 @@ export function CreateAnnouncementDialog({ isOpen, onClose, ceoUser }: CreateAnn
     </Dialog>
   );
 }
-
-    

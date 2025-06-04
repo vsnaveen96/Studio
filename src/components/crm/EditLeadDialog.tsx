@@ -91,7 +91,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
   const selectedProjectIds = watch("projectIds") || [];
 
   useEffect(() => {
-    if (lead) {
+    if (isOpen && lead) {
       let processedLastContactDate: Date | null = null;
       if (lead.lastContactDate) {
         if (typeof lead.lastContactDate === 'string') {
@@ -122,7 +122,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         lastContactDate: processedLastContactDate,
       });
     }
-  }, [lead, reset, isOpen]); // Added isOpen to reset form state if dialog reopens with same lead
+  }, [lead, reset, isOpen]);
 
   useEffect(() => {
     const fetchSaraswateProjects = async () => {
@@ -147,20 +147,21 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         setIsLoadingProjects(false);
       }
     };
-
-    fetchSaraswateProjects();
+    if (isOpen) { // Fetch only when opening
+        fetchSaraswateProjects();
+    }
   }, [isOpen, toast]);
 
   const onSubmit = async (data: LeadFormData) => {
     if (!lead) return;
     if (!isDirty) {
         toast({ title: "No Changes", description: "No changes were made to the lead details." });
-        onClose(); // onClose will now call handleDialogClose which resets form state
+        internalHandleDialogClose(); 
         return;
     }
     setIsSubmitting(true);
     try {
-      const leadUpdates: Partial<Omit<Lead, "id" | "createdAt">> = {
+      const leadUpdates: Partial<Omit<Lead, "id" | "createdAt'">> = {
         ...data,
         projectIds: data.projectIds || [],
         lastContactDate: data.lastContactDate ? data.lastContactDate.toISOString() : null,
@@ -175,7 +176,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
       await updateLead(lead.id, leadUpdates, currentUser.id);
       toast({ title: "Lead Updated", description: `${data.clientName}'s details have been updated.` });
       onLeadUpdated();
-      handleDialogClose(false); // Pass false as form is no longer dirty after successful submit
+      internalHandleDialogClose(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update lead.", variant: "destructive" });
     } finally {
@@ -183,13 +184,24 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
     }
   };
 
-  const handleDialogClose = (wasManuallyClosedOrCancelled = true) => {
+  const internalHandleDialogClose = () => {
     if (isSubmitting) return;
-    // Reset logic is handled by useEffect when lead changes or isOpen changes
-    // This ensures form state is correctly re-initialized if the same dialog is reopened.
+    reset({ // Reset form to its initial state or based on current lead if it hasn't changed
+      clientName: lead?.clientName || "",
+      companyName: lead?.companyName || "",
+      roleDesignation: lead?.roleDesignation || "",
+      email: lead?.email || "",
+      phone: lead?.phone || "",
+      address: lead?.address || "",
+      projectIds: lead?.projectIds || [],
+      country: lead?.country || "",
+      notes: lead?.notes || "",
+      status: lead?.status || "Lead",
+      lastContactDate: lead?.lastContactDate ? parseISO(lead.lastContactDate) : null,
+    });
     setSaraswateProjects([]);
     setIsDatePickerOpen(false);
-    onClose(); // Call the original onClose prop
+    onClose(); 
   };
 
   const handleProjectSelection = (projectId: string) => {
@@ -206,19 +218,11 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
   return (
     <Dialog 
       open={isOpen} 
-      onOpenChange={(open) => {
-        if (!open) {
-          if (isDirty && !isSubmitting) {
-            // If dirty and not submitting, prevent default close on 'X' or Esc
-            // The onInteractOutside handler will take care of outside clicks.
-            // For 'X'/Esc, user has to explicitly cancel or save.
-            // If you want to prevent 'X'/Esc too, you'd need to show a confirm dialog here.
-            // For now, 'X'/Esc will close and reset if dirty.
-             handleDialogClose();
-          } else {
-            handleDialogClose();
-          }
+      onOpenChange={(openStatus) => {
+        if (!openStatus) {
+            internalHandleDialogClose();
         }
+        // If opening, useEffect with isOpen dependency handles reset
       }}
     >
       <DialogContent 
@@ -413,7 +417,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => handleDialogClose()} disabled={isSubmitting}>
+          <Button type="button" variant="outline" onClick={internalHandleDialogClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" form="edit-lead-form" disabled={isSubmitting || !isDirty}>
@@ -425,4 +429,3 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
     </Dialog>
   );
 }
-

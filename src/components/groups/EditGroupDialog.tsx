@@ -38,11 +38,11 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isFormDirty, setIsFormDirty] = useState(false); // For dirty check
+  const [isFormDirty, setIsFormDirty] = useState(false); 
   const { toast } = useToast();
 
   useEffect(() => {
-    if (isOpen && group) { // Reset dirty state when dialog opens or group data changes
+    if (isOpen && group) { 
       setGroupName(group.name);
       setDescription(group.description || "");
       setMemberAccess(group.memberAccess || "all");
@@ -68,7 +68,9 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
         }
       }
     }
-    loadUsersForSelection();
+    if (isOpen) { // Load users only when dialog is open and relevant mode
+      loadUsersForSelection();
+    }
   }, [isOpen, memberAccess, currentUser, group, toast]);
 
   const handleMemberToggle = (userId: string) => {
@@ -110,7 +112,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
       if (updatedGroup) {
         onGroupUpdated(updatedGroup);
         toast({ title: "Group Updated", description: `Group "${updatedGroup.name}" has been successfully updated.` });
-        closeAndResetDialog(false); // Pass false as form is no longer dirty
+        internalCloseAndResetDialog(false); 
       } else {
         toast({ title: "Update Failed", description: "Could not update group.", variant: "destructive" });
       }
@@ -121,21 +123,18 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
     }
   };
 
-  const closeAndResetDialog = (markDirty = false) => {
+  const internalCloseAndResetDialog = (markDirty = false) => {
     setIsFormDirty(markDirty);
     onClose();
-    // State reset is handled by useEffect on isOpen and group change
   };
-
+  
   const handleOpenChange = (openStatus: boolean) => {
     if (!openStatus) {
-      if (isFormDirty && !isLoading) {
-        // onInteractOutside will handle toast
-      } else {
-        closeAndResetDialog();
-      }
+        internalCloseAndResetDialog();
     }
+    // If opening, useEffect will reset form based on `isOpen` and `group`
   };
+
 
   if (!group) return null;
 
@@ -246,7 +245,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
         </div>
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => closeAndResetDialog(false)} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => internalCloseAndResetDialog(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
@@ -262,5 +261,3 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
     </Dialog>
   );
 }
-
-    

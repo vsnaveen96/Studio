@@ -49,11 +49,11 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
   const [docCategoryAccess, setDocCategoryAccess] = useState<Record<string, UserRole[]>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
-  const [isFormDirty, setIsFormDirty] = useState(false); // For dirty check
+  const [isFormDirty, setIsFormDirty] = useState(false); 
   const { toast } = useToast();
 
   useEffect(() => {
-    if (isOpen && project) { // Reset dirty state when dialog opens or project data changes
+    if (isOpen && project) { 
       setProjectName(project.name);
       setDescription(project.description || "");
       setTeamMembers(project.members || []);
@@ -86,7 +86,9 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         }
       }
     }
-    loadUsers();
+    if (isOpen) { // Load users only when dialog is open
+        loadUsers();
+    }
   }, [isOpen, toast, currentUser, project]);
 
 
@@ -145,7 +147,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
       if (updatedProject) {
         onProjectUpdated(updatedProject);
         toast({ title: "Project Updated", description: `Project "${updatedProject.name}" has been successfully updated.` });
-        closeAndResetDialog(false); // Pass false as form is no longer dirty
+        internalCloseAndResetDialog(false); 
       } else {
         toast({ title: "Update Failed", description: "Could not update project.", variant: "destructive" });
       }
@@ -156,21 +158,17 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     }
   };
 
-  const closeAndResetDialog = (markDirty = false) => {
+  const internalCloseAndResetDialog = (markDirty = false) => {
     setIsDatePickerOpen(false);
     setIsFormDirty(markDirty);
     onClose();
-    // State reset is handled by useEffect on isOpen and project change
   };
   
   const handleOpenChange = (openStatus: boolean) => {
     if (!openStatus) {
-      if (isFormDirty && !isLoading) {
-        // onInteractOutside will handle toast
-      } else {
-        closeAndResetDialog();
-      }
+        internalCloseAndResetDialog();
     }
+    // If opening, useEffect with isOpen and project dependencies handles reset
   };
 
 
@@ -331,7 +329,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => closeAndResetDialog(false)} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => internalCloseAndResetDialog(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
@@ -347,5 +345,3 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     </Dialog>
   );
 }
-
-    

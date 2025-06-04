@@ -96,7 +96,7 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
       );
       onGroupCreated(newGroup);
       toast({ title: "Group Created", description: `Group "${newGroup.name}" has been successfully created.` });
-      resetFormAndClose(false); // Pass false to not set isFormDirty
+      resetFormAndClose(false); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create group.", variant: "destructive" });
     } finally {
@@ -114,16 +114,14 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
     setOpen(false);
   };
 
-  const handleOpenChange = (isOpen: boolean) => {
-    if (!isOpen) {
-      if (isFormDirty) {
-        // Do nothing, onInteractOutside will handle it
-      } else {
-        resetFormAndClose();
-      }
+  const handleOpenChange = (isOpenState: boolean) => {
+    if (!isOpenState) {
+      // If a close is requested (by 'X', Esc, or non-dirty outside click),
+      // then reset and close. onInteractOutside handles dirty outside clicks.
+      resetFormAndClose();
     } else {
       setOpen(true);
-      setIsFormDirty(false); // Reset dirty on open
+      setIsFormDirty(false); 
     }
   };
 
@@ -137,11 +135,11 @@ export function CreateGroupDialog({ onGroupCreated, currentUser }: CreateGroupDi
       <DialogContent 
         className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
         onInteractOutside={(event) => {
-          if (isFormDirty) {
+          if (isFormDirty && !isLoading) {
             event.preventDefault();
             toast({
               title: "Unsaved Changes",
-              description: "Please save or cancel your changes.",
+              description: "Please save or cancel your changes before closing.",
             });
           }
         }}

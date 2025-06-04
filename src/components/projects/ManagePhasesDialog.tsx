@@ -72,7 +72,6 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
   
   const [isInlineFormDirty, setIsInlineFormDirty] = useState(false);
 
-  // State for controlling date pickers within the inline form
   const [isStartDatePickerOpenForForm, setIsStartDatePickerOpenForForm] = useState(false);
   const [isEndDatePickerOpenForForm, setIsEndDatePickerOpenForForm] = useState(false);
 
@@ -87,7 +86,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
       setNewPhaseData(newPhaseInitialState);
       setShowAddForm(false);
       setIsInlineFormDirty(false);
-      setIsStartDatePickerOpenForForm(false); // Reset date picker states
+      setIsStartDatePickerOpenForForm(false); 
       setIsEndDatePickerOpenForForm(false);
     }
   }, [isOpen, project]);
@@ -208,12 +207,29 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
       );
       toast({ title: "Project Phases Updated", description: "Changes to project phases have been saved." });
       onPhasesUpdated();
-      onClose(); 
+      internalOnClose(); 
     } catch (error: any) {
       toast({ title: "Error Saving Phases", description: error.message || "Could not save phase changes.", variant: "destructive" });
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const internalOnClose = () => {
+    // Reset all local states relevant to this dialog
+    setCurrentPhases([]);
+    setInitialPhasesOnOpen([]);
+    setPhaseToEdit(null);
+    setOriginalPhaseBeforeEdit(null);
+    setNewPhaseData(newPhaseInitialState);
+    setShowAddForm(false);
+    setIsInlineFormDirty(false);
+    setIsStartDatePickerOpenForForm(false);
+    setIsEndDatePickerOpenForForm(false);
+    setPhaseToDelete(null);
+    setIsDeleteConfirmOpen(false);
+    setIsSubmitting(false);
+    onClose(); // Call the prop to notify parent
   };
   
   const renderPhaseForm = (data: Omit<ProjectPhase, 'id' | 'order'> | ProjectPhase, isEditing: boolean) => {
@@ -256,7 +272,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
                                 selected={currentData.startDate ? parseISO(currentData.startDate) : undefined}
                                 onSelect={(date) => {
                                     handleInputChange('startDate', date ? date.toISOString() : null);
-                                    setIsStartDatePickerOpenForForm(false); // Close picker on select
+                                    setIsStartDatePickerOpenForForm(false); 
                                 }}
                                 initialFocus
                             />
@@ -278,7 +294,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
                                 selected={currentData.endDate ? parseISO(currentData.endDate) : undefined}
                                 onSelect={(date) => {
                                     handleInputChange('endDate', date ? date.toISOString() : null);
-                                    setIsEndDatePickerOpenForForm(false); // Close picker on select
+                                    setIsEndDatePickerOpenForForm(false); 
                                 }}
                                 initialFocus
                             />
@@ -313,20 +329,16 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     <>
     <Dialog
         open={isOpen}
-        onOpenChange={(open) => {
-            if (!open) {
-                if (isOverallDirty) {
-                     // Toast for dirty state is handled by onInteractOutside
-                } else {
-                    onClose();
-                }
+        onOpenChange={(openStatus) => {
+            if (!openStatus) {
+                internalOnClose();
             }
         }}
     >
       <DialogContent
         className="flex flex-col max-h-[90vh] p-0 sm:max-w-2xl"
         onInteractOutside={(event) => {
-          if (isOverallDirty) {
+          if (isOverallDirty && !isSubmitting) {
             event.preventDefault();
             toast({
               title: "Unsaved Changes",
@@ -384,16 +396,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
         </div>
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => {
-            if (isOverallDirty) {
-                toast({
-                    title: "Unsaved Changes",
-                    description: "Closing will discard unsaved changes in the phase list or active form.",
-                    variant: "default"
-                });
-            }
-            onClose();
-          }} disabled={isSubmitting}>
+          <Button type="button" variant="outline" onClick={internalOnClose} disabled={isSubmitting}>
             Cancel All
           </Button>
           <Button 

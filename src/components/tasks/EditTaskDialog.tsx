@@ -56,7 +56,7 @@ export function EditTaskDialog({
   const [availableUsersForDropdown, setAvailableUsersForDropdown] = useState<User[]>([]);
 
   useEffect(() => {
-    if (initialTask) {
+    if (isOpen && initialTask) {
       setTitle(initialTask.title);
       setDescription(initialTask.description || "");
       setAssignedTo(initialTask.assignedTo || "unassigned");
@@ -71,18 +71,19 @@ export function EditTaskDialog({
       } else {
         setDueDate(undefined);
       }
-      setIsFormDirty(false); // Reset dirty state when task data is loaded
+      setIsFormDirty(false); 
     }
-  }, [initialTask]);
+  }, [initialTask, isOpen]);
 
   useEffect(() => {
-    if (project.members && project.members.length > 0) {
-        const projectMemberUsers = allSystemUsers.filter(u => project.members.includes(u.id));
-        setAvailableUsersForDropdown(projectMemberUsers.length > 0 ? projectMemberUsers : allSystemUsers);
-    } else {
-        setAvailableUsersForDropdown(allSystemUsers);
+    if (isOpen) {
+      if (project.members && project.members.length > 0) {
+          const projectMemberUsers = allSystemUsers.filter(u => project.members.includes(u.id));
+          setAvailableUsersForDropdown(projectMemberUsers.length > 0 ? projectMemberUsers : allSystemUsers);
+      } else {
+          setAvailableUsersForDropdown(allSystemUsers);
+      }
     }
-    setIsFormDirty(false); // Also reset dirty state if users/project context changes
   }, [project, allSystemUsers, isOpen]);
 
 
@@ -123,7 +124,7 @@ export function EditTaskDialog({
       if (updatedTaskData) {
         onTaskUpdated(updatedTaskData);
         toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.` });
-        handleDialogClose(false);
+        internalHandleDialogClose(false);
       } else {
         toast({ title: "Update Failed", description: "Could not update task.", variant: "destructive" });
       }
@@ -134,10 +135,17 @@ export function EditTaskDialog({
     }
   };
 
-  const handleDialogClose = (markDirty = false) => {
+  const internalHandleDialogClose = (markDirty = false) => {
     setIsDatePickerOpen(false);
     setIsFormDirty(markDirty);
     onClose();
+  };
+
+  const handleOpenChange = (openStatus: boolean) => {
+    if (!openStatus) {
+        internalHandleDialogClose();
+    }
+    // If opening, useEffect will set form state based on initialTask and isOpen
   };
 
 
@@ -146,11 +154,7 @@ export function EditTaskDialog({
   return (
     <Dialog 
       open={isOpen} 
-      onOpenChange={(openStatus) => {
-        if (!openStatus) {
-            handleDialogClose(false); // Always reset dirty state on close if not submitting
-        }
-      }}
+      onOpenChange={handleOpenChange}
     >
       <DialogContent 
         className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
@@ -264,7 +268,7 @@ export function EditTaskDialog({
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={() => handleDialogClose(false)} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => internalHandleDialogClose(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
@@ -280,4 +284,3 @@ export function EditTaskDialog({
     </Dialog>
   );
 }
-
