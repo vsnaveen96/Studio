@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { ScrollArea } from "@/components/ui/scroll-area";
+// Removed ScrollArea import as we'll use a simple div for scrolling
 import { useToast } from "@/hooks/use-toast";
 import { editProject } from "@/lib/mock-data";
 import type { Project, User, ProjectPhase, ProjectPhaseStatus } from "@/types";
@@ -30,7 +30,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription as AlertDialogDescInternal, // Renamed to avoid conflict with DialogDescription
+  AlertDialogDescription as AlertDialogDescInternal,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -281,42 +281,21 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     );
   };
 
-  const handleDialogCloseAttempt = () => {
-    if (isOverallDirty) {
-        // Let onInteractOutside handle it if it's an outside click
-        // For 'X' or Escape, the user might expect it to close, so we allow it but they'd lose changes.
-        // Or, we could add a specific confirmation here. For now, aligning with onInteractOutside logic for consistency.
-        // If onOpenChange itself is preventing closure, then we need to ensure onClose is called to reset states.
-        // The current onOpenChange only calls onClose if not dirty.
-    } else {
-        onClose(); // This resets states as intended
-    }
-  };
-
-
   return (
     <>
-    <Dialog 
-        open={isOpen} 
+    <Dialog
+        open={isOpen}
         onOpenChange={(open) => {
-            if (!open) { // If attempting to close
+            if (!open) {
                 if (isOverallDirty) {
-                    // If onInteractOutside didn't prevent it (e.g., user pressed Esc or 'X'),
-                    // we still need to decide if we should truly close and reset.
-                    // For now, the toast from onInteractOutside is the main guard for outside clicks.
-                    // The 'Cancel All' button or saving successfully handles resetting.
-                    // 'X' or Esc will currently close it even if dirty, which might be acceptable for those explicit actions.
-                    // To prevent 'X'/Esc closure if dirty, more complex logic on `onOpenChange` would be needed,
-                    // possibly involving a separate confirmation.
-                    // For now, let's assume onClose is fine to be called if the dialog is actually closing.
-                     onClose(); // Call the original onClose to reset states
+                     // Toast for dirty state is handled by onInteractOutside
                 } else {
-                    onClose(); // If not dirty, standard close procedure
+                    onClose();
                 }
             }
         }}
     >
-      <DialogContent 
+      <DialogContent
         className="flex flex-col max-h-[90vh] p-0 sm:max-w-2xl"
         onInteractOutside={(event) => {
           if (isOverallDirty) {
@@ -335,7 +314,8 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0">
+        {/* Replaced ScrollArea with a div with overflow-y-auto */}
+        <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="p-6 space-y-4">
             {currentPhases.length === 0 && !showAddForm && !phaseToEdit && (
               <p className="text-sm text-muted-foreground text-center py-4">No phases defined yet. Click "Add New Phase" to start.</p>
@@ -374,20 +354,18 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
             )}
 
           </div>
-        </ScrollArea>
+        </div>
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
           <Button type="button" variant="outline" onClick={() => {
             if (isOverallDirty) {
-                // Consider a confirmation dialog here if you want to be very safe
                 toast({
                     title: "Unsaved Changes",
-                    description: "You have unsaved changes. Closing will discard them.",
+                    description: "Closing will discard unsaved changes in the phase list or active form.",
                     variant: "default"
                 });
-                // For now, we will proceed to call onClose which resets state based on isOpen & project effect.
             }
-            onClose(); // Calls the original onClose to reset.
+            onClose();
           }} disabled={isSubmitting}>
             Cancel All
           </Button>
@@ -424,3 +402,4 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     </>
   );
 }
+
