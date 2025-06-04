@@ -54,22 +54,21 @@ interface NavItemSpec {
   label: string;
   icon: React.ElementType;
   key: string;
-  external?: boolean;
+  roles?: UserRole[];
+  ceoOnly?: boolean;
+  crmAccess?: boolean;
 }
 
-const baseNavItems: NavItemSpec[] = [
+const allHeaderItems: NavItemSpec[] = [
+  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard", ceoOnly: true },
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks, key: "my-tasks" },
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban, key: "groups" },
+  { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", crmAccess: true },
+  { href: "/admin/user-management", label: "Users", icon: Users, key: "user-management", ceoOnly: true },
 ];
 
-const crmNavItemSpec: NavItemSpec = { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm" };
-const outlookNavItemSpec: NavItemSpec = {
-  href: "/outlook", // Changed to internal link
-  label: "Outlook",
-  icon: Mail,
-  key: "outlook",
-  external: false, // No longer external
-};
+// Desired order for the header navigation bar
+const headerOrder: string[] = ["dashboard", "my-tasks", "groups", "crm", "user-management"];
 
 
 function UserNav() {
@@ -98,6 +97,8 @@ function UserNav() {
   const ceoDashboardLink = "/admin/dashboard";
   const userManagementLink = "/admin/user-management";
   const siteSettingsLink = "/admin/settings";
+  const outlookUrl = "https://outlook.office.com/mail/";
+
 
   return (
     <DropdownMenu>
@@ -155,12 +156,18 @@ function UserNav() {
          )}
          {canAccessCrm && (
             <DropdownMenuItem asChild>
-              <Link href={crmNavItemSpec.href}>
+              <Link href="/crm"> {/* Adjusted from crmNavItemSpec.href */}
                 <CrmIcon className="mr-2 h-4 w-4" />
-                <span>{crmNavItemSpec.label}</span>
+                <span>CRM</span> {/* Adjusted from crmNavItemSpec.label */}
               </Link>
             </DropdownMenuItem>
          )}
+         <DropdownMenuItem asChild>
+            <a href={outlookUrl} target="_blank" rel="noopener noreferrer">
+                <Mail className="mr-2 h-4 w-4" />
+                <span>Outlook</span>
+            </a>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleLogoutClick}>
           <LogOut className="mr-2 h-4 w-4" />
@@ -406,25 +413,25 @@ export function AppHeader() {
   };
 
   const getNavItemsForHeader = () => {
-    let items: NavItemSpec[] = [];
-    const isCEOHeader = currentUser?.email === CEO_EMAIL;
-    const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager' as UserRole) || isCEOHeader);
+    if (!currentUser) return [];
 
-    if (isCEOHeader) {
-      items.push({ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard" });
-      items.push({ href: "/admin/user-management", label: "Users", icon: Users, key: "user-management" });
-    }
+    const visibleItems: NavItemSpec[] = [];
+    const isUserCEO = currentUser.email === CEO_EMAIL;
+    const canUserAccessCrm = currentUser.roles?.includes('CRM Manager' as UserRole) || isUserCEO;
 
-    items.push(...baseNavItems);
-    items.push(outlookNavItemSpec);
-
-    if (canAccessCrmForNav) {
-        if (!items.some(item => item.key === "crm")) {
-             items.push(crmNavItemSpec);
+    for (const item of allHeaderItems) {
+        if (item.ceoOnly) {
+            if (isUserCEO) visibleItems.push(item);
+        } else if (item.crmAccess) {
+            if (canUserAccessCrm) visibleItems.push(item);
+        } else {
+            visibleItems.push(item);
         }
     }
-    return items;
+    visibleItems.sort((a, b) => headerOrder.indexOf(a.key) - headerOrder.indexOf(b.key));
+    return visibleItems;
   };
+
 
   const navItemsForHeader = getNavItemsForHeader();
 
@@ -460,33 +467,19 @@ export function AppHeader() {
         {currentUser && navItemsForHeader.map(item => {
           const isActive = pathname === item.href || (item.key !== 'dashboard' && item.key !== 'my-tasks' && pathname.startsWith(item.href));
           const commonClassNames = cn(
-              "transition-colors hover:text-foreground pb-0.5", // Added pb-0.5 for spacing with border
+              "transition-colors hover:text-foreground pb-0.5",
               isActive ? "text-foreground font-semibold border-b-2 border-primary" : "text-muted-foreground"
           );
 
-          if (item.external) { // Should not happen for Outlook now, but kept for robustness
-            return (
-              <a
-                key={item.key}
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={commonClassNames}
-              >
-                {item.label}
-              </a>
-            );
-          } else {
-            return (
-              <Link
-                key={item.key}
-                href={item.href}
-                className={commonClassNames}
-              >
-                {item.label}
-              </Link>
-            );
-          }
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              className={commonClassNames}
+            >
+              {item.label}
+            </Link>
+          );
         })}
       </nav>
 
