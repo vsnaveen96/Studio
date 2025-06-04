@@ -17,7 +17,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-// Removed ScrollArea import as we'll use a simple div for scrolling
 import { useToast } from "@/hooks/use-toast";
 import { editProject } from "@/lib/mock-data";
 import type { Project, User, ProjectPhase, ProjectPhaseStatus } from "@/types";
@@ -73,6 +72,11 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
   
   const [isInlineFormDirty, setIsInlineFormDirty] = useState(false);
 
+  // State for controlling date pickers within the inline form
+  const [isStartDatePickerOpenForForm, setIsStartDatePickerOpenForForm] = useState(false);
+  const [isEndDatePickerOpenForForm, setIsEndDatePickerOpenForForm] = useState(false);
+
+
   useEffect(() => {
     if (isOpen && project) {
       const sortedPhases = [...(project.phases || [])].sort((a, b) => a.order - b.order);
@@ -83,6 +87,8 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
       setNewPhaseData(newPhaseInitialState);
       setShowAddForm(false);
       setIsInlineFormDirty(false);
+      setIsStartDatePickerOpenForForm(false); // Reset date picker states
+      setIsEndDatePickerOpenForForm(false);
     }
   }, [isOpen, project]);
 
@@ -127,6 +133,8 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     setNewPhaseData(newPhaseInitialState);
     setShowAddForm(false);
     setIsInlineFormDirty(false);
+    setIsStartDatePickerOpenForForm(false); 
+    setIsEndDatePickerOpenForForm(false);
   };
 
   const handleEditPhase = (phase: ProjectPhase) => {
@@ -135,6 +143,8 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     setNewPhaseData(newPhaseInitialState);
     setShowAddForm(false);
     setIsInlineFormDirty(false);
+    setIsStartDatePickerOpenForForm(false);
+    setIsEndDatePickerOpenForForm(false);
   };
 
   const handleCancelInlineForm = () => {
@@ -145,6 +155,8 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     setShowAddForm(false);
     setNewPhaseData(newPhaseInitialState);
     setIsInlineFormDirty(false);
+    setIsStartDatePickerOpenForForm(false);
+    setIsEndDatePickerOpenForForm(false);
   };
 
 
@@ -231,7 +243,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                     <Label htmlFor={isEditing ? `editPhaseStart-${currentData.id}`: "newPhaseStart"}>Start Date</Label>
-                    <Popover>
+                    <Popover open={isStartDatePickerOpenForForm} onOpenChange={setIsStartDatePickerOpenForForm}>
                         <PopoverTrigger asChild>
                             <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !currentData.startDate && "text-muted-foreground")}>
                                 <CalendarIcon className="mr-2 h-4 w-4" />
@@ -239,13 +251,21 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
                             </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0">
-                            <Calendar mode="single" selected={currentData.startDate ? parseISO(currentData.startDate) : undefined} onSelect={(date) => handleInputChange('startDate', date ? date.toISOString() : null)} initialFocus />
+                            <Calendar
+                                mode="single"
+                                selected={currentData.startDate ? parseISO(currentData.startDate) : undefined}
+                                onSelect={(date) => {
+                                    handleInputChange('startDate', date ? date.toISOString() : null);
+                                    setIsStartDatePickerOpenForForm(false); // Close picker on select
+                                }}
+                                initialFocus
+                            />
                         </PopoverContent>
                     </Popover>
                 </div>
                 <div className="space-y-1.5">
                     <Label htmlFor={isEditing ? `editPhaseEnd-${currentData.id}`: "newPhaseEnd"}>End Date</Label>
-                     <Popover>
+                     <Popover open={isEndDatePickerOpenForForm} onOpenChange={setIsEndDatePickerOpenForForm}>
                         <PopoverTrigger asChild>
                             <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !currentData.endDate && "text-muted-foreground")}>
                                 <CalendarIcon className="mr-2 h-4 w-4" />
@@ -253,7 +273,15 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
                             </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0">
-                            <Calendar mode="single" selected={currentData.endDate ? parseISO(currentData.endDate) : undefined} onSelect={(date) => handleInputChange('endDate', date ? date.toISOString() : null)} initialFocus />
+                            <Calendar
+                                mode="single"
+                                selected={currentData.endDate ? parseISO(currentData.endDate) : undefined}
+                                onSelect={(date) => {
+                                    handleInputChange('endDate', date ? date.toISOString() : null);
+                                    setIsEndDatePickerOpenForForm(false); // Close picker on select
+                                }}
+                                initialFocus
+                            />
                         </PopoverContent>
                     </Popover>
                 </div>
@@ -314,7 +342,6 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
           </DialogDescription>
         </DialogHeader>
 
-        {/* Replaced ScrollArea with a div with overflow-y-auto */}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="p-6 space-y-4">
             {currentPhases.length === 0 && !showAddForm && !phaseToEdit && (
@@ -348,7 +375,7 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
             {showAddForm && !phaseToEdit && renderPhaseForm(newPhaseData, false)}
             
             {!showAddForm && !phaseToEdit && (
-                <Button variant="outline" className="w-full mt-4" onClick={() => { setShowAddForm(true); setNewPhaseData(newPhaseInitialState); setPhaseToEdit(null); setIsInlineFormDirty(false); }}>
+                <Button variant="outline" className="w-full mt-4" onClick={() => { setShowAddForm(true); setNewPhaseData(newPhaseInitialState); setPhaseToEdit(null); setIsInlineFormDirty(false); setIsStartDatePickerOpenForForm(false); setIsEndDatePickerOpenForForm(false); }}>
                     <PlusCircle className="mr-2 h-4 w-4" /> Add New Phase
                 </Button>
             )}
@@ -402,4 +429,3 @@ export function ManagePhasesDialog({ isOpen, onClose, project, currentUser, onPh
     </>
   );
 }
-
