@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -65,10 +65,11 @@ const allHeaderItems: NavItemSpec[] = [
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban, key: "groups" },
   { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", crmAccess: true },
   { href: "/admin/user-management", label: "Users", icon: Users, key: "user-management", ceoOnly: true },
+  { href: "/invoices", label: "Invoices", icon: Receipt, key: "invoices", ceoOnly: true },
 ];
 
 // Desired order for the header navigation bar
-const headerOrder: string[] = ["dashboard", "my-tasks", "groups", "crm", "user-management"];
+const headerOrder: string[] = ["dashboard", "my-tasks", "groups", "crm", "user-management", "invoices"];
 
 
 function UserNav() {
@@ -97,6 +98,7 @@ function UserNav() {
   const ceoDashboardLink = "/admin/dashboard";
   const userManagementLink = "/admin/user-management";
   const siteSettingsLink = "/admin/settings";
+  const invoicesLink = "/invoices";
   const outlookUrl = "https://outlook.office.com/mail/";
 
 
@@ -147,6 +149,14 @@ function UserNav() {
            </DropdownMenuItem>
          )}
          {isCEO && (
+            <DropdownMenuItem asChild>
+              <Link href={invoicesLink}>
+                <Receipt className="mr-2 h-4 w-4" />
+                <span>Invoices</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
+         {isCEO && (
            <DropdownMenuItem asChild>
             <Link href={siteSettingsLink}>
                 <Settings className="mr-2 h-4 w-4" />
@@ -156,9 +166,9 @@ function UserNav() {
          )}
          {canAccessCrm && (
             <DropdownMenuItem asChild>
-              <Link href="/crm"> {/* Adjusted from crmNavItemSpec.href */}
+              <Link href="/crm">
                 <CrmIcon className="mr-2 h-4 w-4" />
-                <span>CRM</span> {/* Adjusted from crmNavItemSpec.label */}
+                <span>CRM</span>
               </Link>
             </DropdownMenuItem>
          )}
