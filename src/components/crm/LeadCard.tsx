@@ -39,6 +39,7 @@ interface LeadCardProps {
   projectMap: Map<string, string>;
   updatingStatusLeadId: string | null;
   canCreateProject: boolean;
+  canDeleteThisLead: boolean; // New prop
 }
 
 const LeadCardComponent: React.FC<LeadCardProps> = ({
@@ -58,6 +59,7 @@ const LeadCardComponent: React.FC<LeadCardProps> = ({
   projectMap,
   updatingStatusLeadId,
   canCreateProject,
+  canDeleteThisLead, // Destructure new prop
 }) => {
   const contactUser = lead.lastContactBy ? allSystemUsers.find(u => u.id === lead.lastContactBy) : null;
 
@@ -123,10 +125,14 @@ const LeadCardComponent: React.FC<LeadCardProps> = ({
                   <FolderPlus className="mr-2 h-4 w-4" /> Create Project
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onDeleteLead(lead)} className="text-destructive focus:text-destructive">
-                <Trash2 className="mr-2 h-4 w-4" /> Delete
-              </DropdownMenuItem>
+              {canDeleteThisLead && ( // Conditionally render delete option
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => onDeleteLead(lead)} className="text-destructive focus:text-destructive">
+                    <Trash2 className="mr-2 h-4 w-4" /> Delete
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

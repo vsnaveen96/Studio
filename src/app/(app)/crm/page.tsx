@@ -305,8 +305,19 @@ export default function CrmPage() {
       toast({ title: "No Leads Selected", description: "Please select leads to delete.", variant: "destructive"});
       return;
     }
+    // Check if any selected leads are from the "Customers" tab AND the user is not CEO
+    const hasCustomerLeadSelectedByNonCeo = selectedLeadIds.some(id => {
+        const lead = allLeads.find(l => l.id === id);
+        return lead && lead.status === "Customer" && currentUser?.email !== CEO_EMAIL;
+    });
+
+    if (hasCustomerLeadSelectedByNonCeo) {
+        toast({ title: "Deletion Restricted", description: "You cannot bulk delete leads that are in 'Customer' status.", variant: "destructive"});
+        return;
+    }
+
     setIsBulkDeleteConfirmOpen(true);
-  }, [selectedLeadIds, toast]);
+  }, [selectedLeadIds, toast, allLeads, currentUser]);
 
   const handleConfirmBulkDelete = useCallback(async () => {
     setIsBulkDeleting(true);
@@ -577,33 +588,38 @@ export default function CrmPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {leadsForTab.map((lead, leadIndex) => (
-                    <TableRow key={lead.id} data-state={selectedLeadIds.includes(lead.id) ? "selected" : ""}>
-                      {displayedColumns.map(colConfig => (
-                        <TableCell key={`${lead.id}-${colConfig.key}`} className={cn(colConfig.cellClassName, colConfig.key === 'select' && "sticky left-0 bg-card z-10")}>
-                          {renderCellContent(lead, colConfig.key, leadIndex, tabKey)}
-                        </TableCell>
-                      ))}
-                      <TableCell className="text-right sticky right-0 bg-card z-10">
-                        <div className="flex items-center justify-end gap-0.5">
-                           <Button variant="ghost" size="icon" onClick={() => handleOpenLeadDetailsDialog(lead)} title="View Lead Details">
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          {canCurrentUserCreateProject && (lead.status === "Customer" || lead.status === "Deal Closed") && (
-                              <Button variant="ghost" size="icon" onClick={() => handleOpenCreateProjectForLeadDialog(lead)} title={`Create Project for ${lead.clientName}`}>
-                                <FolderPlus className="h-4 w-4 text-primary" />
+                  {leadsForTab.map((lead, leadIndex) => {
+                    const canDeleteCurrentLeadInTable = tabKey !== "customers" || (tabKey === "customers" && currentUser?.email === CEO_EMAIL);
+                    return (
+                      <TableRow key={lead.id} data-state={selectedLeadIds.includes(lead.id) ? "selected" : ""}>
+                        {displayedColumns.map(colConfig => (
+                          <TableCell key={`${lead.id}-${colConfig.key}`} className={cn(colConfig.cellClassName, colConfig.key === 'select' && "sticky left-0 bg-card z-10")}>
+                            {renderCellContent(lead, colConfig.key, leadIndex, tabKey)}
+                          </TableCell>
+                        ))}
+                        <TableCell className="text-right sticky right-0 bg-card z-10">
+                          <div className="flex items-center justify-end gap-0.5">
+                            <Button variant="ghost" size="icon" onClick={() => handleOpenLeadDetailsDialog(lead)} title="View Lead Details">
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            {canCurrentUserCreateProject && (lead.status === "Customer" || lead.status === "Deal Closed") && (
+                                <Button variant="ghost" size="icon" onClick={() => handleOpenCreateProjectForLeadDialog(lead)} title={`Create Project for ${lead.clientName}`}>
+                                  <FolderPlus className="h-4 w-4 text-primary" />
+                                </Button>
+                            )}
+                            <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            {canDeleteCurrentLeadInTable && (
+                              <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
+                                <Trash2 className="h-4 w-4" />
                               </Button>
-                          )}
-                          <Button variant="ghost" size="icon" onClick={() => handleOpenEditDialog(lead)} title="Edit Lead">
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(lead)} title="Delete Lead" className="text-destructive hover:text-destructive">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -659,27 +675,31 @@ export default function CrmPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {leadsForTab.map((lead, leadIndex) => (
-                <LeadCard
-                  key={lead.id}
-                  lead={lead}
-                  leadIndex={leadIndex}
-                  currentTabKey={tabKey}
-                  onEditLead={handleOpenEditDialog}
-                  onDeleteLead={handleOpenDeleteDialog}
-                  onViewComments={handleViewLeadComments}
-                  onCreateProjectForLead={handleOpenCreateProjectForLeadDialog}
-                  onViewDetails={handleOpenLeadDetailsDialog}
-                  onStatusChange={handleStatusChange}
-                  isSelected={selectedLeadIds.includes(lead.id)}
-                  onSelectLead={handleSelectLead}
-                  currentUser={currentUser}
-                  allSystemUsers={allSystemUsers}
-                  projectMap={projectMap}
-                  updatingStatusLeadId={updatingStatusLeadId}
-                  canCreateProject={!!canCurrentUserCreateProject}
-                />
-              ))}
+              {leadsForTab.map((lead, leadIndex) => {
+                const canDeleteThisLeadInCard = tabKey !== "customers" || (tabKey === "customers" && currentUser?.email === CEO_EMAIL);
+                return (
+                  <LeadCard
+                    key={lead.id}
+                    lead={lead}
+                    leadIndex={leadIndex}
+                    currentTabKey={tabKey}
+                    onEditLead={handleOpenEditDialog}
+                    onDeleteLead={handleOpenDeleteDialog}
+                    onViewComments={handleViewLeadComments}
+                    onCreateProjectForLead={handleOpenCreateProjectForLeadDialog}
+                    onViewDetails={handleOpenLeadDetailsDialog}
+                    onStatusChange={handleStatusChange}
+                    isSelected={selectedLeadIds.includes(lead.id)}
+                    onSelectLead={handleSelectLead}
+                    currentUser={currentUser}
+                    allSystemUsers={allSystemUsers}
+                    projectMap={projectMap}
+                    updatingStatusLeadId={updatingStatusLeadId}
+                    canCreateProject={!!canCurrentUserCreateProject}
+                    canDeleteThisLead={canDeleteThisLeadInCard}
+                  />
+                );
+              })}
             </div>
           )}
         </CardContent>
