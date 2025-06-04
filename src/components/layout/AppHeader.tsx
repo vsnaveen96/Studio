@@ -39,13 +39,13 @@ import {
   dismissAllUserNotifications,
   dismissCeoNewUserRegistrationNotification,
   dismissAllCeoNewUserRegistrationNotifications,
-  sendUserNotification, 
-  getTasksByUserId,     
-  getAllProjects,  
-  recordLogout,     
+  sendUserNotification,
+  getTasksByUserId,
+  getAllProjects,
+  recordLogout,
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
-import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns"; 
+import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -79,7 +79,7 @@ function UserNav() {
 
   const handleLogoutClick = async () => {
     if (currentUser) {
-      await recordLogout(currentUser.id); 
+      await recordLogout(currentUser.id);
     }
     try {
       await signOut(auth);
@@ -94,10 +94,10 @@ function UserNav() {
 
   const canAccessCrm = currentUser.roles?.includes('CRM Manager' as UserRole) || currentUser.email === CEO_EMAIL;
   const isCEO = currentUser.email === CEO_EMAIL;
-  
+
   const ceoDashboardLink = "/admin/dashboard";
   const userManagementLink = "/admin/user-management";
-  // const siteSettingsLink = "/admin/settings"; // Settings link removed
+  const siteSettingsLink = "/admin/settings";
 
   return (
     <DropdownMenu>
@@ -145,8 +145,7 @@ function UserNav() {
             </Link>
            </DropdownMenuItem>
          )}
-         {/* Settings link removed from UserNav
-         {isCEO && ( 
+         {isCEO && (
            <DropdownMenuItem asChild>
             <Link href={siteSettingsLink}>
                 <Settings className="mr-2 h-4 w-4" />
@@ -154,7 +153,6 @@ function UserNav() {
             </Link>
            </DropdownMenuItem>
          )}
-         */}
          {canAccessCrm && (
             <DropdownMenuItem asChild>
               <Link href={crmNavItemSpec.href}>
@@ -188,11 +186,11 @@ export function AppHeader() {
   const [isViewNotificationDialogOpen, setIsViewNotificationDialogOpen] = useState(false);
   const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null);
   const [isNotificationDropdownOpen, setIsNotificationDropdownOpen] = useState(false);
-  
+
   const prevUnreadCountRef = useRef(0);
 
   const isCEO = currentUser?.email === CEO_EMAIL;
-  
+
   useEffect(() => {
     if (isCEO && currentUser) {
       const notificationsRef = dbRef(db, 'notifications/ceo_new_users');
@@ -202,16 +200,16 @@ export function AppHeader() {
           ? Object.keys(data).map(key => {
               const serverData = data[key] as any; // Use 'any' or define a more specific server type
               return {
-                id: key, 
+                id: key,
                 type: 'new_user_registration',
                 title: "New User Registered",
                 messageSnippet: `${serverData.newUserName || serverData.name || 'Unknown User'} (${serverData.newUserEmail || serverData.email || 'No email'}) has registered.`,
                 timestamp: serverData.timestamp,
-                isRead: false, 
-                newUserId: serverData.newUserId || serverData.userId, 
+                isRead: false,
+                newUserId: serverData.newUserId || serverData.userId,
                 newUserEmail: serverData.newUserEmail || serverData.email,
                 newUserName: serverData.newUserName || serverData.name,
-                navigateTo: `/admin/user-management`, 
+                navigateTo: `/admin/user-management`,
               } as AppUserNotification;
             }).sort((a, b) => b.timestamp - a.timestamp)
           : [];
@@ -219,7 +217,7 @@ export function AppHeader() {
       });
       return () => off(notificationsRef, 'value', listener);
     } else {
-      setCeoNewUserRegNotifications([]); 
+      setCeoNewUserRegNotifications([]);
     }
   }, [isCEO, currentUser]);
 
@@ -238,7 +236,7 @@ export function AppHeader() {
       });
       return () => off(userNotificationsRef, 'value', listener);
     } else {
-      setUserSpecificNotifications([]); 
+      setUserSpecificNotifications([]);
     }
   }, [currentUser]);
 
@@ -248,7 +246,7 @@ export function AppHeader() {
 
     if (isCEO) {
       allNotifications = [...allNotifications, ...ceoNewUserRegNotifications];
-      currentTotalUnread += ceoNewUserRegNotifications.length; 
+      currentTotalUnread += ceoNewUserRegNotifications.length;
     }
 
     allNotifications = [...allNotifications, ...userSpecificNotifications];
@@ -260,7 +258,7 @@ export function AppHeader() {
 
     allNotifications.sort((a, b) => b.timestamp - a.timestamp);
     setCombinedNotifications(allNotifications);
-    
+
     const newBadgeUnreadCount = currentTotalUnread > 99 ? 99 : currentTotalUnread;
 
     if (newBadgeUnreadCount > prevUnreadCountRef.current && siteSettings?.globalNotificationToneDataUri && !loadingSettings) {
@@ -271,9 +269,9 @@ export function AppHeader() {
         console.warn("Error creating Audio object for notification tone:", e);
       }
     }
-    
+
     setUnreadCount(newBadgeUnreadCount);
-    prevUnreadCountRef.current = newBadgeUnreadCount; 
+    prevUnreadCountRef.current = newBadgeUnreadCount;
 
   }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings, loadingSettings]);
 
@@ -282,7 +280,7 @@ export function AppHeader() {
 
     const taskOverdueSetting = siteSettings.notificationSettings?.find(s => s.type === 'task_overdue');
     const canReceiveOverdue = taskOverdueSetting?.allowedRoles.some(role => currentUser.roles?.includes(role as UserRole));
-    
+
     if (!canReceiveOverdue) {
       return;
     }
@@ -293,7 +291,7 @@ export function AppHeader() {
     if (sessionStorage.getItem(overdueCheckKey)) {
       return;
     }
-    
+
     Promise.all([getTasksByUserId(currentUser.id), getAllProjects()])
       .then(([tasks, projects]) => {
         const today = startOfDay(new Date());
@@ -308,7 +306,7 @@ export function AppHeader() {
           if (task.dueDate && task.columnId !== completedColumnId) {
             try {
               const taskDueDate = startOfDay(parseISO(task.dueDate));
-              if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) { 
+              if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
                 const overdueTaskNotifKey = `overdueNotifSent_${task.id}_${todayString}`;
                 if (!sessionStorage.getItem(overdueTaskNotifKey)) {
                   sendUserNotification(currentUser.id, {
@@ -327,7 +325,7 @@ export function AppHeader() {
             }
           }
         });
-        sessionStorage.setItem(overdueCheckKey, 'true'); 
+        sessionStorage.setItem(overdueCheckKey, 'true');
       })
       .catch(error => {
         console.error("Error fetching data for overdue check:", error);
@@ -379,7 +377,7 @@ export function AppHeader() {
     try {
       const generalNotificationsToDismiss = combinedNotifications.filter(n => n.type !== 'new_user_registration');
       if (generalNotificationsToDismiss.length > 0) {
-        await dismissAllUserNotifications(currentUser.id); 
+        await dismissAllUserNotifications(currentUser.id);
         toast({ title: "All General Notifications Cleared"});
       } else {
         toast({ title: "No General Notifications", description: "There are no general notifications to clear."});
@@ -409,21 +407,20 @@ export function AppHeader() {
 
   const getNavItemsForHeader = () => {
     let items: NavItemSpec[] = [];
-    const isCEO = currentUser?.email === CEO_EMAIL;
-    const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager' as UserRole) || isCEO);
+    const isCEOHeader = currentUser?.email === CEO_EMAIL;
+    const canAccessCrmForNav = currentUser && (currentUser.roles?.includes('CRM Manager' as UserRole) || isCEOHeader);
 
-    if (isCEO) {
+    if (isCEOHeader) {
       items.push({ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard" });
       items.push({ href: "/admin/user-management", label: "Users", icon: Users, key: "user-management" });
-      // Settings link removed from here
-      // items.push({ href: "/admin/settings", label: "Settings", icon: Settings, key: "site-settings" });
+      // "Settings" is not a main header item, but available in UserNav for CEO
     }
 
     items.push(...baseNavItems);
     items.push(outlookNavItemSpec); // Add Outlook for all users
 
     if (canAccessCrmForNav) {
-        if (!items.some(item => item.key === "crm")) { 
+        if (!items.some(item => item.key === "crm")) {
              items.push(crmNavItemSpec);
         }
     }
@@ -437,7 +434,7 @@ export function AppHeader() {
       case 'announcement':
         return <Megaphone className="h-4 w-4 mr-1.5 text-primary" />;
       case 'new_user_registration':
-        return <Users className="h-4 w-4 mr-1.5 text-green-600" />; 
+        return <Users className="h-4 w-4 mr-1.5 text-green-600" />;
       case 'project_assignment':
         return <MailWarning className="h-4 w-4 mr-1.5 text-blue-500" />;
       case 'task_assignment':
@@ -459,7 +456,7 @@ export function AppHeader() {
   return (
     <>
     <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 shadow-sm">
-      <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-4 md:text-sm lg:gap-5"> 
+      <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-4 md:text-sm lg:gap-5">
         <AppLogo />
         {currentUser && navItemsForHeader.map(item => {
           const isExternal = item.external || item.href.startsWith('http');
@@ -493,7 +490,7 @@ export function AppHeader() {
           }
         })}
       </nav>
-      
+
       <div className="md:hidden">
          <AppLogo />
       </div>
@@ -538,17 +535,17 @@ export function AppHeader() {
                   <DropdownMenuGroup className="max-h-72 overflow-y-auto">
                   {combinedNotifications.map(notification => (
                     <DropdownMenuItem
-                      key={notification.id + (notification.type === 'new_user_registration' && notification.newUserId ? notification.newUserId : '')} 
+                      key={notification.id + (notification.type === 'new_user_registration' && notification.newUserId ? notification.newUserId : '')}
                       className={cn(
                         "flex justify-between items-start pr-2 cursor-pointer focus:bg-accent/50 data-[highlighted]:bg-accent/50",
                         !notification.isRead && notification.type !== 'new_user_registration' && "bg-primary/5 font-medium"
                       )}
                       onSelect={(e) => {
-                        e.preventDefault(); 
+                        e.preventDefault();
                         handleNotificationItemClick(notification);
                       }}
                     >
-                      <div className="flex-grow mr-1"> 
+                      <div className="flex-grow mr-1">
                         <p className="text-sm font-medium flex items-center">
                            {getNotificationIcon(notification.type)}
                           {notification.title}
@@ -563,7 +560,7 @@ export function AppHeader() {
                           {new Date(notification.timestamp).toLocaleDateString()} {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </p>
                       </div>
-                      <div className="flex items-center space-x-0 shrink-0"> 
+                      <div className="flex items-center space-x-0 shrink-0">
                         {notification.navigateTo && notification.navigateTo !== '#' && (
                            <TooltipProvider>
                              <Tooltip>
@@ -573,12 +570,12 @@ export function AppHeader() {
                                     size="icon"
                                     className="h-6 w-6 text-muted-foreground hover:text-primary"
                                     onClick={(e) => {
-                                      e.stopPropagation(); 
+                                      e.stopPropagation();
                                       router.push(notification.navigateTo!);
                                       if (notification.type !== 'new_user_registration' && !notification.isRead && currentUser) {
                                         handleMarkUserNotificationRead(notification);
                                       }
-                                      setIsNotificationDropdownOpen(false); 
+                                      setIsNotificationDropdownOpen(false);
                                     }}
                                   >
                                     <ArrowUpRightSquare className="h-3.5 w-3.5" />
