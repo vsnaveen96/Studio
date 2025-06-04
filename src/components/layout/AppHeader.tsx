@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail } from "lucide-react"; // Added Mail
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -54,7 +54,7 @@ interface NavItemSpec {
   label: string;
   icon: React.ElementType;
   key: string;
-  external?: boolean; // Added to mark external links
+  external?: boolean;
 }
 
 const baseNavItems: NavItemSpec[] = [
@@ -64,11 +64,11 @@ const baseNavItems: NavItemSpec[] = [
 
 const crmNavItemSpec: NavItemSpec = { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm" };
 const outlookNavItemSpec: NavItemSpec = {
-  href: "https://outlook.office.com/mail/",
+  href: "/outlook", // Changed to internal link
   label: "Outlook",
   icon: Mail,
   key: "outlook",
-  external: true,
+  external: false, // No longer external
 };
 
 
@@ -198,7 +198,7 @@ export function AppHeader() {
         const data = snapshot.val();
         const notificationsArray: AppUserNotification[] = data
           ? Object.keys(data).map(key => {
-              const serverData = data[key] as any; // Use 'any' or define a more specific server type
+              const serverData = data[key] as any;
               return {
                 id: key,
                 type: 'new_user_registration',
@@ -413,11 +413,10 @@ export function AppHeader() {
     if (isCEOHeader) {
       items.push({ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard" });
       items.push({ href: "/admin/user-management", label: "Users", icon: Users, key: "user-management" });
-      // "Settings" is not a main header item, but available in UserNav for CEO
     }
 
     items.push(...baseNavItems);
-    items.push(outlookNavItemSpec); // Add Outlook for all users
+    items.push(outlookNavItemSpec);
 
     if (canAccessCrmForNav) {
         if (!items.some(item => item.key === "crm")) {
@@ -459,13 +458,13 @@ export function AppHeader() {
       <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-4 md:text-sm lg:gap-5">
         <AppLogo />
         {currentUser && navItemsForHeader.map(item => {
-          const isExternal = item.external || item.href.startsWith('http');
+          const isActive = pathname === item.href || (item.key !== 'dashboard' && item.key !== 'my-tasks' && pathname.startsWith(item.href));
           const commonClassNames = cn(
-              "transition-colors hover:text-foreground",
-              pathname === item.href && !isExternal ? "text-foreground font-semibold" : "text-muted-foreground"
+              "transition-colors hover:text-foreground pb-0.5", // Added pb-0.5 for spacing with border
+              isActive ? "text-foreground font-semibold border-b-2 border-primary" : "text-muted-foreground"
           );
 
-          if (isExternal) {
+          if (item.external) { // Should not happen for Outlook now, but kept for robustness
             return (
               <a
                 key={item.key}
