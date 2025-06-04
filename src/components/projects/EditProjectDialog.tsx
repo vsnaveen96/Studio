@@ -20,7 +20,7 @@ import type { Project, User, UserRole } from "@/types";
 import { Loader2, User as UserIconLucide, Settings, CalendarIcon } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { docCategoriesConfig } from "@/config/documentCategories"; // Updated import
+import { docCategoriesConfig } from "@/config/documentCategories"; 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { format, parseISO } from "date-fns";
@@ -49,17 +49,19 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
   const [docCategoryAccess, setDocCategoryAccess] = useState<Record<string, UserRole[]>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  const [isFormDirty, setIsFormDirty] = useState(false); // For dirty check
   const { toast } = useToast();
 
   useEffect(() => {
-    if (project) {
+    if (isOpen && project) { // Reset dirty state when dialog opens or project data changes
       setProjectName(project.name);
       setDescription(project.description || "");
       setTeamMembers(project.members || []);
       setDocCategoryAccess(project.docCategoryAccess || {});
       setDueDate(project.dueDate ? parseISO(project.dueDate) : null);
+      setIsFormDirty(false);
     }
-  }, [project]);
+  }, [isOpen, project]);
 
   useEffect(() => {
     async function loadUsers() {
@@ -92,6 +94,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     setTeamMembers(prev =>
       prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
     );
+    setIsFormDirty(true);
   };
 
   const handleDocAccessToggle = (categoryId: string, role: UserRole) => {
@@ -102,7 +105,20 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         : [...currentRolesForCategory, role];
       return { ...prev, [categoryId]: newRolesForCategory };
     });
+    setIsFormDirty(true);
   };
+  
+  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<any>>, value: any) => {
+    setter(value);
+    setIsFormDirty(true);
+  };
+  
+  const handleDueDateSelect = (date: Date | undefined | null) => {
+    setDueDate(date);
+    setIsDatePickerOpen(false);
+    setIsFormDirty(true);
+  };
+
 
   const handleSubmit = async () => {
     if (!project || !currentUser) {
@@ -124,12 +140,12 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
         project.columns,
         docCategoryAccess,
         dueDate ? dueDate.toISOString() : null,
-        project.phases // Pass existing phases
+        project.phases 
       );
       if (updatedProject) {
         onProjectUpdated(updatedProject);
         toast({ title: "Project Updated", description: `Project "${updatedProject.name}" has been successfully updated.` });
-        onClose();
+        closeAndResetDialog(false); // Pass false as form is no longer dirty
       } else {
         toast({ title: "Update Failed", description: "Could not update project.", variant: "destructive" });
       }
@@ -140,10 +156,23 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     }
   };
 
-  const handleCloseDialog = () => {
+  const closeAndResetDialog = (markDirty = false) => {
     setIsDatePickerOpen(false);
+    setIsFormDirty(markDirty);
     onClose();
+    // State reset is handled by useEffect on isOpen and project change
   };
+  
+  const handleOpenChange = (openStatus: boolean) => {
+    if (!openStatus) {
+      if (isFormDirty && !isLoading) {
+        // onInteractOutside will handle toast
+      } else {
+        closeAndResetDialog();
+      }
+    }
+  };
+
 
   if (!project) return null;
 
@@ -152,8 +181,19 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
   const isCEO = currentUser?.email === CEO_EMAIL;
 
   return (
-    <Dialog open={isOpen} onOpenChange={(openStatus) => !openStatus && handleCloseDialog()}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
+        onInteractOutside={(event) => {
+          if (isFormDirty && !isLoading) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes before closing.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Project: {project.name}</DialogTitle>
           <DialogDescription>
@@ -167,7 +207,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
               <Input
                 id="editProjectNameDialog"
                 value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
+                onChange={(e) => handleInputChange(setProjectName, e.target.value)}
                 placeholder="e.g., Q3 Marketing Campaign"
                 disabled={isLoading}
               />
@@ -177,7 +217,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
               <Textarea
                 id="editProjectDescriptionDialog"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => handleInputChange(setDescription, e.target.value)}
                 placeholder="A brief overview of the project"
                 disabled={isLoading}
               />
@@ -202,10 +242,7 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
                   <Calendar
                     mode="single"
                     selected={dueDate || undefined}
-                    onSelect={(date) => {
-                      setDueDate(date || null);
-                      setIsDatePickerOpen(false);
-                    }}
+                    onSelect={(date) => handleDueDateSelect(date || null)}
                     initialFocus
                   />
                 </PopoverContent>
@@ -294,13 +331,13 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => closeAndResetDialog(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={isLoading}
+            disabled={isLoading || !isFormDirty}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
@@ -310,3 +347,5 @@ export function EditProjectDialog({ project, isOpen, onClose, onProjectUpdated, 
     </Dialog>
   );
 }
+
+    

@@ -29,13 +29,20 @@ interface EditUserDialogProps {
 export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpdated }: EditUserDialogProps) {
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isFormDirty, setIsFormDirty] = useState(false); // For dirty check
   const { toast } = useToast();
 
   useEffect(() => {
-    if (userToEdit) {
+    if (isOpen && userToEdit) { // Reset dirty state when dialog opens or user data changes
       setName(userToEdit.name);
+      setIsFormDirty(false);
     }
-  }, [userToEdit]);
+  }, [isOpen, userToEdit]);
+
+  const handleNameChange = (newName: string) => {
+    setName(newName);
+    setIsFormDirty(true);
+  };
 
   const handleSubmit = async () => {
     if (!userToEdit || !ceoUser) return;
@@ -49,7 +56,7 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
       if (updatedUser) {
         onUserUpdated(updatedUser);
         toast({ title: "User Updated", description: `${updatedUser.name}'s information has been updated.` });
-        onClose();
+        closeAndResetDialog(false); // Pass false as form is no longer dirty
       } else {
         toast({ title: "Update Failed", description: "Could not update user information.", variant: "destructive" });
       }
@@ -60,11 +67,38 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
     }
   };
 
+  const closeAndResetDialog = (markDirty = false) => {
+    setIsFormDirty(markDirty);
+    onClose();
+    // State reset is handled by useEffect on isOpen and userToEdit change
+  };
+
+  const handleOpenChange = (openStatus: boolean) => {
+    if (!openStatus) {
+      if (isFormDirty && !isLoading) {
+        // onInteractOutside will handle toast
+      } else {
+        closeAndResetDialog();
+      }
+    }
+  };
+
   if (!userToEdit) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-[425px]">
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-[425px]"
+        onInteractOutside={(event) => {
+          if (isFormDirty && !isLoading) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes before closing.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit User: {userToEdit.name}</DialogTitle>
           <DialogDescription>
@@ -80,9 +114,10 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
                     <Input
                     id="userName"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => handleNameChange(e.target.value)}
                     className="col-span-3"
                     placeholder="User's full name"
+                    disabled={isLoading}
                     />
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
@@ -99,13 +134,13 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
             </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => closeAndResetDialog(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={isLoading}
+            disabled={isLoading || !isFormDirty}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
@@ -115,3 +150,5 @@ export function EditUserDialog({ ceoUser, userToEdit, isOpen, onClose, onUserUpd
     </Dialog>
   );
 }
+
+    

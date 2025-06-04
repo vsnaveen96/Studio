@@ -38,16 +38,18 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isFormDirty, setIsFormDirty] = useState(false); // For dirty check
   const { toast } = useToast();
 
   useEffect(() => {
-    if (group) {
+    if (isOpen && group) { // Reset dirty state when dialog opens or group data changes
       setGroupName(group.name);
       setDescription(group.description || "");
       setMemberAccess(group.memberAccess || "all");
       setSelectedMemberIds(group.members || []);
+      setIsFormDirty(false);
     }
-  }, [group]);
+  }, [isOpen, group]);
 
   useEffect(() => {
     async function loadUsersForSelection() {
@@ -73,6 +75,12 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
     setSelectedMemberIds(prev =>
       prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
     );
+    setIsFormDirty(true);
+  };
+
+  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<any>>, value: any) => {
+    setter(value);
+    setIsFormDirty(true);
   };
 
   const handleSubmit = async () => {
@@ -102,7 +110,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
       if (updatedGroup) {
         onGroupUpdated(updatedGroup);
         toast({ title: "Group Updated", description: `Group "${updatedGroup.name}" has been successfully updated.` });
-        onClose();
+        closeAndResetDialog(false); // Pass false as form is no longer dirty
       } else {
         toast({ title: "Update Failed", description: "Could not update group.", variant: "destructive" });
       }
@@ -113,13 +121,38 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
     }
   };
 
+  const closeAndResetDialog = (markDirty = false) => {
+    setIsFormDirty(markDirty);
+    onClose();
+    // State reset is handled by useEffect on isOpen and group change
+  };
+
+  const handleOpenChange = (openStatus: boolean) => {
+    if (!openStatus) {
+      if (isFormDirty && !isLoading) {
+        // onInteractOutside will handle toast
+      } else {
+        closeAndResetDialog();
+      }
+    }
+  };
+
   if (!group) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={(openStatus) => {
-      if (!openStatus) onClose();
-    }}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
+        onInteractOutside={(event) => {
+          if (isFormDirty && !isLoading) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes before closing.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Group: {group.name}</DialogTitle>
           <DialogDescription>
@@ -134,7 +167,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
               <Input
                 id="editGroupNameVal"
                 value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
+                onChange={(e) => handleInputChange(setGroupName, e.target.value)}
                 placeholder="e.g., Developers, Leadership"
                 disabled={isLoading}
               />
@@ -144,7 +177,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
               <Textarea
                 id="editGroupDescriptionVal"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => handleInputChange(setDescription, e.target.value)}
                 placeholder="Optional: A brief description of the group"
                 disabled={isLoading}
               />
@@ -153,7 +186,7 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
               <Label>Member Access</Label>
               <RadioGroup
                 value={memberAccess}
-                onValueChange={(value: string) => setMemberAccess(value as GroupMemberAccess)}
+                onValueChange={(value: string) => handleInputChange(setMemberAccess, value as GroupMemberAccess)}
                 className="flex flex-col sm:flex-row sm:space-x-4 space-y-2 sm:space-y-0"
                 disabled={isLoading}
               >
@@ -213,13 +246,13 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
         </div>
 
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => closeAndResetDialog(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={isLoading || (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0 && !isLoadingUsers)}
+            disabled={isLoading || (memberAccess === "selected" && selectedMemberIds.length === 0 && availableUsers.length > 0 && !isLoadingUsers) || !isFormDirty }
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
@@ -229,3 +262,5 @@ export function EditGroupDialog({ group, isOpen, onClose, onGroupUpdated, curren
     </Dialog>
   );
 }
+
+    

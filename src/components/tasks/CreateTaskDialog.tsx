@@ -33,7 +33,6 @@ interface CreateTaskDialogProps {
 }
 
 export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, currentPhaseId }: CreateTaskDialogProps) {
-  console.log("[CreateTaskDialog RENDER START] currentPhaseId PROP RECEIVED:", currentPhaseId);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -44,17 +43,17 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
   const [availableUsersForDropdown, setAvailableUsersForDropdown] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isFormDirty, setIsFormDirty] = useState(false); // Added for dirty check
   const { toast } = useToast();
 
   const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
 
   useEffect(() => {
     if (open) {
-      console.log("[CreateTaskDialog USEEFFECT ON OPEN] currentPhaseId PROP:", currentPhaseId, "Type:", typeof currentPhaseId);
-      
       const currentProjectCols = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
       const effectiveInitialColumnId = initialColumnId || (currentProjectCols.length > 0 ? currentProjectCols[0].id : undefined);
       setSelectedColumnId(effectiveInitialColumnId);
+      setIsFormDirty(false); // Reset dirty state on open
 
       setIsLoadingUsers(true);
       getUsers()
@@ -78,6 +77,16 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     }
   }, [open, project, initialColumnId, toast, currentPhaseId]);
 
+  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<any>>, value: any) => {
+    setter(value);
+    setIsFormDirty(true);
+  };
+
+  const handleDueDateSelect = (date: Date | undefined) => {
+    setDueDate(date);
+    setIsDatePickerOpen(false);
+    setIsFormDirty(true);
+  };
 
   const handleSubmit = async () => {
     if (!title.trim()) {
@@ -90,12 +99,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     }
     setIsLoading(true);
 
-    // Directly use the currentPhaseId prop for the task's phaseId.
-    // addTask function will handle if it's null/undefined.
     const phaseIdToSendToAddTask = currentPhaseId; 
-    console.log("[CreateTaskDialog handleSubmit] Value of currentPhaseId prop at submit time:", currentPhaseId);
-    console.log("[CreateTaskDialog handleSubmit] Value being sent as phaseId to addTask:", phaseIdToSendToAddTask);
-
 
     try {
       const newTask = await addTask(
@@ -112,7 +116,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
       }
       const columnName = projectColumns.find(c => c.id === selectedColumnId)?.name || "the board";
       toast({ title: "Task Created", description: `Task "${newTask.title}" added to ${columnName}.` });
-      resetFormAndClose();
+      resetFormAndClose(false); // Pass false as form is no longer dirty
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to create task.", variant: "destructive" });
     } finally {
@@ -120,7 +124,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     }
   };
 
-  const resetFormAndClose = () => {
+  const resetFormAndClose = (markDirty = false) => {
     setTitle("");
     setDescription("");
     setAssignedTo(undefined);
@@ -130,25 +134,44 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     setIsDatePickerOpen(false);
     setAvailableUsersForDropdown([]);
     setIsLoadingUsers(false);
+    setIsFormDirty(markDirty);
     setOpen(false);
+  };
+
+  const handleOpenChange = (isOpenState: boolean) => {
+    if (!isOpenState) {
+      if (isFormDirty && !isLoading) {
+        // onInteractOutside will handle toast
+      } else {
+        resetFormAndClose();
+      }
+    } else {
+      setOpen(true);
+      setIsFormDirty(false); // Reset on open
+    }
   };
 
   const phaseNameForTitle = currentPhaseId && project.phases?.find(p => p.id === currentPhaseId)?.name;
 
   return (
-    <Dialog open={open} onOpenChange={(isOpenState) => {
-      if (!isOpenState) {
-        resetFormAndClose();
-      } else {
-        setOpen(true);
-      }
-    }}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="default" size={initialColumnId ? "sm" : "default"} className={initialColumnId ? "w-full" : ""}>
           <PlusCircle className="mr-2 h-4 w-4" /> Add Task
         </Button>
       </DialogTrigger>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
+        onInteractOutside={(event) => {
+          if (isFormDirty && !isLoading) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes before closing.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>
             Create New Task for {project.name}
@@ -165,7 +188,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
               <Input
                 id="taskTitleCreateDialogNew"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => handleInputChange(setTitle, e.target.value)}
                 placeholder="e.g., Implement feature X"
                 disabled={isLoading}
               />
@@ -175,7 +198,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
               <Textarea
                 id="taskDescriptionCreateDialogNew"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => handleInputChange(setDescription, e.target.value)}
                 placeholder="Detailed description of the task"
                 disabled={isLoading}
               />
@@ -188,7 +211,11 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
                       <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                   </div>
                 ) : (
-                <Select value={assignedTo} onValueChange={setAssignedTo} disabled={isLoading}>
+                <Select 
+                  value={assignedTo} 
+                  onValueChange={(value) => handleInputChange(setAssignedTo, value)} 
+                  disabled={isLoading}
+                >
                   <SelectTrigger id="assignedToCreateDialogNew">
                     <SelectValue placeholder="Select user" />
                   </SelectTrigger>
@@ -208,7 +235,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
                 <Label htmlFor="columnSelectCreateDialogNew">Column</Label>
                 <Select
                   value={selectedColumnId}
-                  onValueChange={(value) => setSelectedColumnId(value as string)}
+                  onValueChange={(value) => handleInputChange(setSelectedColumnId, value as string)}
                   disabled={isLoading || projectColumns.length === 0}
                 >
                   <SelectTrigger id="columnSelectCreateDialogNew">
@@ -246,10 +273,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
                   <Calendar
                     mode="single"
                     selected={dueDate}
-                    onSelect={(date) => {
-                        setDueDate(date || undefined);
-                        setIsDatePickerOpen(false);
-                    }}
+                    onSelect={handleDueDateSelect}
                     initialFocus
                   />
                 </PopoverContent>
@@ -258,7 +282,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading || isLoadingUsers}>
+          <Button type="button" variant="outline" onClick={() => resetFormAndClose(false)} disabled={isLoading || isLoadingUsers}>
             Cancel
           </Button>
           <Button
@@ -274,3 +298,5 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     </Dialog>
   );
 }
+
+    
