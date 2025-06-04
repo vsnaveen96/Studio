@@ -498,6 +498,22 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
 
     updates[`/groups/${groupId}`] = null;
 
+    // After deleting a group and its projects, remove references from CRM leads
+    const allLeads = await getLeads();
+    for (const lead of allLeads) {
+      let leadNeedsUpdate = false;
+      const updatedProjectIds = (lead.projectIds || []).filter(pid => {
+        if (projectsInGroupSnapshot.exists() && projectsInGroupSnapshot.val()[pid]) { // Check if project was in the deleted group
+          leadNeedsUpdate = true;
+          return false; // Remove it
+        }
+        return true; // Keep it
+      });
+      if (leadNeedsUpdate) {
+        updates[`/crm/leads/${lead.id}/projectIds`] = updatedProjectIds.length > 0 ? updatedProjectIds : null;
+      }
+    }
+
     await update(dbRef(db), updates);
 
     return true;
@@ -807,6 +823,15 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
         updates[`/tasks/${taskChild.key}`] = null;
         updates[`/task_comments/${taskChild.key}`] = null;
       });
+    }
+    
+    // Clean up CRM lead links
+    const allLeads = await getLeads();
+    for (const lead of allLeads) {
+      if (lead.projectIds && lead.projectIds.includes(projectId)) {
+        const updatedProjectIds = lead.projectIds.filter(pid => pid !== projectId);
+        updates[`/crm/leads/${lead.id}/projectIds`] = updatedProjectIds.length > 0 ? updatedProjectIds : null;
+      }
     }
 
     await update(dbRef(db), updates);
