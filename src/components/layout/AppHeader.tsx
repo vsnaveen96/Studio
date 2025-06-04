@@ -445,7 +445,7 @@ export function AppHeader() {
             if (isUserCEO) visibleItems.push(item);
         } else if (item.crmAccess) {
             if (canUserAccessCrm) visibleItems.push(item);
-        } else if (item.external) { // Keep external links as they were
+        } else if (item.external) { 
             visibleItems.push(item);
         }
          else {
@@ -486,13 +486,14 @@ export function AppHeader() {
   return (
     <>
     <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 shadow-sm">
-      <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-4 md:text-sm lg:gap-5">
+      <nav className="hidden flex-col gap-6 font-medium md:flex md:flex-row md:items-center md:gap-4 lg:gap-5">
         <AppLogo />
         {currentUser && navItemsForHeader.map(item => {
           const isActive = pathname === item.href || (item.key !== 'dashboard' && item.key !== 'my-tasks' && pathname.startsWith(item.href));
           const commonClassNames = cn(
               "transition-colors hover:text-foreground pb-0.5",
-              isActive ? "text-foreground font-semibold border-b-2 border-primary" : "text-muted-foreground"
+              isActive ? "text-foreground font-semibold border-b-2 border-primary" : "text-muted-foreground",
+              "md:text-xs lg:text-sm" // Responsive font size
           );
 
           if (item.external) {
