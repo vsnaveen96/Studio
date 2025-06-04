@@ -35,10 +35,11 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
   const [isLoadingComments, setIsLoadingComments] = useState(false);
   const [isAddingComment, setIsAddingComment] = useState(false);
   const { toast } = useToast();
-  const commentsListRef = useRef<HTMLDivElement>(null); // Renamed ref
+  const commentsListRef = useRef<HTMLDivElement>(null);
   const commentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [userForMentionSelect, setUserForMentionSelect] = useState("");
+  const [isFormDirty, setIsFormDirty] = useState(false);
 
 
   const [allUsers, setAllUsers] = useState<User[]>([]);
@@ -54,6 +55,10 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
       });
     } else {
       setAllUsers([]);
+    }
+    if (!isOpen) { // Reset dirty state when dialog is closed
+      setIsFormDirty(false);
+      setNewCommentText("");
     }
   }, [isOpen, currentUser, toast]);
 
@@ -116,7 +121,7 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
         if (commentsListRef.current) {
           commentsListRef.current.scrollTop = commentsListRef.current.scrollHeight;
         }
-      }, 50); // Small delay to ensure DOM updates
+      }, 50); 
     }
   }, [comments]);
 
@@ -135,9 +140,9 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
       mentionText = ' ' + mentionText;
     }
 
-
     const newText = currentText.substring(0, cursorPos) + mentionText + currentText.substring(cursorPos);
     setNewCommentText(newText);
+    setIsFormDirty(true);
 
     const newCursorPos = cursorPos + mentionText.length;
      setTimeout(() => {
@@ -159,20 +164,41 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
         newCommentText.trim()
       );
       setNewCommentText("");
+      setIsFormDirty(false); // Reset dirty after successful submission
     } catch (error: any) {
       toast({ title: "Error Adding Comment", description: `Failed to add comment: ${error.message}`, variant: "destructive" });
     } finally {
       setIsAddingComment(false);
     }
   };
+  
+  const handleDialogClose = () => {
+    // No need to check isFormDirty here, onInteractOutside handles it.
+    // 'X' button or Esc key should close it.
+    setNewCommentText("");
+    setIsFormDirty(false);
+    onClose();
+  };
+
 
   if (!lead || !currentUser) {
     return null;
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && handleDialogClose()}>
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
+        onInteractOutside={(event) => {
+          if (isFormDirty && !isAddingComment) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Comment",
+              description: "Please post or clear your comment before closing.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Comments/Follow-up for: {lead.clientName}</DialogTitle>
           <DialogDescription>
@@ -216,7 +242,10 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
             id="newLeadComment"
             ref={textareaRef}
             value={newCommentText}
-            onChange={(e) => setNewCommentText(e.target.value)}
+            onChange={(e) => {
+                setNewCommentText(e.target.value);
+                setIsFormDirty(e.target.value.trim() !== "");
+            }}
             placeholder="Type your comment... "
             rows={3}
             disabled={isAddingComment}
@@ -258,3 +287,4 @@ export function LeadCommentsDialog({ isOpen, onClose, lead, currentUser }: LeadC
     </Dialog>
   );
 }
+

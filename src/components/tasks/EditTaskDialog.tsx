@@ -49,6 +49,7 @@ export function EditTaskDialog({
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const [isFormDirty, setIsFormDirty] = useState(false);
 
   const projectColumns = project.columns ? [...project.columns].sort((a,b) => a.order - b.order) : [];
 
@@ -70,6 +71,7 @@ export function EditTaskDialog({
       } else {
         setDueDate(undefined);
       }
+      setIsFormDirty(false); // Reset dirty state when task data is loaded
     }
   }, [initialTask]);
 
@@ -80,8 +82,20 @@ export function EditTaskDialog({
     } else {
         setAvailableUsersForDropdown(allSystemUsers);
     }
-  }, [project, allSystemUsers]);
+    setIsFormDirty(false); // Also reset dirty state if users/project context changes
+  }, [project, allSystemUsers, isOpen]);
 
+
+  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<any>>, value: any) => {
+    setter(value);
+    setIsFormDirty(true);
+  };
+
+  const handleDueDateSelect = (date: Date | undefined) => {
+    setDueDate(date);
+    setIsDatePickerOpen(false);
+    setIsFormDirty(true);
+  };
 
   const handleSubmit = async () => {
     if (!initialTask) return;
@@ -109,7 +123,7 @@ export function EditTaskDialog({
       if (updatedTaskData) {
         onTaskUpdated(updatedTaskData);
         toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.` });
-        handleDialogClose();
+        handleDialogClose(false);
       } else {
         toast({ title: "Update Failed", description: "Could not update task.", variant: "destructive" });
       }
@@ -120,8 +134,9 @@ export function EditTaskDialog({
     }
   };
 
-  const handleDialogClose = () => {
+  const handleDialogClose = (markDirty = false) => {
     setIsDatePickerOpen(false);
+    setIsFormDirty(markDirty);
     onClose();
   };
 
@@ -129,8 +144,26 @@ export function EditTaskDialog({
   if (!initialTask) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={(openStatus) => !openStatus && handleDialogClose()}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+    <Dialog 
+      open={isOpen} 
+      onOpenChange={(openStatus) => {
+        if (!openStatus) {
+            handleDialogClose(false); // Always reset dirty state on close if not submitting
+        }
+      }}
+    >
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
+        onInteractOutside={(event) => {
+          if (isFormDirty && !isLoading) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Task: {initialTask.title}</DialogTitle>
           <DialogDescription>
@@ -144,7 +177,7 @@ export function EditTaskDialog({
               <Input
                 id="editTaskTitleDialog"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => handleInputChange(setTitle, e.target.value)}
                 placeholder="e.g., Implement feature X"
                 disabled={isLoading}
               />
@@ -154,7 +187,7 @@ export function EditTaskDialog({
               <Textarea
                 id="editTaskDescriptionDialog"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => handleInputChange(setDescription, e.target.value)}
                 placeholder="Detailed description of the task"
                 disabled={isLoading}
               />
@@ -162,7 +195,11 @@ export function EditTaskDialog({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="editAssignedToDialog">Assign To (Optional)</Label>
-                <Select value={assignedTo} onValueChange={setAssignedTo} disabled={isLoading}>
+                <Select 
+                    value={assignedTo} 
+                    onValueChange={(value) => handleInputChange(setAssignedTo, value)} 
+                    disabled={isLoading}
+                >
                   <SelectTrigger id="editAssignedToDialog">
                     <SelectValue placeholder="Select user" />
                   </SelectTrigger>
@@ -181,7 +218,7 @@ export function EditTaskDialog({
                 <Label htmlFor="editColumnSelectDialog">Column</Label>
                 <Select
                   value={selectedColumnId}
-                  onValueChange={(value) => setSelectedColumnId(value as string)}
+                  onValueChange={(value) => handleInputChange(setSelectedColumnId, value as string)}
                   disabled={isLoading || projectColumns.length === 0}
                 >
                   <SelectTrigger id="editColumnSelectDialog">
@@ -218,10 +255,7 @@ export function EditTaskDialog({
                   <Calendar
                     mode="single"
                     selected={dueDate}
-                    onSelect={(date) => {
-                        setDueDate(date || undefined); // Allow clearing the date
-                        setIsDatePickerOpen(false);
-                    }}
+                    onSelect={handleDueDateSelect}
                     initialFocus
                   />
                 </PopoverContent>
@@ -230,13 +264,13 @@ export function EditTaskDialog({
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={handleDialogClose} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => handleDialogClose(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={isLoading || !selectedColumnId}
+            disabled={isLoading || !selectedColumnId || !isFormDirty}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
@@ -246,3 +280,4 @@ export function EditTaskDialog({
     </Dialog>
   );
 }
+

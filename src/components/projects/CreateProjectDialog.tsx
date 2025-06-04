@@ -49,6 +49,8 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   const [availableLeads, setAvailableLeads] = useState<Lead[]>([]);
   const [isLoadingLeads, setIsLoadingLeads] = useState(false);
   const [selectedLeadIdForLinking, setSelectedLeadIdForLinking] = useState<string | undefined>(undefined);
+  
+  const [isFormDirty, setIsFormDirty] = useState(false);
 
   const showLinkToCrmOption = group.name === SARASWATE_PROJECTS_GROUP_NAME;
 
@@ -86,16 +88,38 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         }
       }
     }
-    loadInitialData();
+    if (open) { // Only load when dialog is truly opening
+      setIsFormDirty(false); // Reset dirty state
+      loadInitialData();
+    }
   }, [open, currentUser, toast, showLinkToCrmOption, group.name]);
 
-  const handleMemberToggle = (userId: string) => {
-    setTeamMembers(prev =>
-      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
-    );
+  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<any>>, value: any) => {
+    setter(value);
+    setIsFormDirty(true);
   };
 
-  const resetFormAndClose = () => {
+  const handleMemberToggle = (userId: string) => {
+    setTeamMembers(prev => {
+      const newSelected = prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId];
+      setIsFormDirty(true);
+      return newSelected;
+    });
+  };
+  
+  const handleLeadSelectionChange = (value: string) => {
+    setSelectedLeadIdForLinking(value);
+    setIsFormDirty(true);
+  };
+
+  const handleDueDateSelect = (date: Date | undefined) => {
+    setDueDate(date);
+    setIsDatePickerOpen(false);
+    setIsFormDirty(true);
+  };
+
+
+  const resetFormAndClose = (markDirty = false) => {
     setProjectName("");
     setDescription("");
     setDueDate(undefined);
@@ -104,6 +128,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
     setSelectedLeadIdForLinking(undefined);
     setAvailableLeads([]);
     setAvailableUsers([]);
+    setIsFormDirty(markDirty);
     setOpen(false);
   };
 
@@ -139,28 +164,48 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
         }
       }
 
-      resetFormAndClose();
+      resetFormAndClose(false);
     } catch (error:any) {
       toast({ title: "Error", description: error.message || "Failed to create project.", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
   };
+  
+  const handleOpenChange = (isOpenState: boolean) => {
+    if (!isOpenState) {
+      if (isFormDirty && !isLoading) {
+        // If form is dirty and not submitting, onInteractOutside will handle toast.
+        // Let the default Radix behavior try to close, onInteractOutside will catch it.
+      } else {
+        resetFormAndClose(); // If not dirty, or submitting, allow close and reset
+      }
+    } else {
+      setOpen(true); // Handles opening the dialog
+      setIsFormDirty(false); // Explicitly reset dirty state on open
+    }
+  };
+
 
   return (
-    <Dialog open={open} onOpenChange={(isOpenState) => {
-      if (!isOpenState) {
-        resetFormAndClose();
-      } else {
-        setOpen(true);
-      }
-    }}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="default" size="sm">
           <PlusCircle className="mr-2 h-4 w-4" /> Add Project
         </Button>
       </DialogTrigger>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg">
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-lg"
+        onInteractOutside={(event) => {
+          if (isFormDirty && !isLoading) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes.",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Create New Project in {group.name}</DialogTitle>
           <DialogDescription>
@@ -175,7 +220,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                 <Input
                   id="projectNameDialogCreateInGroup"
                   value={projectName}
-                  onChange={(e) => setProjectName(e.target.value)}
+                  onChange={(e) => handleInputChange(setProjectName, e.target.value)}
                   placeholder="e.g., Q3 Marketing Campaign"
                   disabled={isLoading}
                 />
@@ -185,7 +230,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                 <Textarea
                   id="projectDescriptionDialogCreateInGroup"
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => handleInputChange(setDescription, e.target.value)}
                   placeholder="A brief overview of the project"
                   disabled={isLoading}
                 />
@@ -210,10 +255,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                     <Calendar
                       mode="single"
                       selected={dueDate}
-                      onSelect={(date) => {
-                        setDueDate(date);
-                        setIsDatePickerOpen(false);
-                      }}
+                      onSelect={handleDueDateSelect}
                       initialFocus
                     />
                   </PopoverContent>
@@ -266,7 +308,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                   ) : (
                     <Select
                       value={selectedLeadIdForLinking}
-                      onValueChange={setSelectedLeadIdForLinking}
+                      onValueChange={handleLeadSelectionChange}
                       disabled={isLoading || availableLeads.length === 0}
                     >
                       <SelectTrigger id="linkToCrmContact">
@@ -291,7 +333,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={resetFormAndClose} disabled={isLoading}>
+          <Button type="button" variant="outline" onClick={() => resetFormAndClose(false)} disabled={isLoading}>
             Cancel
           </Button>
           <Button
@@ -307,3 +349,4 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
     </Dialog>
   );
 }
+

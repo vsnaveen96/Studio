@@ -122,7 +122,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         lastContactDate: processedLastContactDate,
       });
     }
-  }, [lead, reset]);
+  }, [lead, reset, isOpen]); // Added isOpen to reset form state if dialog reopens with same lead
 
   useEffect(() => {
     const fetchSaraswateProjects = async () => {
@@ -155,7 +155,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
     if (!lead) return;
     if (!isDirty) {
         toast({ title: "No Changes", description: "No changes were made to the lead details." });
-        onClose();
+        onClose(); // onClose will now call handleDialogClose which resets form state
         return;
     }
     setIsSubmitting(true);
@@ -166,19 +166,16 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         lastContactDate: data.lastContactDate ? data.lastContactDate.toISOString() : null,
       };
 
-      // Only include lastContactBy if lastContactDate is being set or changed
       if (data.lastContactDate) {
         leadUpdates.lastContactBy = currentUser.id;
-      } else if (data.lastContactDate === null) { // If date is cleared
+      } else if (data.lastContactDate === null) { 
         leadUpdates.lastContactBy = null;
       }
-      // If lastContactDate is not in `data` (i.e., not changed by user), lastContactBy is not touched
-
+      
       await updateLead(lead.id, leadUpdates, currentUser.id);
       toast({ title: "Lead Updated", description: `${data.clientName}'s details have been updated.` });
       onLeadUpdated();
-      setSaraswateProjects([]);
-      handleClose(); // Use consistent close logic
+      handleDialogClose(false); // Pass false as form is no longer dirty after successful submit
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to update lead.", variant: "destructive" });
     } finally {
@@ -186,42 +183,13 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
     }
   };
 
-  const handleClose = () => {
+  const handleDialogClose = (wasManuallyClosedOrCancelled = true) => {
     if (isSubmitting) return;
-    if (lead) {
-         let processedLastContactDate: Date | null = null;
-          if (lead.lastContactDate) {
-            if (typeof lead.lastContactDate === 'string') {
-              try {
-                processedLastContactDate = parseISO(lead.lastContactDate);
-              } catch (e) {
-                processedLastContactDate = null;
-              }
-            } else if (typeof lead.lastContactDate === 'number') {
-              processedLastContactDate = new Date(lead.lastContactDate);
-            } else if (lead.lastContactDate instanceof Date) {
-              processedLastContactDate = lead.lastContactDate;
-            }
-          }
-         reset({
-            clientName: lead.clientName,
-            companyName: lead.companyName || "",
-            roleDesignation: lead.roleDesignation || "",
-            email: lead.email || "",
-            phone: lead.phone || "",
-            address: lead.address || "",
-            projectIds: lead.projectIds || [],
-            country: lead.country || "",
-            notes: lead.notes || "",
-            status: lead.status,
-            lastContactDate: processedLastContactDate,
-        });
-    } else {
-        reset();
-    }
+    // Reset logic is handled by useEffect when lead changes or isOpen changes
+    // This ensures form state is correctly re-initialized if the same dialog is reopened.
     setSaraswateProjects([]);
     setIsDatePickerOpen(false);
-    onClose();
+    onClose(); // Call the original onClose prop
   };
 
   const handleProjectSelection = (projectId: string) => {
@@ -236,8 +204,36 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
   if (!lead) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
+    <Dialog 
+      open={isOpen} 
+      onOpenChange={(open) => {
+        if (!open) {
+          if (isDirty && !isSubmitting) {
+            // If dirty and not submitting, prevent default close on 'X' or Esc
+            // The onInteractOutside handler will take care of outside clicks.
+            // For 'X'/Esc, user has to explicitly cancel or save.
+            // If you want to prevent 'X'/Esc too, you'd need to show a confirm dialog here.
+            // For now, 'X'/Esc will close and reset if dirty.
+             handleDialogClose();
+          } else {
+            handleDialogClose();
+          }
+        }
+      }}
+    >
+      <DialogContent 
+        className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl"
+        onInteractOutside={(event) => {
+          if (isDirty && !isSubmitting) {
+            event.preventDefault();
+            toast({
+              title: "Unsaved Changes",
+              description: "Please save or cancel your changes.",
+              variant: "default",
+            });
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle>Edit Lead: {lead.clientName}</DialogTitle>
           <DialogDescription>
@@ -247,7 +243,6 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         <div className="flex-1 min-h-0 overflow-y-scroll">
           <div className="p-6">
             <form onSubmit={handleSubmit(onSubmit)} id="edit-lead-form" className="space-y-4">
-              {/* Fields are similar to AddLeadDialog, pre-filled via react-hook-form's reset */}
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="editClientName">Client Name *</Label>
@@ -316,7 +311,6 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
                 />
               </div>
 
-              {/* Link Projects */}
               <div className="space-y-1.5">
                 <Label>Link Projects from "{SARASWATE_PROJECTS_GROUP_NAME}"</Label>
                 {isLoadingProjects ? (
@@ -419,7 +413,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
           </div>
         </div>
         <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button type="button" variant="outline" onClick={handleClose} disabled={isSubmitting}>
+          <Button type="button" variant="outline" onClick={() => handleDialogClose()} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" form="edit-lead-form" disabled={isSubmitting || !isDirty}>
