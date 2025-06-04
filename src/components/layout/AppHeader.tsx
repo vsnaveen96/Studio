@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, DollarSign } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee } from "lucide-react"; // Changed DollarSign to IndianRupee
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -67,7 +67,7 @@ const allHeaderItems: NavItemSpec[] = [
   { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", crmAccess: true },
   { href: "/admin/user-management", label: "Users", icon: Users, key: "user-management", ceoOnly: true },
   { href: "/invoices", label: "Invoices", icon: Receipt, key: "invoices", ceoOnly: true },
-  { href: "/financials", label: "Financials", icon: DollarSign, key: "financials", ceoOnly: true },
+  { href: "/financials", label: "Financials", icon: IndianRupee, key: "financials", ceoOnly: true }, // Changed DollarSign to IndianRupee
 ];
 
 // Desired order for the header navigation bar
@@ -162,7 +162,7 @@ function UserNav() {
           {isCEO && (
             <DropdownMenuItem asChild>
               <Link href={financialsLink}>
-                <DollarSign className="mr-2 h-4 w-4" />
+                <IndianRupee className="mr-2 h-4 w-4" /> {/* Changed DollarSign to IndianRupee */}
                 <span>Financials</span>
               </Link>
             </DropdownMenuItem>
@@ -493,7 +493,7 @@ export function AppHeader() {
           const commonClassNames = cn(
               "transition-colors hover:text-foreground pb-0.5",
               isActive ? "text-foreground font-semibold border-b-2 border-primary" : "text-muted-foreground",
-              "md:text-xs lg:text-sm" // Responsive font size
+              "md:text-xs lg:text-sm" 
           );
 
           if (item.external) {

@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ListChecks, FolderKanban, Users, Briefcase as CrmIcon, Home, LayoutDashboard, Receipt, DollarSign } from "lucide-react";
+import { ListChecks, FolderKanban, Users, Briefcase as CrmIcon, Home, LayoutDashboard, Receipt, IndianRupee } from "lucide-react"; // Changed DollarSign to IndianRupee
 import { cn } from "@/lib/utils";
 import type { User, UserRole } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -27,7 +27,7 @@ const allPossibleNavItems: NavItem[] = [
   { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", allowedRoles: ['CRM Manager' as UserRole], ceoCanAccess: true },
   { href: "/admin/user-management", label: "Users", icon: Users, key: "user-management", ceoOnly: true },
   { href: "/invoices", label: "Invoices", icon: Receipt, key: "invoices", ceoOnly: true },
-  { href: "/financials", label: "Financials", icon: DollarSign, key: "financials", ceoOnly: true },
+  { href: "/financials", label: "Financials", icon: IndianRupee, key: "financials", ceoOnly: true }, // Changed DollarSign to IndianRupee
 ];
 
 // Desired order for the bottom navigation bar

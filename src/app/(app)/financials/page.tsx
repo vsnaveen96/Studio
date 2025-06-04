@@ -2,13 +2,13 @@
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { DollarSign } from "lucide-react";
+import { IndianRupee } from "lucide-react"; // Changed DollarSign to IndianRupee
 
 export default function FinancialsPage() {
   return (
     <div className="container mx-auto py-8">
       <div className="flex items-center space-x-3 mb-6">
-        <DollarSign className="h-8 w-8 text-primary" />
+        <IndianRupee className="h-8 w-8 text-primary" /> {/* Changed DollarSign to IndianRupee */}
         <h1 className="text-3xl font-bold tracking-tight">Financials</h1>
       </div>
       <Card>
