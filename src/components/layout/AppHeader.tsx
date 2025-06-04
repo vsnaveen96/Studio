@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail } from "lucide-react"; // Added Mail
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -54,6 +54,7 @@ interface NavItemSpec {
   label: string;
   icon: React.ElementType;
   key: string;
+  external?: boolean; // Added to mark external links
 }
 
 const baseNavItems: NavItemSpec[] = [
@@ -62,6 +63,13 @@ const baseNavItems: NavItemSpec[] = [
 ];
 
 const crmNavItemSpec: NavItemSpec = { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm" };
+const outlookNavItemSpec: NavItemSpec = {
+  href: "https://outlook.office.com/mail/",
+  label: "Outlook",
+  icon: Mail,
+  key: "outlook",
+  external: true,
+};
 
 
 function UserNav() {
@@ -89,7 +97,7 @@ function UserNav() {
   
   const ceoDashboardLink = "/admin/dashboard";
   const userManagementLink = "/admin/user-management";
-  const siteSettingsLink = "/admin/settings";
+  // const siteSettingsLink = "/admin/settings"; // Settings link removed
 
   return (
     <DropdownMenu>
@@ -137,6 +145,7 @@ function UserNav() {
             </Link>
            </DropdownMenuItem>
          )}
+         {/* Settings link removed from UserNav
          {isCEO && ( 
            <DropdownMenuItem asChild>
             <Link href={siteSettingsLink}>
@@ -145,6 +154,7 @@ function UserNav() {
             </Link>
            </DropdownMenuItem>
          )}
+         */}
          {canAccessCrm && (
             <DropdownMenuItem asChild>
               <Link href={crmNavItemSpec.href}>
@@ -190,7 +200,7 @@ export function AppHeader() {
         const data = snapshot.val();
         const notificationsArray: AppUserNotification[] = data
           ? Object.keys(data).map(key => {
-              const serverData = data[key] as CeoNewUserRegNotificationFromServer;
+              const serverData = data[key] as any; // Use 'any' or define a more specific server type
               return {
                 id: key, 
                 type: 'new_user_registration',
@@ -405,13 +415,15 @@ export function AppHeader() {
     if (isCEO) {
       items.push({ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard" });
       items.push({ href: "/admin/user-management", label: "Users", icon: Users, key: "user-management" });
-      items.push({ href: "/admin/settings", label: "Settings", icon: Settings, key: "site-settings" });
+      // Settings link removed from here
+      // items.push({ href: "/admin/settings", label: "Settings", icon: Settings, key: "site-settings" });
     }
 
     items.push(...baseNavItems);
+    items.push(outlookNavItemSpec); // Add Outlook for all users
 
     if (canAccessCrmForNav) {
-        if (!items.some(item => item.key === "crm")) { // Avoid duplicate if CRM was a base item or added by CEO logic
+        if (!items.some(item => item.key === "crm")) { 
              items.push(crmNavItemSpec);
         }
     }
@@ -447,20 +459,39 @@ export function AppHeader() {
   return (
     <>
     <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 shadow-sm">
-      <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-4 md:text-sm lg:gap-5"> {/* Adjusted gap */}
+      <nav className="hidden flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-4 md:text-sm lg:gap-5"> 
         <AppLogo />
-        {currentUser && navItemsForHeader.map(item => (
-          <Link
-            key={item.key}
-            href={item.href}
-            className={cn(
-                "transition-colors hover:text-foreground",
-                pathname === item.href ? "text-foreground font-semibold" : "text-muted-foreground"
-            )}
-          >
-            {item.label}
-          </Link>
-        ))}
+        {currentUser && navItemsForHeader.map(item => {
+          const isExternal = item.external || item.href.startsWith('http');
+          const commonClassNames = cn(
+              "transition-colors hover:text-foreground",
+              pathname === item.href && !isExternal ? "text-foreground font-semibold" : "text-muted-foreground"
+          );
+
+          if (isExternal) {
+            return (
+              <a
+                key={item.key}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={commonClassNames}
+              >
+                {item.label}
+              </a>
+            );
+          } else {
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                className={commonClassNames}
+              >
+                {item.label}
+              </Link>
+            );
+          }
+        })}
       </nav>
       
       <div className="md:hidden">
