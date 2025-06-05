@@ -28,6 +28,8 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 
+const CEO_EMAIL = "ceo@saraswate.com";
+
 interface CreateProjectDialogProps {
   group: Group;
   onProjectCreated: (newProject: Project) => void;
@@ -53,6 +55,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
   const [isFormDirty, setIsFormDirty] = useState(false);
 
   const showLinkToCrmOption = group.name === SARASWATE_PROJECTS_GROUP_NAME;
+  const canCurrentUserAccessCrmData = currentUser && (currentUser.email === CEO_EMAIL || currentUser.roles?.includes('CRM Manager' as UserRole));
 
   useEffect(() => {
     async function loadInitialData() {
@@ -73,7 +76,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           setIsLoadingUsers(false);
         }
 
-        if (showLinkToCrmOption) {
+        if (showLinkToCrmOption && canCurrentUserAccessCrmData) {
           setIsLoadingLeads(true);
           try {
             const allLeads = await getLeads();
@@ -86,13 +89,16 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           } finally {
             setIsLoadingLeads(false);
           }
+        } else if (showLinkToCrmOption && !canCurrentUserAccessCrmData) {
+            setAvailableLeads([]);
+            setIsLoadingLeads(false);
         }
       }
     }
     if (open) {
       loadInitialData();
     }
-  }, [open, currentUser, toast, showLinkToCrmOption, group.name]);
+  }, [open, currentUser, toast, showLinkToCrmOption, group.name, canCurrentUserAccessCrmData]);
 
   const handleInputChange = (setter: React.Dispatch<React.SetStateAction<any>>, value: any) => {
     setter(value);
@@ -155,7 +161,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
       onProjectCreated(newProject);
       toast({ title: "Project Created", description: `Project "${newProject.name}" has been successfully created in ${group.name}.` });
 
-      if (selectedLeadIdForLinking && selectedLeadIdForLinking !== "none_crm_link" && newProject.id) {
+      if (showLinkToCrmOption && canCurrentUserAccessCrmData && selectedLeadIdForLinking && selectedLeadIdForLinking !== "none_crm_link" && newProject.id) {
         const leadToUpdate = availableLeads.find(lead => lead.id === selectedLeadIdForLinking);
         if (leadToUpdate) {
           const updatedProjectIds = Array.from(new Set([...(leadToUpdate.projectIds || []), newProject.id]));
@@ -293,7 +299,7 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
                 )}
               </div>
 
-              {showLinkToCrmOption && (
+              {showLinkToCrmOption && canCurrentUserAccessCrmData && (
                 <div className="space-y-2">
                   <Label htmlFor="linkToCrmContact">Link to CRM Customer (Optional)</Label>
                   {isLoadingLeads ? (
@@ -334,9 +340,9 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
           <Button
             type="submit"
             form="create-project-form-fields"
-            disabled={isLoading || isLoadingUsers || isLoadingLeads}
+            disabled={isLoading || isLoadingUsers || (showLinkToCrmOption && canCurrentUserAccessCrmData && isLoadingLeads) }
           >
-            {(isLoading || isLoadingUsers || isLoadingLeads) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {(isLoading || isLoadingUsers || (showLinkToCrmOption && canCurrentUserAccessCrmData && isLoadingLeads)) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Create Project
           </Button>
         </DialogFooter>
@@ -344,3 +350,4 @@ export function CreateProjectDialog({ group, onProjectCreated, currentUser }: Cr
     </Dialog>
   );
 }
+
