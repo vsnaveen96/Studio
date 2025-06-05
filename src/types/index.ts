@@ -207,16 +207,20 @@ export interface AttendanceLog {
   type: 'login' | 'logout';
 }
 
+// Represents a financial year target set by the CEO.
+// The `id` will be a string like "YYYY-MM" (e.g., "2024-03" for FY starting April 2024).
 export interface CgoYearlyTarget {
-  year: number; // e.g., 2024
+  id: string; // Key in Firebase, e.g., "2024-03" (YYYY-MM, month is 0-indexed)
   amount: number;
   updatedBy: string; // CEO's ID
   updatedAt: number; // Timestamp
 }
 
+// Represents a CGO's progress against a specific financial year target.
 export interface CgoYearlyProgress {
-  year: number; // e.g., 2024
+  financialYearId: string; // Corresponds to CgoYearlyTarget.id
   cgoUserId: string;
   achievedAmount: number;
   updatedAt: number; // Timestamp
 }
+

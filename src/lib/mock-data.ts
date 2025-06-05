@@ -1874,9 +1874,10 @@ export const getAttendanceLogsForUserAndDate = async (userId: string, date: stri
 };
 
 // --- CGO Target and Progress Functions ---
-export const setCgoYearlyTarget = async (year: number, amount: number, ceoId: string): Promise<void> => {
-  if (!ceoId) throw new Error("CEO ID is required to set target."); // Should be handled by UI check too
-  const targetRef = dbRef(db, `cgo_targets/${year}`);
+// financialYearId is a string like "YYYY-MM" (e.g., "2024-03" for FY starting April 2024)
+export const setCgoYearlyTarget = async (financialYearId: string, amount: number, ceoId: string): Promise<void> => {
+  if (!ceoId) throw new Error("CEO ID is required to set target.");
+  const targetRef = dbRef(db, `cgo_targets/${financialYearId}`);
   try {
     await set(targetRef, {
       amount,
@@ -1884,50 +1885,49 @@ export const setCgoYearlyTarget = async (year: number, amount: number, ceoId: st
       updatedAt: serverTimestamp(),
     });
   } catch (error: any) {
-    console.error(`Error setting CGO target for year ${year}:`, error);
+    console.error(`Error setting CGO target for financial year ${financialYearId}:`, error);
     throw error;
   }
 };
 
-export const updateCgoYearlyProgress = async (year: number, cgoUserId: string, achievedAmount: number): Promise<void> => {
-  const progressRef = dbRef(db, `cgo_progress/${year}/${cgoUserId}`);
+export const updateCgoYearlyProgress = async (financialYearId: string, cgoUserId: string, achievedAmount: number): Promise<void> => {
+  const progressRef = dbRef(db, `cgo_progress/${financialYearId}/${cgoUserId}`);
   try {
-    await set(progressRef, {
+    await update(progressRef, { // Use update instead of set to preserve other fields if they exist
       achievedAmount,
       updatedAt: serverTimestamp(),
     });
   } catch (error: any) {
-    console.error(`Error updating CGO progress for year ${year}, user ${cgoUserId}:`, error);
+    console.error(`Error updating CGO progress for financial year ${financialYearId}, user ${cgoUserId}:`, error);
     throw error;
   }
 };
 
-// getCgoYearlyTarget and getCgoYearlyProgress might not be needed if using onValue listeners directly
-// but are included here for completeness or potential direct fetches if required elsewhere.
-export const getCgoYearlyTarget = async (year: number): Promise<CgoYearlyTarget | null> => {
-  const targetRef = dbRef(db, `cgo_targets/${year}`);
+export const getCgoYearlyTarget = async (financialYearId: string): Promise<CgoYearlyTarget | null> => {
+  const targetRef = dbRef(db, `cgo_targets/${financialYearId}`);
   try {
     const snapshot = await get(targetRef);
     if (snapshot.exists()) {
-      return { year, ...snapshot.val() } as CgoYearlyTarget;
+      return { id: financialYearId, ...snapshot.val() } as CgoYearlyTarget;
     }
     return null;
   } catch (error: any) {
-    console.error(`Error fetching CGO yearly target for year ${year}:`, error);
-    return null; // Or throw error
+    console.error(`Error fetching CGO yearly target for financial year ${financialYearId}:`, error);
+    return null;
   }
 };
 
-export const getCgoYearlyProgress = async (year: number, cgoUserId: string): Promise<CgoYearlyProgress | null> => {
-  const progressRef = dbRef(db, `cgo_progress/${year}/${cgoUserId}`);
+export const getCgoYearlyProgress = async (financialYearId: string, cgoUserId: string): Promise<CgoYearlyProgress | null> => {
+  const progressRef = dbRef(db, `cgo_progress/${financialYearId}/${cgoUserId}`);
   try {
     const snapshot = await get(progressRef);
     if (snapshot.exists()) {
-      return { year, cgoUserId, ...snapshot.val() } as CgoYearlyProgress;
+      return { financialYearId, cgoUserId, ...snapshot.val() } as CgoYearlyProgress;
     }
     return null;
   } catch (error: any) {
-    console.error(`Error fetching CGO yearly progress for year ${year}, user ${cgoUserId}:`, error);
-    return null; // Or throw error
+    console.error(`Error fetching CGO yearly progress for financial year ${financialYearId}, user ${cgoUserId}:`, error);
+    return null;
   }
 };
+
