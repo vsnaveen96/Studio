@@ -7,15 +7,25 @@ import Image from "next/image";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Skeleton } from "./ui/skeleton";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/hooks/useAuth"; // Import useAuth
+import { useAuth } from "@/hooks/useAuth"; 
+import type { UserRole } from "@/types";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
 export function AppLogo({ className }: { className?: string }) {
   const { settings, loadingSettings } = useSiteSettings();
-  const { currentUser } = useAuth(); // Get currentUser
+  const { currentUser } = useAuth(); 
 
-  const logoHref = currentUser?.email === CEO_EMAIL ? "/admin/dashboard" : "/my-tasks";
+  let logoHref = "/my-tasks"; // Default redirect
+
+  if (currentUser) {
+    if (currentUser.email === CEO_EMAIL) {
+      logoHref = "/admin/dashboard";
+    } else if (currentUser.roles?.includes('CGO' as UserRole)) {
+      logoHref = "/cgo/dashboard";
+    }
+  }
+
 
   return (
     <Link href={logoHref} className={cn("flex flex-col items-center gap-0", className)}> {/* Changed gap-0.5 to gap-0 */}
@@ -38,4 +48,3 @@ export function AppLogo({ className }: { className?: string }) {
     </Link>
   );
 }
-
