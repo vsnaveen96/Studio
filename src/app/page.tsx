@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { UserRole } from "@/types";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -15,8 +16,13 @@ export default function HomePage() {
   useEffect(() => {
     if (!loading) {
       if (currentUser) {
-        if (currentUser.email === CEO_EMAIL) {
+        const isCEO = currentUser.email === CEO_EMAIL;
+        const isCGO = currentUser.roles?.includes('CGO' as UserRole);
+
+        if (isCEO) {
           router.replace("/admin/dashboard");
+        } else if (isCGO) {
+          router.replace("/cgo/dashboard");
         } else {
           router.replace("/my-tasks");
         }
@@ -36,4 +42,3 @@ export default function HomePage() {
     </div>
   );
 }
-
