@@ -56,14 +56,14 @@ interface NavItemSpec {
   key: string;
   roles?: UserRole[];
   ceoOnly?: boolean;
-  cgoOnly?: boolean; // Added for CGO dashboard
+  cgoOnly?: boolean;
   crmAccess?: boolean;
   external?: boolean;
 }
 
 const allHeaderItems: NavItemSpec[] = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard", ceoOnly: true },
-  { href: "/cgo/dashboard", label: "CGO Board", icon: UserCheck, key: "cgo-dashboard", cgoOnly: true }, // Changed icon, added cgoOnly
+  { href: "/cgo/dashboard", label: "CGO Board", icon: UserCheck, key: "cgo-dashboard", cgoOnly: true },
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks, key: "my-tasks" },
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban, key: "groups" },
   { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", crmAccess: true },
@@ -140,7 +140,7 @@ function UserNav() {
                 </Link>
             </DropdownMenuItem>
         )}
-        {(isCGO || isCEO) && ( // CGO or CEO can see CGO dashboard link
+        {(isCGO || isCEO) && (
             <DropdownMenuItem asChild>
                 <Link href={cgoDashboardLink}>
                     <UserCheck className="mr-2 h-4 w-4" />
@@ -456,7 +456,7 @@ export function AppHeader() {
         if (item.ceoOnly) {
             if (isUserCEO) visibleItems.push(item);
         } else if (item.cgoOnly) {
-            if (isUserCGO || isUserCEO) visibleItems.push(item);
+            if (isUserCGO) visibleItems.push(item); // Only CGO sees CGO board in header
         } else if (item.crmAccess) {
             if (canUserAccessCrm) visibleItems.push(item);
         } else if (item.external) {
