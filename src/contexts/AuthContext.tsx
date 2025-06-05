@@ -43,7 +43,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           }
 
           if (snapshot.exists()) {
-            setCurrentUser({ id: fbUser.uid, ...snapshot.val() } as AppUser);
+            const userDataFromDb = snapshot.val();
+            setCurrentUser({
+              id: fbUser.uid,
+              ...userDataFromDb,
+              roles: userDataFromDb.roles || [], // Ensure roles is always an array
+            } as AppUser);
           } else {
             console.warn(`User data not found in RTDB for UID: ${fbUser.uid} (Creation: ${fbUser.metadata.creationTime || 'N/A'}). This might happen if signup form didn't write to RTDB or if user was created externally. AuthContext is creating basic record.`);
             const defaultName = fbUser.displayName || fbUser.email?.split('@')[0] || "New User";
@@ -53,12 +58,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               email: fbUser.email!,
               avatarUrl: fbUser.photoURL || `https://placehold.co/100x100.png?text=${defaultName[0]?.toUpperCase() || 'U'}`,
               dataAiHint: 'person letter',
-              roles: [], // Initialize with an empty roles array
+              roles: [], 
             };
             await set(userNodeRef, newAppUser);
             setCurrentUser(newAppUser);
 
-            // --- Add notification for CEO (FALLBACK from AuthContext) ---
             const ceoNotificationRef = dbRef(db, `notifications/ceo_new_users/${fbUser.uid}`);
             await set(ceoNotificationRef, {
               name: newAppUser.name,
