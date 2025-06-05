@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee } from "lucide-react"; // Changed DollarSign to IndianRupee
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -56,22 +56,23 @@ interface NavItemSpec {
   key: string;
   roles?: UserRole[];
   ceoOnly?: boolean;
+  cgoOnly?: boolean; // Added for CGO dashboard
   crmAccess?: boolean;
   external?: boolean;
 }
 
 const allHeaderItems: NavItemSpec[] = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard", ceoOnly: true },
+  { href: "/cgo/dashboard", label: "CGO Board", icon: UserCheck, key: "cgo-dashboard", cgoOnly: true }, // Changed icon, added cgoOnly
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks, key: "my-tasks" },
   { href: "/groups", label: "Groups & Projects", icon: FolderKanban, key: "groups" },
   { href: "/crm", label: "CRM", icon: CrmIcon, key: "crm", crmAccess: true },
   { href: "/admin/user-management", label: "Users", icon: Users, key: "user-management", ceoOnly: true },
   { href: "/invoices", label: "Invoices", icon: Receipt, key: "invoices", ceoOnly: true },
-  { href: "/financials", label: "Financials", icon: IndianRupee, key: "financials", ceoOnly: true }, // Changed DollarSign to IndianRupee
+  { href: "/financials", label: "Financials", icon: IndianRupee, key: "financials", ceoOnly: true },
 ];
 
-// Desired order for the header navigation bar
-const headerOrder: string[] = ["dashboard", "my-tasks", "groups", "crm", "user-management", "invoices", "financials"];
+const headerOrder: string[] = ["dashboard", "cgo-dashboard", "my-tasks", "groups", "crm", "user-management", "invoices", "financials"];
 
 
 function UserNav() {
@@ -96,8 +97,10 @@ function UserNav() {
 
   const canAccessCrm = currentUser.roles?.includes('CRM Manager' as UserRole) || currentUser.email === CEO_EMAIL;
   const isCEO = currentUser.email === CEO_EMAIL;
+  const isCGO = currentUser.roles?.includes('CGO' as UserRole);
 
   const ceoDashboardLink = "/admin/dashboard";
+  const cgoDashboardLink = "/cgo/dashboard";
   const userManagementLink = "/admin/user-management";
   const siteSettingsLink = "/admin/settings";
   const invoicesLink = "/invoices";
@@ -133,7 +136,15 @@ function UserNav() {
             <DropdownMenuItem asChild>
                 <Link href={ceoDashboardLink}>
                     <LayoutDashboard className="mr-2 h-4 w-4" />
-                    <span>Dashboard</span>
+                    <span>CEO Dashboard</span>
+                </Link>
+            </DropdownMenuItem>
+        )}
+        {(isCGO || isCEO) && ( // CGO or CEO can see CGO dashboard link
+            <DropdownMenuItem asChild>
+                <Link href={cgoDashboardLink}>
+                    <UserCheck className="mr-2 h-4 w-4" />
+                    <span>CGO Dashboard</span>
                 </Link>
             </DropdownMenuItem>
         )}
@@ -162,7 +173,7 @@ function UserNav() {
           {isCEO && (
             <DropdownMenuItem asChild>
               <Link href={financialsLink}>
-                <IndianRupee className="mr-2 h-4 w-4" /> {/* Changed DollarSign to IndianRupee */}
+                <IndianRupee className="mr-2 h-4 w-4" />
                 <span>Financials</span>
               </Link>
             </DropdownMenuItem>
@@ -438,14 +449,17 @@ export function AppHeader() {
 
     const visibleItems: NavItemSpec[] = [];
     const isUserCEO = currentUser.email === CEO_EMAIL;
+    const isUserCGO = currentUser.roles?.includes('CGO' as UserRole);
     const canUserAccessCrm = currentUser.roles?.includes('CRM Manager' as UserRole) || isUserCEO;
 
     for (const item of allHeaderItems) {
         if (item.ceoOnly) {
             if (isUserCEO) visibleItems.push(item);
+        } else if (item.cgoOnly) {
+            if (isUserCGO || isUserCEO) visibleItems.push(item);
         } else if (item.crmAccess) {
             if (canUserAccessCrm) visibleItems.push(item);
-        } else if (item.external) { 
+        } else if (item.external) {
             visibleItems.push(item);
         }
          else {
@@ -489,11 +503,11 @@ export function AppHeader() {
       <nav className="hidden flex-col gap-6 font-medium md:flex md:flex-row md:items-center md:gap-4 lg:gap-5">
         <AppLogo />
         {currentUser && navItemsForHeader.map(item => {
-          const isActive = pathname === item.href || (item.key !== 'dashboard' && item.key !== 'my-tasks' && pathname.startsWith(item.href));
+          const isActive = pathname === item.href || (item.key !== 'dashboard' && item.key !== 'my-tasks' && item.key !== 'cgo-dashboard' && pathname.startsWith(item.href));
           const commonClassNames = cn(
               "transition-colors hover:text-foreground pb-0.5",
               isActive ? "text-foreground font-semibold border-b-2 border-primary" : "text-muted-foreground",
-              "md:text-xs lg:text-sm" 
+              "md:text-xs lg:text-sm"
           );
 
           if (item.external) {
