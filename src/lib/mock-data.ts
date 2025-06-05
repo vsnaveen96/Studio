@@ -1,5 +1,6 @@
 
-import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment, ProjectDocument, SiteSettings, NotificationSetting, UserNotificationType, UserRole, AttendanceLog, ProjectPhase } from '@/types';
+
+import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment, ProjectDocument, SiteSettings, NotificationSetting, UserNotificationType, UserRole, AttendanceLog, ProjectPhase, CgoYearlyTarget, CgoYearlyProgress } from '@/types';
 import { ALL_AVAILABLE_ROLES, PROJECT_PHASE_STATUSES } from '@/types'; // Import ALL_AVAILABLE_ROLES
 import { db } from '@/lib/firebase';
 import { ref as dbRef, get, set, update, remove, child, push, serverTimestamp, query, orderByChild, equalTo, type Unsubscribe, off, increment } from 'firebase/database';
@@ -1872,3 +1873,61 @@ export const getAttendanceLogsForUserAndDate = async (userId: string, date: stri
   }
 };
 
+// --- CGO Target and Progress Functions ---
+export const setCgoYearlyTarget = async (year: number, amount: number, ceoId: string): Promise<void> => {
+  if (!ceoId) throw new Error("CEO ID is required to set target."); // Should be handled by UI check too
+  const targetRef = dbRef(db, `cgo_targets/${year}`);
+  try {
+    await set(targetRef, {
+      amount,
+      updatedBy: ceoId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error: any) {
+    console.error(`Error setting CGO target for year ${year}:`, error);
+    throw error;
+  }
+};
+
+export const updateCgoYearlyProgress = async (year: number, cgoUserId: string, achievedAmount: number): Promise<void> => {
+  const progressRef = dbRef(db, `cgo_progress/${year}/${cgoUserId}`);
+  try {
+    await set(progressRef, {
+      achievedAmount,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error: any) {
+    console.error(`Error updating CGO progress for year ${year}, user ${cgoUserId}:`, error);
+    throw error;
+  }
+};
+
+// getCgoYearlyTarget and getCgoYearlyProgress might not be needed if using onValue listeners directly
+// but are included here for completeness or potential direct fetches if required elsewhere.
+export const getCgoYearlyTarget = async (year: number): Promise<CgoYearlyTarget | null> => {
+  const targetRef = dbRef(db, `cgo_targets/${year}`);
+  try {
+    const snapshot = await get(targetRef);
+    if (snapshot.exists()) {
+      return { year, ...snapshot.val() } as CgoYearlyTarget;
+    }
+    return null;
+  } catch (error: any) {
+    console.error(`Error fetching CGO yearly target for year ${year}:`, error);
+    return null; // Or throw error
+  }
+};
+
+export const getCgoYearlyProgress = async (year: number, cgoUserId: string): Promise<CgoYearlyProgress | null> => {
+  const progressRef = dbRef(db, `cgo_progress/${year}/${cgoUserId}`);
+  try {
+    const snapshot = await get(progressRef);
+    if (snapshot.exists()) {
+      return { year, cgoUserId, ...snapshot.val() } as CgoYearlyProgress;
+    }
+    return null;
+  } catch (error: any) {
+    console.error(`Error fetching CGO yearly progress for year ${year}, user ${cgoUserId}:`, error);
+    return null; // Or throw error
+  }
+};

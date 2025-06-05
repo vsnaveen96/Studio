@@ -1,4 +1,5 @@
 
+
 export interface User {
   id: string;
   name: string;
@@ -153,7 +154,7 @@ export interface Lead {
   lastContactDate?: string | null;
   lastContactBy?: string | null;
   createdAt: number;
-  createdBy?: string; // Added to track who created the lead
+  createdBy?: string;
   commentCount?: number;
 }
 
@@ -204,4 +205,18 @@ export interface AttendanceLog {
   id: string; // Firebase push key
   timestamp: number; // serverTimestamp
   type: 'login' | 'logout';
+}
+
+export interface CgoYearlyTarget {
+  year: number; // e.g., 2024
+  amount: number;
+  updatedBy: string; // CEO's ID
+  updatedAt: number; // Timestamp
+}
+
+export interface CgoYearlyProgress {
+  year: number; // e.g., 2024
+  cgoUserId: string;
+  achievedAmount: number;
+  updatedAt: number; // Timestamp
 }
