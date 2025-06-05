@@ -65,9 +65,9 @@ export default function CgoDashboardPage() {
   const [selectedYearTarget, setSelectedYearTarget] = useState<CgoYearlyTarget | null>(null);
   const [selectedYearCgoProgress, setSelectedYearCgoProgress] = useState<CgoYearlyProgress | null>(null);
   const [targetInputAmount, setTargetInputAmount] = useState<string>("");
-  const [progressInputAmount, setProgressInputAmount] = useState<string>("");
+  // const [progressInputAmount, setProgressInputAmount] = useState<string>(""); // Removed CGO's input for progress
   const [isSettingTarget, setIsSettingTarget] = useState(false);
-  const [isUpdatingProgress, setIsUpdatingProgress] = useState(false);
+  // const [isUpdatingProgress, setIsUpdatingProgress] = useState(false); // Removed state for updating progress manually by CGO
 
 
   useEffect(() => {
@@ -119,7 +119,7 @@ export default function CgoDashboardPage() {
         } else {
            toast({ title: "No CGO Users", description: "No users with the CGO role found to display data.", variant: "info", duration: 5000 });
         }
-      } else {
+      } else { // CGO viewing their own, or CEO who is also CGO viewing their own
         leadsToProcess = allLeadsData.filter(lead => lead.createdBy === currentUser.id);
       }
       
@@ -127,9 +127,9 @@ export default function CgoDashboardPage() {
       const years = Array.from(new Set(leadsToProcess.map(lead => getYear(new Date(lead.createdAt)).toString()))).sort((a, b) => parseInt(b) - parseInt(a));
       setAvailableYears(["all", ...years]);
       if (years.length > 0 && selectedYear === "all") {
-         setSelectedYear(years[0]); // Default to most recent year if "all" was selected and years are available
+         setSelectedYear(years[0]); 
       } else if (years.length === 0 && selectedYear !== "all") {
-         setSelectedYear("all"); // If no years for data, reset to "all"
+         setSelectedYear("all"); 
       }
 
       setIsLoadingData(false);
@@ -138,7 +138,7 @@ export default function CgoDashboardPage() {
         setCgoLeads([]);
         setAvailableYears(["all"]);
     }
-  }, [isAuthorized, currentUser, allLeadsData, allSystemUsers, toast, isLoadingData]); // Removed selectedYear
+  }, [isAuthorized, currentUser, allLeadsData, allSystemUsers, toast, isLoadingData]);
 
   useEffect(() => {
     if (cgoLeads) {
@@ -177,7 +177,6 @@ export default function CgoDashboardPage() {
     }
   }, [cgoLeads, selectedYear, selectedMonth]);
 
-  // Target & Progress Listeners
   useEffect(() => {
     let unsubscribeTarget: (() => void) | null = null;
     let unsubscribeProgress: (() => void) | null = null;
@@ -188,7 +187,7 @@ export default function CgoDashboardPage() {
       setSelectedYearTarget(null);
       setSelectedYearCgoProgress(null);
       setTargetInputAmount("");
-      setProgressInputAmount("");
+      // setProgressInputAmount(""); // Not needed for CGO input anymore
       setIsLoadingTargetAndProgress(false);
       return;
     }
@@ -236,10 +235,10 @@ export default function CgoDashboardPage() {
         if (snapshot.exists()) {
           const progressData = { year: parseInt(selectedYear), cgoUserId: currentUser.id, ...snapshot.val() } as CgoYearlyProgress;
           setSelectedYearCgoProgress(progressData);
-          setProgressInputAmount(progressData.achievedAmount?.toString() || "");
+          // setProgressInputAmount(progressData.achievedAmount?.toString() || ""); // CGO doesn't input this manually
         } else {
           setSelectedYearCgoProgress(null);
-          setProgressInputAmount("");
+          // setProgressInputAmount(""); // CGO doesn't input this manually
         }
         progressLoadedOrNotApplicable = true;
         checkLoadingComplete();
@@ -247,12 +246,12 @@ export default function CgoDashboardPage() {
         console.error("Error fetching CGO yearly progress:", error);
         toast({ title: "Error", description: "Could not load your yearly progress.", variant: "destructive" });
         setSelectedYearCgoProgress(null);
-        setProgressInputAmount("");
+        // setProgressInputAmount(""); // CGO doesn't input this manually
         progressLoadedOrNotApplicable = true;
         checkLoadingComplete();
       });
     } else {
-        checkLoadingComplete(); // If not CGO, progress is not applicable, consider it "loaded" for check
+        checkLoadingComplete(); 
     }
 
     return () => {
@@ -280,24 +279,7 @@ export default function CgoDashboardPage() {
     }
   };
 
-  const handleUpdateProgress = async () => {
-    if (!currentUser || !currentUser.roles?.includes('CGO'as UserRole) || selectedYear === "all") return;
-    const amount = parseFloat(progressInputAmount);
-    if (isNaN(amount) || amount < 0) {
-      toast({ title: "Invalid Amount", description: "Achieved amount must be a non-negative number.", variant: "destructive" });
-      return;
-    }
-    setIsUpdatingProgress(true);
-    try {
-      await updateCgoYearlyProgress(parseInt(selectedYear), currentUser.id, amount);
-      toast({ title: "Progress Updated", description: `Your progress for ${selectedYear} updated to ₹${amount.toLocaleString('en-IN')}.` });
-    } catch (error: any) {
-      toast({ title: "Error Updating Progress", description: error.message || "Could not update progress.", variant: "destructive" });
-    } finally {
-      setIsUpdatingProgress(false);
-    }
-  };
-
+  // handleUpdateProgress is removed as CGO no longer updates manually from this dashboard
 
   const displayStats: StatData[] = [
     { title: "Total Leads Processed", value: stats.totalLeads, icon: Users, description: "Leads relevant to this view." },
@@ -317,7 +299,7 @@ export default function CgoDashboardPage() {
   }
 
   const progressPercentage = selectedYearTarget && selectedYearTarget.amount > 0 && selectedYearCgoProgress
-    ? (selectedYearCgoProgress.achievedAmount / selectedYearTarget.amount) * 100
+    ? Math.min(100, (selectedYearCgoProgress.achievedAmount / selectedYearTarget.amount) * 100) // Cap at 100%
     : 0;
 
   return (
@@ -363,7 +345,7 @@ export default function CgoDashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center"> <TargetIcon className="mr-2 h-5 w-5 text-primary"/> Yearly Target & Progress ({selectedYear}) </CardTitle>
-            <CardDescription> Set and track financial targets for the CGO role for the year {selectedYear}. </CardDescription>
+            <CardDescription> Set and track financial targets for the CGO role for the year {selectedYear}. Progress updates will be automated. </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             {isLoadingTargetAndProgress ? (
@@ -389,23 +371,24 @@ export default function CgoDashboardPage() {
                 {currentUser?.roles?.includes('CGO'as UserRole) && (
                   <div className="space-y-3 pt-4 border-t">
                     <Label className="text-base font-semibold">Your Progress for {selectedYear}:</Label>
-                    <div className="flex items-center gap-2">
-                      <RupeeIcon className="mr-1 h-5 w-5 text-muted-foreground" />
-                      <Input id="progressAmount" type="number" value={progressInputAmount} onChange={(e) => setProgressInputAmount(e.target.value)} placeholder="e.g., 1200000" disabled={isUpdatingProgress || !selectedYearTarget} className="max-w-xs"/>
-                      <Button onClick={handleUpdateProgress} disabled={isUpdatingProgress || !progressInputAmount.trim() || !selectedYearTarget}> {isUpdatingProgress && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Update Progress </Button>
-                    </div>
-                    {!selectedYearTarget && <p className="text-xs text-destructive">Target not set by CEO. Progress cannot be updated.</p>}
-                    {selectedYearCgoProgress?.updatedAt && ( <p className="text-xs text-muted-foreground"> Your progress last updated: {new Date(selectedYearCgoProgress.updatedAt).toLocaleString()} </p> )}
-
-                    {selectedYearTarget && selectedYearTarget.amount > 0 && (
-                      <div className="mt-2">
-                        <Progress value={progressPercentage} className="h-3" />
-                        <div className="flex justify-between text-xs text-muted-foreground mt-1">
-                          <span>₹{selectedYearCgoProgress ? selectedYearCgoProgress.achievedAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 }) : 0}</span>
-                          <span>₹{selectedYearTarget.amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
-                        </div>
-                      </div>
-                    )}
+                     {!selectedYearTarget ? (
+                        <p className="text-sm text-muted-foreground">Target not set by CEO for this year. Progress cannot be displayed.</p>
+                     ) : (
+                        <>
+                            <p className="text-2xl font-bold flex items-center"> <RupeeIcon className="mr-1 h-6 w-6" /> {selectedYearCgoProgress ? selectedYearCgoProgress.achievedAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 }) : "0"} </p>
+                            {selectedYearCgoProgress?.updatedAt && ( <p className="text-xs text-muted-foreground"> Your progress last updated: {new Date(selectedYearCgoProgress.updatedAt).toLocaleString()} </p> )}
+                            
+                            {selectedYearTarget && selectedYearTarget.amount > 0 && (
+                            <div className="mt-2">
+                                <Progress value={progressPercentage} className="h-3" />
+                                <div className="flex justify-between text-xs text-muted-foreground mt-1">
+                                <span>₹{selectedYearCgoProgress ? selectedYearCgoProgress.achievedAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 }) : 0}</span>
+                                <span>₹{selectedYearTarget.amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })} ({progressPercentage.toFixed(1)}%)</span>
+                                </div>
+                            </div>
+                            )}
+                        </>
+                     )}
                   </div>
                 )}
               </>
