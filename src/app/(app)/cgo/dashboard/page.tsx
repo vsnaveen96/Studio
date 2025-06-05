@@ -11,8 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { Users, UserCheck, UserX, CalendarDays, Filter, BarChartBig, TrendingUp } from "lucide-react";
-import { getLeads } from "@/lib/mock-data";
-import type { Lead, UserRole } from "@/types";
+import { getLeads, getUsers } from "@/lib/mock-data"; // Added getUsers
+import type { Lead, User, UserRole } from "@/types"; // Added User
 import { format, getYear, getMonth, parseISO } from "date-fns";
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -45,7 +45,8 @@ export default function CgoDashboardPage() {
 
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [allLeadsData, setAllLeadsData] = useState<Lead[]>([]);
-  const [cgoLeads, setCgoLeads] = useState<Lead[]>([]);
+  const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]); // For CEO view
+  const [cgoLeads, setCgoLeads] = useState<Lead[]>([]); // Leads to be displayed based on viewer
   const [isLoadingData, setIsLoadingData] = useState(true);
 
   const [selectedYear, setSelectedYear] = useState<string>("all");
@@ -70,29 +71,66 @@ export default function CgoDashboardPage() {
     }
   }, [currentUser, authLoading, router, toast]);
 
+  // Fetch initial data (all leads and all users)
   useEffect(() => {
     if (isAuthorized && currentUser) {
       setIsLoadingData(true);
-      getLeads()
-        .then(leads => {
-          setAllLeadsData(leads);
-          const leadsByCgo = leads.filter(lead => lead.createdBy === currentUser.id);
-          setCgoLeads(leadsByCgo);
-
-          const years = Array.from(new Set(leadsByCgo.map(lead => getYear(new Date(lead.createdAt)).toString()))).sort((a, b) => parseInt(b) - parseInt(a));
-          setAvailableYears(["all", ...years]);
-        })
-        .catch(error => {
-          console.error("Error fetching leads for CGO dashboard:", error);
-          toast({ title: "Error", description: "Could not load lead data.", variant: "destructive" });
-        })
-        .finally(() => setIsLoadingData(false));
+      Promise.all([
+        getLeads(),
+        getUsers() // Fetch all users, needed if CEO is viewing
+      ])
+      .then(([leads, users]) => {
+        setAllLeadsData(leads);
+        setAllSystemUsers(users);
+        // setIsLoadingData(false) will be handled in the processing useEffect
+      })
+      .catch(error => {
+        console.error("Error fetching initial data for CGO dashboard:", error);
+        toast({ title: "Error", description: "Could not load initial dashboard data.", variant: "destructive" });
+        setIsLoadingData(false); // Set loading to false on error
+      });
     }
   }, [isAuthorized, currentUser, toast]);
 
+  // Process leads based on who is viewing
   useEffect(() => {
-    if (cgoLeads.length > 0) {
-      const filtered = cgoLeads.filter(lead => {
+    if (isAuthorized && currentUser && allLeadsData && allSystemUsers) {
+      let leadsToProcess: Lead[] = [];
+      const isCEOViewing = currentUser.email === CEO_EMAIL;
+      const isCurrentUserActuallyCGO = currentUser.roles?.includes('CGO' as UserRole);
+
+      if (isCEOViewing && !isCurrentUserActuallyCGO) {
+        // CEO is viewing, and they are NOT a CGO themselves. Show all leads from ANY CGO.
+        const cgoUserIds = allSystemUsers
+          .filter(user => user.roles?.includes('CGO' as UserRole))
+          .map(user => user.id);
+
+        if (cgoUserIds.length > 0) {
+          leadsToProcess = allLeadsData.filter(lead => lead.createdBy && cgoUserIds.includes(lead.createdBy));
+        } else {
+          leadsToProcess = [];
+          toast({ title: "No CGO Users", description: "No users with the CGO role found to display data.", variant: "info", duration: 5000 });
+        }
+      } else {
+        // Either a CGO is viewing their own dashboard,
+        // or CEO is viewing (and they might also be a CGO, in which case it's their 'CGO' leads)
+        leadsToProcess = allLeadsData.filter(lead => lead.createdBy === currentUser.id);
+      }
+      
+      setCgoLeads(leadsToProcess);
+      setIsLoadingData(false); // Data processing complete
+    } else if (isAuthorized && currentUser && !allLeadsData && !isLoadingData) {
+      // Handle case where allLeadsData might be null/undefined if initial fetch failed but didn't set loading false
+       setIsLoadingData(false);
+       setCgoLeads([]);
+    }
+  }, [isAuthorized, currentUser, allLeadsData, allSystemUsers, toast]);
+
+
+  // Calculate stats and chart data when cgoLeads or filters change
+  useEffect(() => {
+    if (cgoLeads) { // Check if cgoLeads is not null/undefined
+      const filteredByTime = cgoLeads.filter(lead => {
         const leadDate = new Date(lead.createdAt);
         const yearMatch = selectedYear === "all" || getYear(leadDate).toString() === selectedYear;
         const monthMatch = selectedMonth === "all" || getMonth(leadDate).toString() === selectedMonth;
@@ -100,38 +138,46 @@ export default function CgoDashboardPage() {
       });
 
       const newStats: CgoLeadStats = {
-        totalLeads: filtered.length,
-        convertedToCustomer: filtered.filter(l => l.status === "Customer").length,
-        droppedLeads: filtered.filter(l => l.status === "Dropped").length,
+        totalLeads: filteredByTime.length,
+        convertedToCustomer: filteredByTime.filter(l => l.status === "Customer").length,
+        droppedLeads: filteredByTime.filter(l => l.status === "Dropped").length,
       };
       setStats(newStats);
 
-      // Prepare chart data (monthly breakdown for the selected year or all years)
-      const monthlyData: Record<string, { name: string, total: number, converted: number, dropped: number }> = {};
-      months.slice(1).forEach(m => { // Skip "All Months"
-        monthlyData[m.value] = { name: m.label.substring(0,3), total: 0, converted: 0, dropped: 0 };
+      // Prepare chart data (monthly breakdown)
+      const monthlyDataForChart: Record<string, { name: string, total: number, converted: number, dropped: number }> = {};
+      months.slice(1).forEach(m => { 
+        monthlyDataForChart[m.value] = { name: m.label.substring(0,3), total: 0, converted: 0, dropped: 0 };
       });
       
-      const leadsForChart = selectedYear === "all" ? cgoLeads : cgoLeads.filter(lead => getYear(new Date(lead.createdAt)).toString() === selectedYear);
+      // Use cgoLeads for chart if "All Years" is selected, or filter cgoLeads by selectedYear for the chart
+      const leadsForChartSource = selectedYear === "all" ? cgoLeads : cgoLeads.filter(lead => getYear(new Date(lead.createdAt)).toString() === selectedYear);
 
-      leadsForChart.forEach(lead => {
+      leadsForChartSource.forEach(lead => {
         const monthIndex = getMonth(new Date(lead.createdAt)).toString();
-        if (monthlyData[monthIndex]) {
-          monthlyData[monthIndex].total++;
-          if (lead.status === "Customer") monthlyData[monthIndex].converted++;
-          if (lead.status === "Dropped") monthlyData[monthIndex].dropped++;
+        if (monthlyDataForChart[monthIndex]) {
+          monthlyDataForChart[monthIndex].total++;
+          if (lead.status === "Customer") monthlyDataForChart[monthIndex].converted++;
+          if (lead.status === "Dropped") monthlyDataForChart[monthIndex].dropped++;
         }
       });
-      setMonthlyChartData(Object.values(monthlyData));
+      setMonthlyChartData(Object.values(monthlyDataForChart));
+      
+      // Populate available years from the currently set cgoLeads
+      const years = Array.from(new Set(cgoLeads.map(lead => getYear(new Date(lead.createdAt)).toString()))).sort((a, b) => parseInt(b) - parseInt(a));
+      setAvailableYears(["all", ...years]);
+
     } else {
+      // Reset if cgoLeads is null (e.g., during initial load or error)
       setStats({ totalLeads: 0, convertedToCustomer: 0, droppedLeads: 0 });
       setMonthlyChartData([]);
+      setAvailableYears(["all"]);
     }
   }, [cgoLeads, selectedYear, selectedMonth]);
 
 
   const displayStats: StatData[] = [
-    { title: "Total Leads Added", value: stats.totalLeads, icon: Users, description: "Leads you've brought in." },
+    { title: "Total Leads Processed", value: stats.totalLeads, icon: Users, description: "Leads relevant to this view." },
     { title: "Converted to Customer", value: stats.convertedToCustomer, icon: UserCheck, description: "Leads that became customers." },
     { title: "Dropped Leads", value: stats.droppedLeads, icon: UserX, description: "Leads that did not convert." },
   ];
@@ -161,13 +207,16 @@ export default function CgoDashboardPage() {
     );
   }
 
-
   return (
     <div className="p-4 md:p-8 space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex items-center space-x-3">
           <TrendingUp className="h-8 w-8 text-primary" />
-          <h1 className="text-3xl font-bold tracking-tight">CGO Dashboard</h1>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {currentUser?.email === CEO_EMAIL && !currentUser.roles?.includes('CGO' as UserRole) 
+              ? "CGOs Performance Overview" 
+              : "CGO Dashboard"}
+          </h1>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <div className="space-y-1.5 w-full sm:w-auto">
@@ -185,7 +234,7 @@ export default function CgoDashboardPage() {
           </div>
           <div className="space-y-1.5 w-full sm:w-auto">
             <Label htmlFor="month-filter" className="text-xs">Month</Label>
-            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+            <Select value={selectedMonth} onValueChange={setSelectedMonth} disabled={selectedYear === "all" && availableYears.length > 2 /* More than 'all' and one actual year */}>
               <SelectTrigger id="month-filter" className="h-9">
                 <SelectValue placeholder="Select Month" />
               </SelectTrigger>
@@ -195,6 +244,9 @@ export default function CgoDashboardPage() {
                 ))}
               </SelectContent>
             </Select>
+             {selectedYear === "all" && availableYears.length > 2 && (
+                <p className="text-xs text-muted-foreground pt-1">Month filter applies when a specific year is chosen.</p>
+            )}
           </div>
         </div>
       </div>
@@ -214,15 +266,16 @@ export default function CgoDashboardPage() {
         ))}
       </div>
 
-      {cgoLeads.length > 0 ? (
+      {cgoLeads && cgoLeads.length > 0 ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center">
                 <BarChartBig className="mr-2 h-5 w-5 text-primary" />
-                Monthly Lead Activity ({selectedYear === "all" ? "All Years" : selectedYear})
+                Monthly Lead Activity ({selectedYear === "all" ? "All Time" : `Year ${selectedYear}`})
             </CardTitle>
             <CardDescription>
                 Breakdown of leads added, converted, and dropped per month.
+                {selectedYear === "all" && " (Chart shows data across all available years)"}
             </CardDescription>
           </CardHeader>
           <CardContent className="h-[350px] p-2">
@@ -247,10 +300,15 @@ export default function CgoDashboardPage() {
       ) : (
          <Card className="col-span-1 md:col-span-3">
             <CardContent className="text-center py-10">
-                <p className="text-muted-foreground">No lead data found for you to display statistics.</p>
+                <p className="text-muted-foreground">
+                    { currentUser?.email === CEO_EMAIL && !currentUser.roles?.includes('CGO' as UserRole)
+                      ? "No leads found for any CGOs based on current filters."
+                      : "You haven't added any leads yet, or no leads match the current filters."}
+                </p>
             </CardContent>
          </Card>
       )}
     </div>
   );
 }
+
