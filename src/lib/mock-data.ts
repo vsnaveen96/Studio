@@ -878,7 +878,7 @@ export const addTask = async (
     }
   }
   
-  console.log(`[addTask MOCK-DATA] Received raw phaseId parameter: "${phaseId}" (type: ${typeof phaseId}) for task "${title}"`);
+  // console.log(`[addTask MOCK-DATA] Received raw phaseId parameter: "${phaseId}" (type: ${typeof phaseId}) for task "${title}"`);
 
   const newTaskData: Omit<Task, 'id'> & { createdAt: object } = {
     title,
@@ -893,7 +893,7 @@ export const addTask = async (
     createdAt: serverTimestamp(),
     commentCount: 0,
   };
-  console.log(`[addTask MOCK-DATA] >>> FINAL DATA TO SAVE to tasks/${newTaskId}:`, JSON.stringify(newTaskData, null, 2));
+  // console.log(`[addTask MOCK-DATA] >>> FINAL DATA TO SAVE to tasks/${newTaskId}:`, JSON.stringify(newTaskData, null, 2));
   try {
     await set(newProjectTaskRef, newTaskData);
     const taskSnapshot = await get(newProjectTaskRef);
@@ -1096,7 +1096,7 @@ export const ensureProjectHasColumns = async (projectData: Project): Promise<Pro
     try {
       if (projectData.id) {
         await update(dbRef(db, `projects/${projectData.id}`), { columns: DEFAULT_PROJECT_COLUMNS });
-        console.log(`Project ${projectData.id} updated with default columns.`);
+        // console.log(`Project ${projectData.id} updated with default columns.`);
       }
       return projectWithDefaultColumns;
     } catch (error: any) {
@@ -1355,7 +1355,7 @@ export const dismissAllCeoNewUserRegistrationNotifications = async (): Promise<v
 };
 
 // --- CRM Lead Management Functions ---
-export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt' | 'commentCount'>, creatorId: string): Promise<Lead> => {
+export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt' | 'commentCount' | 'createdBy'>, creatorId: string): Promise<Lead> => {
   const leadsRef = dbRef(db, 'crm/leads');
   const newLeadRef = push(leadsRef);
   const newLeadId = newLeadRef.key;
@@ -1363,6 +1363,7 @@ export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt' | 'comment
 
   const fullLeadData: Omit<Lead, 'id'> & { createdAt: object } = {
     ...leadData,
+    createdBy: creatorId,
     projectIds: leadData.projectIds || [],
     createdAt: serverTimestamp(),
     commentCount: 0,
@@ -1374,7 +1375,7 @@ export const addLead = async (leadData: Omit<Lead, 'id' | 'createdAt' | 'comment
     const leadSnapshot = await get(newLeadRef);
     if (leadSnapshot.exists()) {
       const data = leadSnapshot.val();
-      return { id: newLeadId, ...data, projectIds: data.projectIds || [], createdAt: data.createdAt || 0 } as Lead;
+      return { id: newLeadId, ...data, projectIds: data.projectIds || [], createdAt: data.createdAt || 0, createdBy: data.createdBy } as Lead;
     }
     throw new Error("Failed to confirm lead creation in DB.");
   } catch (error: any) {
@@ -1394,6 +1395,7 @@ export const getLeads = async (): Promise<Lead[]> => {
           ...leadsData[key],
           projectIds: leadsData[key].projectIds || [],
           createdAt: leadsData[key].createdAt || 0,
+          createdBy: leadsData[key].createdBy, // Ensure createdBy is fetched
         } as Lead))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
@@ -1414,7 +1416,7 @@ export const getLeadById = async (leadId: string): Promise<Lead | undefined> => 
     const snapshot = await get(leadRef);
     if (snapshot.exists()) {
       const data = snapshot.val();
-      return { id: leadId, ...data, projectIds: data.projectIds || [], createdAt: data.createdAt || 0 } as Lead;
+      return { id: leadId, ...data, projectIds: data.projectIds || [], createdAt: data.createdAt || 0, createdBy: data.createdBy } as Lead;
     }
     return undefined;
   } catch (error: any) {
@@ -1458,7 +1460,7 @@ export const updateLead = async (
     const updatedSnapshot = await get(leadRef);
     if (updatedSnapshot.exists()) {
       const data = updatedSnapshot.val();
-      return { id: leadId, ...data, projectIds: data.projectIds || [], createdAt: data.createdAt || 0 } as Lead;
+      return { id: leadId, ...data, projectIds: data.projectIds || [], createdAt: data.createdAt || 0, createdBy: data.createdBy } as Lead;
     }
   } catch (error:any) {
     console.error(`Error updating lead ${leadId} in RTDB:`, error);

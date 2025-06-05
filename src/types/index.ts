@@ -153,6 +153,7 @@ export interface Lead {
   lastContactDate?: string | null;
   lastContactBy?: string | null;
   createdAt: number;
+  createdBy?: string; // Added to track who created the lead
   commentCount?: number;
 }
 
