@@ -721,13 +721,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       {projectPhases.length > 0 && (
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-3 flex items-center"><Layers className="mr-2 h-5 w-5 text-primary" />Project Phases</h2>
-          <div className="space-y-2">
+          <div className="flex flex-row flex-wrap gap-2">
             {projectPhases.map((phase) => (
-              <div key={phase.id} className="block p-3 rounded-md border hover:bg-muted/50 transition-colors">
-                  <Link href={`/projects/${project.id}/phases/${phase.id}`} className="text-primary hover:underline font-semibold text-md">
-                      {phase.name}
-                  </Link>
-              </div>
+                <Button asChild variant="outline" key={phase.id} className="hover:bg-accent hover:text-accent-foreground">
+                    <Link href={`/projects/${project.id}/phases/${phase.id}`}>
+                        {phase.name}
+                    </Link>
+                </Button>
             ))}
           </div>
         </div>
