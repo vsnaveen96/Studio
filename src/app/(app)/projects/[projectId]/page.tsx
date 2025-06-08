@@ -398,7 +398,7 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
          
       }
     };
-  }, [params.projectId, currentUser, authLoading, toast, router]); // Removed allSystemUsers from dependency array of main effect
+  }, [params.projectId, currentUser, authLoading, toast, router]); 
 
 
   useEffect(() => {
@@ -721,35 +721,13 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
       {projectPhases.length > 0 && (
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-3 flex items-center"><Layers className="mr-2 h-5 w-5 text-primary" />Project Phases</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="space-y-2">
             {projectPhases.map((phase) => (
-              <Card key={phase.id} className="hover:shadow-md transition-shadow flex flex-col">
-                <CardHeader>
-                  <CardTitle className="text-lg">{phase.name}</CardTitle>
-                  <Badge variant={phase.status === 'Completed' ? 'default' : phase.status === 'In Progress' ? 'secondary' : 'outline'}
-                         className={cn(
-                          phase.status === 'Completed' && "bg-green-500 hover:bg-green-600 text-white",
-                          phase.status === 'In Progress' && "bg-blue-500 hover:bg-blue-600 text-white",
-                          phase.status === 'Delayed' && "bg-red-500 hover:bg-red-600 text-white",
-                          phase.status === 'On Hold' && "bg-yellow-500 hover:bg-yellow-600 text-black"
-                         )}
-                  >
-                    {phase.status}
-                  </Badge>
-                </CardHeader>
-                <CardContent className="text-sm text-muted-foreground space-y-1 flex-grow">
-                  {phase.description && <p className="line-clamp-2">{phase.description}</p>}
-                  {phase.startDate && <div><strong>Start:</strong> {format(parseISO(phase.startDate), "PP")}</div>}
-                  {phase.endDate && <div><strong>End:</strong> {format(parseISO(phase.endDate), "PP")}</div>}
-                </CardContent>
-                <CardFooter>
-                   <Button asChild variant="outline" size="sm" className="w-full">
-                    <Link href={`/projects/${project.id}/phases/${phase.id}`}>
-                      <Eye className="mr-2 h-4 w-4" /> Open Phase
-                    </Link>
-                  </Button>
-                </CardFooter>
-              </Card>
+              <div key={phase.id} className="block p-3 rounded-md border hover:bg-muted/50 transition-colors">
+                  <Link href={`/projects/${project.id}/phases/${phase.id}`} className="text-primary hover:underline font-semibold text-md">
+                      {phase.name}
+                  </Link>
+              </div>
             ))}
           </div>
         </div>
