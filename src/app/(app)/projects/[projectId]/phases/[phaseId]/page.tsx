@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { Project, User, EnrichedTask, Task, ProjectColumn, Group, ProjectDocument, ProjectPhase } from "@/types";
+import type { Project, User, EnrichedTask, Task, ProjectColumn, Group, ProjectDocument, ProjectPhase, ProjectPhaseStatus } from "@/types";
 import { useEffect, useState, use, useCallback } from "react";
 import { getProjectById, getUsers, editProject, ensureProjectHasColumns, updateTaskColumnId, updateTask, deleteTaskData, getGroupById, sendUserNotification } from "@/lib/mock-data";
 import { KanbanColumn } from "@/components/tasks/KanbanColumn";
@@ -16,6 +16,8 @@ import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, A
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PROJECT_PHASE_STATUSES } from "@/types";
 
 import {
   Tooltip,
@@ -61,6 +63,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
   const [allSystemUsers, setAllSystemUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [canManageCurrentPhase, setCanManageCurrentPhase] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   const [taskToEdit, setTaskToEdit] = useState<EnrichedTask | null>(null);
   const [isEditTaskDialogOpen, setIsEditTaskDialogOpen] = useState(false);
@@ -426,6 +429,34 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     setIsProjectDocsDialogOpen(true);
   };
 
+  const handlePhaseStatusChange = async (newStatus: ProjectPhaseStatus) => {
+    if (!project || !currentPhase || !currentUser || !canManageCurrentPhase) return;
+    setIsUpdatingStatus(true);
+    const updatedPhases = project.phases?.map(p =>
+      p.id === currentPhase.id ? { ...p, status: newStatus } : p
+    ) || [];
+
+    try {
+      await editProject(
+        currentUser,
+        project.id,
+        project.name,
+        project.description,
+        project.members,
+        project.columns,
+        project.docCategoryAccess,
+        project.dueDate,
+        updatedPhases
+      );
+      toast({ title: "Phase Status Updated", description: `${currentPhase.name} status changed to ${newStatus}.` });
+      // The onValue listener for project should update the currentPhase state automatically
+    } catch (error: any) {
+      toast({ title: "Update Failed", description: error.message || "Could not update phase status.", variant: "destructive" });
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
 
   if (isLoading || (authLoading && (!project || !currentPhase))) {
     return (
@@ -493,16 +524,38 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                 <div className="flex items-center gap-3 mb-1">
                     <Layers className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />
                     <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{currentPhase.name}</h1>
-                    <Badge variant={currentPhase.status === 'Completed' ? 'default' : currentPhase.status === 'In Progress' ? 'secondary' : 'outline'}
-                         className={cn(
-                          currentPhase.status === 'Completed' && "bg-green-500 hover:bg-green-600 text-white",
-                          currentPhase.status === 'In Progress' && "bg-blue-500 hover:bg-blue-600 text-white",
-                          currentPhase.status === 'Delayed' && "bg-red-500 hover:bg-red-600 text-white",
-                          currentPhase.status === 'On Hold' && "bg-yellow-500 hover:bg-yellow-600 text-black"
-                         )}
-                    >
-                    {currentPhase.status}
-                  </Badge>
+                    {canManageCurrentPhase ? (
+                       <div className="w-40">
+                        <Select
+                            value={currentPhase.status}
+                            onValueChange={(newStatus: ProjectPhaseStatus) => handlePhaseStatusChange(newStatus)}
+                            disabled={isUpdatingStatus}
+                        >
+                            <SelectTrigger className="h-9 text-xs" aria-label="Phase status">
+                                {isUpdatingStatus && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
+                                <SelectValue placeholder="Set status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                            {PROJECT_PHASE_STATUSES.map(status => (
+                                <SelectItem key={status} value={status} className="text-xs">
+                                {status}
+                                </SelectItem>
+                            ))}
+                            </SelectContent>
+                        </Select>
+                       </div>
+                    ) : (
+                        <Badge variant={currentPhase.status === 'Completed' ? 'default' : currentPhase.status === 'In Progress' ? 'secondary' : 'outline'}
+                            className={cn(
+                            currentPhase.status === 'Completed' && "bg-green-500 hover:bg-green-600 text-white",
+                            currentPhase.status === 'In Progress' && "bg-blue-500 hover:bg-blue-600 text-white",
+                            currentPhase.status === 'Delayed' && "bg-red-500 hover:bg-red-600 text-white",
+                            currentPhase.status === 'On Hold' && "bg-yellow-500 hover:bg-yellow-600 text-black"
+                            )}
+                        >
+                            {currentPhase.status}
+                        </Badge>
+                    )}
                 </div>
                 {currentPhase.description && <p className="text-muted-foreground mt-1 text-sm sm:text-base">{currentPhase.description}</p>}
                 <div className="text-xs text-muted-foreground mt-2 space-x-4">
