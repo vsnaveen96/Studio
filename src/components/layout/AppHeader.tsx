@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
@@ -226,9 +227,19 @@ export function AppHeader() {
   const [viewingNotification, setViewingNotification] = useState<AppUserNotification | null>(null);
   const [isNotificationDropdownOpen, setIsNotificationDropdownOpen] = useState(false);
 
+  const [isSearchVisible, setIsSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   const prevUnreadCountRef = useRef(0);
 
   const isCEO = currentUser?.email === CEO_EMAIL;
+
+  useEffect(() => {
+    if (isSearchVisible && searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
+  }, [isSearchVisible]);
 
   useEffect(() => {
     if (isCEO && currentUser) {
@@ -456,7 +467,7 @@ export function AppHeader() {
         if (item.ceoOnly) {
             if (isUserCEO) visibleItems.push(item);
         } else if (item.cgoOnly) {
-            if (isUserCGO) visibleItems.push(item); // Only CGO sees CGO board in header
+            if (isUserCGO) visibleItems.push(item);
         } else if (item.crmAccess) {
             if (canUserAccessCrm) visibleItems.push(item);
         } else if (item.external) {
@@ -494,6 +505,33 @@ export function AppHeader() {
         return <AtSign className="h-4 w-4 mr-1.5 text-teal-500" />;
       default:
         return <Bell className="h-4 w-4 mr-1.5 text-muted-foreground" />;
+    }
+  };
+
+  const handleSearchIconClick = () => {
+    setIsSearchVisible(true);
+  };
+
+  const handleCloseSearchInput = () => {
+    setIsSearchVisible(false);
+    setSearchQuery("");
+  };
+
+  const handleSearchSubmit = () => {
+    if (!searchQuery.trim()) return;
+    console.log("Performing global search for:", searchQuery);
+    toast({
+      title: "Search Initiated",
+      description: `Looking for "${searchQuery}". Actual search results are not yet implemented.`,
+    });
+    handleCloseSearchInput();
+  };
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      handleSearchSubmit();
+    } else if (event.key === 'Escape') {
+      handleCloseSearchInput();
     }
   };
 
@@ -539,7 +577,44 @@ export function AppHeader() {
          <AppLogo />
       </div>
 
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-1 md:gap-2">
+        {isCEO && currentUser && (
+          isSearchVisible ? (
+            <div className="flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300">
+              <Input
+                ref={searchInputRef}
+                type="search"
+                placeholder="Search..."
+                className="h-8 w-40 sm:w-56 md:w-64 border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                onBlur={(e) => { if(!searchQuery.trim() && !e.relatedTarget?.closest('[data-search-area]')) handleCloseSearchInput(); }}
+              />
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={handleSearchSubmit} data-search-area>
+                <Search className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={handleCloseSearchInput} data-search-area>
+                <CloseIcon className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-9 w-9" onClick={handleSearchIconClick}>
+                    <Search className="h-5 w-5" />
+                    <span className="sr-only">Global Search</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Global Search</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )
+        )}
+
         {isCEO && currentUser && (
           <TooltipProvider>
             <Tooltip>
