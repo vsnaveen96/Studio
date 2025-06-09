@@ -723,9 +723,10 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
           <h2 className="text-xl font-semibold mb-3 flex items-center"><Layers className="mr-2 h-5 w-5 text-primary" />Project Phases</h2>
           <div className="flex flex-row flex-wrap gap-2">
             {projectPhases.map((phase) => (
-                <Button asChild variant="outline" key={phase.id} className="hover:bg-accent hover:text-accent-foreground">
-                    <Link href={`/projects/${project.id}/phases/${phase.id}`}>
-                        {phase.name}
+                <Button asChild variant="outline" key={phase.id} className="h-auto hover:bg-accent hover:text-accent-foreground">
+                    <Link href={`/projects/${project.id}/phases/${phase.id}`} className="flex flex-col items-center p-2">
+                        <span className="font-medium text-sm">{phase.name}</span>
+                        <span className="text-xs text-muted-foreground">{phase.status}</span>
                     </Link>
                 </Button>
             ))}
@@ -847,4 +848,6 @@ export default function ProjectPage({ params: paramsPromise }: { params: Promise
     </TooltipProvider>
   );
 }
+    
+
     
