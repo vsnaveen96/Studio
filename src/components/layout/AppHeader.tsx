@@ -535,7 +535,7 @@ export function AppHeader() {
     console.log("Performing global search for:", searchQuery);
     // MOCK SEARCH RESULTS
     const mockResults: SearchResultItem[] = [
-      { id: "user1", type: 'user', title: "Alice Wonderland (CEO)", description: "ceo@saraswate.com", href: "/admin/user-management", icon: UserIconLucide },
+      { id: "user1", type: 'user', title: "Alice Wonderland (CEO)", description: "ceo@saraswate.com", href: "/admin/user-management", icon: Users },
       { id: "project1", type: 'project', title: "New Website Design", description: "Revamp company website for 2024", href: "/projects/project1", icon: FolderKanban },
       { id: "task1", type: 'task', title: "Design Homepage Mockup", description: "Create detailed mockups for the new homepage.", href: "/projects/project1", icon: ListChecks, project: {id: "project1", name: "New Website Design"} },
       { id: "lead1", type: 'lead', title: "Bob The Builder", description: "BuildWell Constructions - Interested in CRM", href: "/crm", icon: CrmIcon },
@@ -609,7 +609,7 @@ export function AppHeader() {
       <div className={cn("ml-auto flex items-center gap-1 md:gap-2", isSearchVisible && isMobile && "w-full")}>
         {isCEO && currentUser && (
           <>
-            {!isSearchVisible && (
+            {(!isSearchVisible || !isMobile) && (
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -843,4 +843,5 @@ export function AppHeader() {
     </>
   );
 }
+
 
