@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge"; // Added Badge import
 import { Briefcase, FolderKanban, ListChecks, User as UserIconLucide } from "lucide-react";
 import type { SearchResultItem } from "@/types";
 import { cn } from "@/lib/utils";
