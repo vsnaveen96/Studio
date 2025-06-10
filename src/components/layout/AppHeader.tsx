@@ -47,7 +47,7 @@ import {
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
-import { useIsMobile } from "@/hooks/use-mobile"; // Import useIsMobile
+import { useIsMobile } from "@/hooks/use-mobile"; 
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -142,7 +142,7 @@ function UserNav() {
                 </Link>
             </DropdownMenuItem>
         )}
-        {(isCGO || isCEO) && ( // CEO can also access CGO dash
+        {(isCGO || isCEO) && ( 
             <DropdownMenuItem asChild>
                 <Link href={cgoDashboardLink}>
                     <UserCheck className="mr-2 h-4 w-4" />
@@ -218,7 +218,7 @@ export function AppHeader() {
   const router = useRouter();
   const pathname = usePathname();
   const { toast } = useToast();
-  const isMobile = useIsMobile(); // Use the hook
+  const isMobile = useIsMobile(); 
 
   const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<AppUserNotification[]>([]);
   const [userSpecificNotifications, setUserSpecificNotifications] = useState<AppUserNotification[]>([]);
@@ -520,7 +520,11 @@ export function AppHeader() {
   };
 
   const handleSearchSubmit = () => {
-    if (!searchQuery.trim()) return;
+    console.log("[AppHeader] handleSearchSubmit called with query:", searchQuery);
+    if (!searchQuery.trim()) {
+      console.log("[AppHeader] Search query is empty or whitespace only. Aborting submit.");
+      return;
+    }
     console.log("Performing global search for:", searchQuery);
     toast({
       title: "Search Initiated",
@@ -579,8 +583,7 @@ export function AppHeader() {
          <AppLogo />
       </div>
 
-      <div className="ml-auto flex items-center gap-1 md:gap-2">
-        {/* Search Icon OR Search Input Area */}
+      <div className={cn("ml-auto flex items-center gap-1 md:gap-2", isSearchVisible && isMobile && "w-full")}>
         {isCEO && currentUser && (
           <>
             {!isSearchVisible && (
@@ -627,7 +630,7 @@ export function AppHeader() {
           </>
         )}
 
-        {/* Announcement Button - Conditionally render based on search visibility AND mobile status */}
+        
         {isCEO && currentUser && (!isSearchVisible || !isMobile) && (
           <TooltipProvider>
             <Tooltip>
@@ -644,7 +647,7 @@ export function AppHeader() {
           </TooltipProvider>
         )}
 
-        {/* Notification Button - Conditionally render based on search visibility AND mobile status */}
+        
         {currentUser && (!isSearchVisible || !isMobile) && (
           <DropdownMenu open={isNotificationDropdownOpen} onOpenChange={setIsNotificationDropdownOpen}>
             <DropdownMenuTrigger asChild>
@@ -781,7 +784,7 @@ export function AppHeader() {
           </DropdownMenu>
         )}
 
-        {/* UserNav - Always visible if logged in */}
+        
         {currentUser ? <UserNav /> : (
           <Button asChild variant="outline">
             <Link href="/login">Login</Link>
