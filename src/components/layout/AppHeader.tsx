@@ -35,7 +35,7 @@ import React, { useEffect, useState, useRef } from "react";
 import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task, UserRole, SearchResultItem } from "@/types";
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
 import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog";
-import { SearchResultsDialog } from "@/components/search/SearchResultsDialog"; // Import the new dialog
+import { SearchResultsDialog } from "@/components/search/SearchResultsDialog";
 import {
   dismissUserNotification,
   markUserNotificationAsRead,
@@ -46,10 +46,11 @@ import {
   getTasksByUserId,
   getAllProjects,
   recordLogout,
+  getUsers as getAllSystemUsers, // Renamed import to avoid conflict
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
-import { useIsMobile } from "@/hooks/use-mobile"; 
+import { useIsMobile } from "@/hooks/use-mobile";
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -144,7 +145,7 @@ function UserNav() {
                 </Link>
             </DropdownMenuItem>
         )}
-        {(isCGO || isCEO) && ( 
+        {(isCGO || isCEO) && (
             <DropdownMenuItem asChild>
                 <Link href={cgoDashboardLink}>
                     <UserCheck className="mr-2 h-4 w-4" />
@@ -220,7 +221,7 @@ export function AppHeader() {
   const router = useRouter();
   const pathname = usePathname();
   const { toast } = useToast();
-  const isMobile = useIsMobile(); 
+  const isMobile = useIsMobile();
 
   const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<AppUserNotification[]>([]);
   const [userSpecificNotifications, setUserSpecificNotifications] = useState<AppUserNotification[]>([]);
@@ -234,10 +235,11 @@ export function AppHeader() {
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  
+
   const [isSearchResultsOpen, setIsSearchResultsOpen] = useState(false);
   const [currentSearchResults, setCurrentSearchResults] = useState<SearchResultItem[]>([]);
   const [currentSearchQueryForDialog, setCurrentSearchQueryForDialog] = useState("");
+  const [isLoadingSearch, setIsLoadingSearch] = useState(false);
 
 
   const prevUnreadCountRef = useRef(0);
@@ -498,7 +500,7 @@ export function AppHeader() {
       case 'announcement':
         return <Megaphone className="h-4 w-4 mr-1.5 text-primary" />;
       case 'new_user_registration':
-        return <Users2 className="h-4 w-4 mr-1.5 text-green-600" />; // Changed from Users
+        return <Users2 className="h-4 w-4 mr-1.5 text-green-600" />;
       case 'project_assignment':
         return <MailWarning className="h-4 w-4 mr-1.5 text-blue-500" />;
       case 'task_assignment':
@@ -526,35 +528,54 @@ export function AppHeader() {
     setSearchQuery("");
   };
 
-  const handleSearchSubmit = () => {
+  const handleSearchSubmit = async () => {
     console.log("[AppHeader] handleSearchSubmit called with query:", searchQuery);
     if (!searchQuery.trim()) {
       console.log("[AppHeader] Search query is empty or whitespace only. Aborting submit.");
+      toast({ title: "Empty Search", description: "Please enter a search term.", variant: "default"});
       return;
     }
-    console.log("Performing global search for:", searchQuery);
-    // MOCK SEARCH RESULTS
-    const mockResults: SearchResultItem[] = [
-      { id: "user1", type: 'user', title: "Alice Wonderland (CEO)", description: "ceo@saraswate.com", href: "/admin/user-management", icon: Users },
-      { id: "project1", type: 'project', title: "New Website Design", description: "Revamp company website for 2024", href: "/projects/project1", icon: FolderKanban },
-      { id: "task1", type: 'task', title: "Design Homepage Mockup", description: "Create detailed mockups for the new homepage.", href: "/projects/project1", icon: ListChecks, project: {id: "project1", name: "New Website Design"} },
-      { id: "lead1", type: 'lead', title: "Bob The Builder", description: "BuildWell Constructions - Interested in CRM", href: "/crm", icon: CrmIcon },
-      { id: "project2", type: 'project', title: "Mobile App Development", description: "Cross-platform app for task management", href: "/projects/project2", icon: FolderKanban },
-      { id: "task2", type: 'task', title: "Setup Firebase Auth", description: "Implement email/password login.", href: "/projects/project2", icon: ListChecks, project: {id: "project2", name: "Mobile App Development"} },
-    ];
-    
-    const filteredMockResults = mockResults.filter(item => 
-        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.type.toLowerCase().includes(searchQuery.toLowerCase())
-    );
 
+    setIsLoadingSearch(true);
     setCurrentSearchQueryForDialog(searchQuery);
-    setCurrentSearchResults(filteredMockResults);
-    setIsSearchResultsOpen(true);
-    
-    handleCloseSearchInput(); // Close the input bar in header
+    let foundResults: SearchResultItem[] = [];
+
+    try {
+      const users = await getAllSystemUsers();
+      const queryLower = searchQuery.toLowerCase();
+
+      const userResults: SearchResultItem[] = users
+        .filter(user =>
+          user.name?.toLowerCase().includes(queryLower) ||
+          user.email?.toLowerCase().includes(queryLower)
+        )
+        .map(user => ({
+          id: user.id,
+          type: 'user',
+          title: user.name || "Unnamed User",
+          description: user.email,
+          href: `/admin/user-management`, // Consider linking to a user profile if available
+          icon: Users,
+        }));
+      foundResults = [...foundResults, ...userResults];
+
+      // Placeholder for other entity searches (projects, tasks, leads)
+      // For now, we only search users.
+
+      setCurrentSearchResults(foundResults);
+      setIsSearchResultsOpen(true);
+
+    } catch (error) {
+      console.error("[AppHeader] Error during search:", error);
+      toast({ title: "Search Error", description: "Could not perform search.", variant: "destructive"});
+      setCurrentSearchResults([]);
+      setIsSearchResultsOpen(true); // Open dialog to show "No results" or error message
+    } finally {
+      setIsLoadingSearch(false);
+      handleCloseSearchInput(); // Close the input bar in header
+    }
   };
+
 
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
@@ -627,25 +648,26 @@ export function AppHeader() {
             {isSearchVisible && (
               <div
                 className={cn(
-                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300",
-                  isMobile ? "flex-grow" : "w-full max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
+                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300 w-full",
+                  isMobile ? "flex-grow" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
                 )}
                 data-search-area
               >
                 <Input
                   ref={searchInputRef}
                   type="search"
-                  placeholder="Search..."
+                  placeholder="Search users..."
                   className="h-8 border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none flex-grow text-sm"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={handleSearchKeyDown}
                   onBlur={(e) => { if(!searchQuery.trim() && !e.relatedTarget?.closest('[data-search-area]')) handleCloseSearchInput(); }}
+                  disabled={isLoadingSearch}
                 />
-                <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={handleSearchSubmit} data-search-area>
-                  <Search className="h-4 w-4" />
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={handleSearchSubmit} data-search-area disabled={isLoadingSearch}>
+                  {isLoadingSearch ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                 </Button>
-                <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={handleCloseSearchInput} data-search-area>
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={handleCloseSearchInput} data-search-area disabled={isLoadingSearch}>
                   <CloseIcon className="h-4 w-4" />
                 </Button>
               </div>
@@ -653,7 +675,7 @@ export function AppHeader() {
           </>
         )}
 
-        
+
         {isCEO && currentUser && (!isSearchVisible || !isMobile) && (
           <TooltipProvider>
             <Tooltip>
@@ -670,7 +692,7 @@ export function AppHeader() {
           </TooltipProvider>
         )}
 
-        
+
         {currentUser && (!isSearchVisible || !isMobile) && (
           <DropdownMenu open={isNotificationDropdownOpen} onOpenChange={setIsNotificationDropdownOpen}>
             <DropdownMenuTrigger asChild>
@@ -807,7 +829,7 @@ export function AppHeader() {
           </DropdownMenu>
         )}
 
-        
+
         {currentUser ? <UserNav /> : (
           <Button asChild variant="outline">
             <Link href="/login">Login</Link>
@@ -843,5 +865,3 @@ export function AppHeader() {
     </>
   );
 }
-
-
