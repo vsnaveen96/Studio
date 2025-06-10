@@ -47,6 +47,7 @@ import {
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
+import { useIsMobile } from "@/hooks/use-mobile"; // Import useIsMobile
 
 const CEO_EMAIL = "ceo@saraswate.com";
 
@@ -141,7 +142,7 @@ function UserNav() {
                 </Link>
             </DropdownMenuItem>
         )}
-        {(isCGO || isCEO) && (
+        {(isCGO || isCEO) && ( // CEO can also access CGO dash
             <DropdownMenuItem asChild>
                 <Link href={cgoDashboardLink}>
                     <UserCheck className="mr-2 h-4 w-4" />
@@ -217,6 +218,7 @@ export function AppHeader() {
   const router = useRouter();
   const pathname = usePathname();
   const { toast } = useToast();
+  const isMobile = useIsMobile(); // Use the hook
 
   const [ceoNewUserRegNotifications, setCeoNewUserRegNotifications] = useState<AppUserNotification[]>([]);
   const [userSpecificNotifications, setUserSpecificNotifications] = useState<AppUserNotification[]>([]);
@@ -577,45 +579,56 @@ export function AppHeader() {
          <AppLogo />
       </div>
 
-      <div className="ml-auto flex flex-wrap items-center gap-1 md:gap-2">
+      <div className="ml-auto flex items-center gap-1 md:gap-2">
+        {/* Search Icon OR Search Input Area */}
         {isCEO && currentUser && (
-          isSearchVisible ? (
-            <div className="flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300 w-full max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]" data-search-area>
-              <Input
-                ref={searchInputRef}
-                type="search"
-                placeholder="Search..."
-                className="h-8 border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none flex-grow text-sm"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={handleSearchKeyDown}
-                onBlur={(e) => { if(!searchQuery.trim() && !e.relatedTarget?.closest('[data-search-area]')) handleCloseSearchInput(); }}
-              />
-              <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={handleSearchSubmit} data-search-area>
-                <Search className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={handleCloseSearchInput} data-search-area>
-                <CloseIcon className="h-4 w-4" />
-              </Button>
-            </div>
-          ) : (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-9 w-9" onClick={handleSearchIconClick}>
-                    <Search className="h-5 w-5" />
-                    <span className="sr-only">Global Search</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Global Search</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )
+          <>
+            {!isSearchVisible && (
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-9 w-9" onClick={handleSearchIconClick}>
+                      <Search className="h-5 w-5" />
+                      <span className="sr-only">Global Search</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Global Search</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
+            {isSearchVisible && (
+              <div
+                className={cn(
+                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300",
+                  isMobile ? "flex-grow" : "w-full max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
+                )}
+                data-search-area
+              >
+                <Input
+                  ref={searchInputRef}
+                  type="search"
+                  placeholder="Search..."
+                  className="h-8 border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none flex-grow text-sm"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  onBlur={(e) => { if(!searchQuery.trim() && !e.relatedTarget?.closest('[data-search-area]')) handleCloseSearchInput(); }}
+                />
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={handleSearchSubmit} data-search-area>
+                  <Search className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={handleCloseSearchInput} data-search-area>
+                  <CloseIcon className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+          </>
         )}
 
-        {isCEO && currentUser && (
+        {/* Announcement Button - Conditionally render based on search visibility AND mobile status */}
+        {isCEO && currentUser && (!isSearchVisible || !isMobile) && (
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -631,7 +644,8 @@ export function AppHeader() {
           </TooltipProvider>
         )}
 
-        {currentUser && (
+        {/* Notification Button - Conditionally render based on search visibility AND mobile status */}
+        {currentUser && (!isSearchVisible || !isMobile) && (
           <DropdownMenu open={isNotificationDropdownOpen} onOpenChange={setIsNotificationDropdownOpen}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="relative h-9 w-9">
@@ -766,6 +780,8 @@ export function AppHeader() {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+
+        {/* UserNav - Always visible if logged in */}
         {currentUser ? <UserNav /> : (
           <Button asChild variant="outline">
             <Link href="/login">Login</Link>
