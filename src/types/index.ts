@@ -224,3 +224,16 @@ export interface CgoYearlyProgress {
   updatedAt: number; // Timestamp
 }
 
+// Used for global search results
+export interface SearchResultItem {
+  id: string;
+  type: 'user' | 'project' | 'task' | 'lead';
+  title: string;
+  description?: string;
+  href: string;
+  icon: React.ElementType;
+  // Optional additional data for specific types
+  project?: { name: string; id: string }; // For tasks
+  phase?: { name: string; id: string }; // For tasks within phases
+}
+

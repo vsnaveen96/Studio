@@ -1,8 +1,9 @@
 
+
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon, Building, Users2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -31,9 +32,10 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState, useRef } from "react";
-import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task, UserRole } from "@/types";
+import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task, UserRole, SearchResultItem } from "@/types";
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
 import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog";
+import { SearchResultsDialog } from "@/components/search/SearchResultsDialog"; // Import the new dialog
 import {
   dismissUserNotification,
   markUserNotificationAsRead,
@@ -232,6 +234,11 @@ export function AppHeader() {
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  
+  const [isSearchResultsOpen, setIsSearchResultsOpen] = useState(false);
+  const [currentSearchResults, setCurrentSearchResults] = useState<SearchResultItem[]>([]);
+  const [currentSearchQueryForDialog, setCurrentSearchQueryForDialog] = useState("");
+
 
   const prevUnreadCountRef = useRef(0);
 
@@ -367,7 +374,7 @@ export function AppHeader() {
                     messageSnippet: `Task '${task.title}' in project '${projectForTask.name || 'Unknown Project'}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
                     entityId: task.id,
                     entityName: task.title,
-                    navigateTo: `/projects/${projectForTask.id}`,
+                    navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
                   }).catch(console.error);
                   sessionStorage.setItem(overdueTaskNotifKey, 'true');
                 }
@@ -491,7 +498,7 @@ export function AppHeader() {
       case 'announcement':
         return <Megaphone className="h-4 w-4 mr-1.5 text-primary" />;
       case 'new_user_registration':
-        return <Users className="h-4 w-4 mr-1.5 text-green-600" />;
+        return <Users2 className="h-4 w-4 mr-1.5 text-green-600" />; // Changed from Users
       case 'project_assignment':
         return <MailWarning className="h-4 w-4 mr-1.5 text-blue-500" />;
       case 'task_assignment':
@@ -526,11 +533,27 @@ export function AppHeader() {
       return;
     }
     console.log("Performing global search for:", searchQuery);
-    toast({
-      title: "Search Initiated",
-      description: `Looking for "${searchQuery}". Actual search results are not yet implemented.`,
-    });
-    handleCloseSearchInput();
+    // MOCK SEARCH RESULTS
+    const mockResults: SearchResultItem[] = [
+      { id: "user1", type: 'user', title: "Alice Wonderland (CEO)", description: "ceo@saraswate.com", href: "/admin/user-management", icon: UserIconLucide },
+      { id: "project1", type: 'project', title: "New Website Design", description: "Revamp company website for 2024", href: "/projects/project1", icon: FolderKanban },
+      { id: "task1", type: 'task', title: "Design Homepage Mockup", description: "Create detailed mockups for the new homepage.", href: "/projects/project1", icon: ListChecks, project: {id: "project1", name: "New Website Design"} },
+      { id: "lead1", type: 'lead', title: "Bob The Builder", description: "BuildWell Constructions - Interested in CRM", href: "/crm", icon: CrmIcon },
+      { id: "project2", type: 'project', title: "Mobile App Development", description: "Cross-platform app for task management", href: "/projects/project2", icon: FolderKanban },
+      { id: "task2", type: 'task', title: "Setup Firebase Auth", description: "Implement email/password login.", href: "/projects/project2", icon: ListChecks, project: {id: "project2", name: "Mobile App Development"} },
+    ];
+    
+    const filteredMockResults = mockResults.filter(item => 
+        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.type.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    setCurrentSearchQueryForDialog(searchQuery);
+    setCurrentSearchResults(filteredMockResults);
+    setIsSearchResultsOpen(true);
+    
+    handleCloseSearchInput(); // Close the input bar in header
   };
 
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -809,6 +832,15 @@ export function AppHeader() {
         notification={viewingNotification}
       />
     )}
+    {isCEO && currentUser && (
+        <SearchResultsDialog
+            isOpen={isSearchResultsOpen}
+            onClose={() => setIsSearchResultsOpen(false)}
+            searchQuery={currentSearchQueryForDialog}
+            results={currentSearchResults}
+        />
+    )}
     </>
   );
 }
+
