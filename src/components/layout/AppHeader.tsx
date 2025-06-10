@@ -3,7 +3,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon, Building, Users2 } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon, Building, Users2, Loader2 } from "lucide-react"; // Added Loader2
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -46,7 +46,7 @@ import {
   getTasksByUserId,
   getAllProjects,
   recordLogout,
-  getUsers as getAllSystemUsers, // Renamed import to avoid conflict
+  getUsers as getAllSystemUsers,
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
@@ -554,24 +554,21 @@ export function AppHeader() {
           type: 'user',
           title: user.name || "Unnamed User",
           description: user.email,
-          href: `/admin/user-management`, // Consider linking to a user profile if available
+          href: `/admin/user-management`, 
           icon: Users,
         }));
       foundResults = [...foundResults, ...userResults];
 
-      // Placeholder for other entity searches (projects, tasks, leads)
-      // For now, we only search users.
 
       setCurrentSearchResults(foundResults);
-      setIsSearchResultsOpen(true);
-
+      
     } catch (error) {
       console.error("[AppHeader] Error during search:", error);
       toast({ title: "Search Error", description: "Could not perform search.", variant: "destructive"});
       setCurrentSearchResults([]);
-      setIsSearchResultsOpen(true); // Open dialog to show "No results" or error message
     } finally {
       setIsLoadingSearch(false);
+      setIsSearchResultsOpen(true); // Open dialog regardless of success to show results or "no results"
       handleCloseSearchInput(); // Close the input bar in header
     }
   };
@@ -630,7 +627,7 @@ export function AppHeader() {
       <div className={cn("ml-auto flex items-center gap-1 md:gap-2", isSearchVisible && isMobile && "w-full")}>
         {isCEO && currentUser && (
           <>
-            {(!isSearchVisible || !isMobile) && (
+             {(!isSearchVisible || !isMobile) && (
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -648,8 +645,8 @@ export function AppHeader() {
             {isSearchVisible && (
               <div
                 className={cn(
-                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300 w-full",
-                  isMobile ? "flex-grow" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
+                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300",
+                  isMobile ? "w-full flex-grow" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
                 )}
                 data-search-area
               >
@@ -865,3 +862,4 @@ export function AppHeader() {
     </>
   );
 }
+
