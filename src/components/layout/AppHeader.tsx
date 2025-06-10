@@ -580,12 +580,12 @@ export function AppHeader() {
       <div className="ml-auto flex flex-wrap items-center gap-1 md:gap-2">
         {isCEO && currentUser && (
           isSearchVisible ? (
-            <div className="flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300">
+            <div className="flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300 w-full max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]" data-search-area>
               <Input
                 ref={searchInputRef}
                 type="search"
                 placeholder="Search..."
-                className="h-8 w-40 sm:w-56 md:w-64 border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
+                className="h-8 border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none flex-grow text-sm"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={handleSearchKeyDown}
