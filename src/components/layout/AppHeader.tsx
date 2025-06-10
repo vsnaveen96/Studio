@@ -3,7 +3,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon, Building, Users2, Loader2 } from "lucide-react"; // Added Loader2
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon, Building, Users2, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -44,9 +44,9 @@ import {
   dismissAllCeoNewUserRegistrationNotifications,
   sendUserNotification,
   getTasksByUserId,
-  getAllProjects, // Added getAllProjects
+  getAllProjects,
   recordLogout,
-  getAllSystemUsers,
+  getUsers, // Corrected from getAllSystemUsers
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
@@ -542,7 +542,7 @@ export function AppHeader() {
 
     try {
       // Fetch Users
-      const users = await getAllSystemUsers();
+      const users = await getUsers();
       const queryLower = searchQuery.toLowerCase();
 
       const userResults: SearchResultItem[] = users
@@ -555,7 +555,7 @@ export function AppHeader() {
           type: 'user',
           title: user.name || "Unnamed User",
           description: user.email,
-          href: `/admin/user-management`,
+          href: `/admin/user-management`, // Assuming CEO only searches for users to manage them
           icon: Users,
         }));
       allFoundResults = [...allFoundResults, ...userResults];
@@ -880,5 +880,6 @@ export function AppHeader() {
     </>
   );
 }
+
 
 
