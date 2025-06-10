@@ -44,9 +44,9 @@ import {
   dismissAllCeoNewUserRegistrationNotifications,
   sendUserNotification,
   getTasksByUserId,
-  getAllProjects,
+  getAllProjects, // Added getAllProjects
   recordLogout,
-  getUsers as getAllSystemUsers,
+  getAllSystemUsers,
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
@@ -538,9 +538,10 @@ export function AppHeader() {
 
     setIsLoadingSearch(true);
     setCurrentSearchQueryForDialog(searchQuery);
-    let foundResults: SearchResultItem[] = [];
+    let allFoundResults: SearchResultItem[] = [];
 
     try {
+      // Fetch Users
       const users = await getAllSystemUsers();
       const queryLower = searchQuery.toLowerCase();
 
@@ -554,13 +555,30 @@ export function AppHeader() {
           type: 'user',
           title: user.name || "Unnamed User",
           description: user.email,
-          href: `/admin/user-management`, 
+          href: `/admin/user-management`,
           icon: Users,
         }));
-      foundResults = [...foundResults, ...userResults];
+      allFoundResults = [...allFoundResults, ...userResults];
+
+      // Fetch Projects
+      const projects = await getAllProjects();
+      const projectResults: SearchResultItem[] = projects
+        .filter(project =>
+            project.name?.toLowerCase().includes(queryLower) ||
+            project.description?.toLowerCase().includes(queryLower)
+        )
+        .map(project => ({
+            id: project.id,
+            type: 'project',
+            title: project.name,
+            description: project.description,
+            href: `/projects/${project.id}`,
+            icon: FolderKanban,
+        }));
+      allFoundResults = [...allFoundResults, ...projectResults];
 
 
-      setCurrentSearchResults(foundResults);
+      setCurrentSearchResults(allFoundResults);
       
     } catch (error) {
       console.error("[AppHeader] Error during search:", error);
@@ -568,8 +586,8 @@ export function AppHeader() {
       setCurrentSearchResults([]);
     } finally {
       setIsLoadingSearch(false);
-      setIsSearchResultsOpen(true); // Open dialog regardless of success to show results or "no results"
-      handleCloseSearchInput(); // Close the input bar in header
+      setIsSearchResultsOpen(true); 
+      handleCloseSearchInput(); 
     }
   };
 
@@ -646,14 +664,14 @@ export function AppHeader() {
               <div
                 className={cn(
                   "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300",
-                  isMobile ? "w-full flex-grow" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
+                  isMobile && isSearchVisible ? "w-full flex-grow" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
                 )}
                 data-search-area
               >
                 <Input
                   ref={searchInputRef}
                   type="search"
-                  placeholder="Search users..."
+                  placeholder="Search users, projects..."
                   className="h-8 border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none flex-grow text-sm"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -862,4 +880,5 @@ export function AppHeader() {
     </>
   );
 }
+
 
