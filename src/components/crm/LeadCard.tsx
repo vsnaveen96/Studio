@@ -83,7 +83,7 @@ const LeadCardComponent: React.FC<LeadCardProps> = ({
       try {
         return format(parseISO(isoDateString), "PP");
       } catch (e) {
-        console.error("Error parsing ISO string for lastContactDate in LeadCard:", isoDateString, "Lead ID:", lead.id, e);
+        // console.error("Error parsing ISO string for lastContactDate in LeadCard:", isoDateString, "Lead ID:", lead.id, e);
         return 'Invalid Date';
       }
     }

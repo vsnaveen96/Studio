@@ -3,6 +3,7 @@
 
 import type { Group, Project, User, GroupMemberAccess } from "@/types";
 import { useEffect, useState, useCallback } from "react";
+import * as React from "react"; // Import React for memo
 import { getGroups, getAllProjects, deleteGroup as deleteGroupData, deleteProject as deleteProjectData, getGroupById } from "@/lib/mock-data";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,7 @@ interface ProjectItemProps {
   canManage: boolean;
 }
 
-function ProjectItem({ project, currentUser, onEditProject, onDeleteProject, canManage }: ProjectItemProps) {
+const ProjectItemComponent: React.FC<ProjectItemProps> = ({ project, currentUser, onEditProject, onDeleteProject, canManage }) => {
   return (
     <div className="block p-3 rounded-md border transition-colors hover:bg-muted/50">
       <div className="flex items-center justify-between">
@@ -83,6 +84,8 @@ function ProjectItem({ project, currentUser, onEditProject, onDeleteProject, can
     </div>
   );
 }
+const ProjectItem = React.memo(ProjectItemComponent);
+
 
 export default function GroupsPage() {
   const { currentUser } = useAuth();
@@ -120,7 +123,6 @@ export default function GroupsPage() {
         return { ...group, projects: projectsForGroup };
       });
 
-      // Sort projects within "Saraswate Projects" group
       populatedGroups = populatedGroups.map(group => {
         if (group.name === SARASWATE_PROJECTS_GROUP_NAME) {
           return {
@@ -147,46 +149,46 @@ export default function GroupsPage() {
     fetchAllData();
   }, [fetchAllData]);
 
-  const handleGroupCreatedOrUpdated = () => {
+  const handleGroupCreatedOrUpdated = useCallback(() => {
     fetchAllData();
-  };
+  }, [fetchAllData]);
 
-  const handleProjectCreatedOrUpdated = () => {
+  const handleProjectCreatedOrUpdated = useCallback(() => {
     fetchAllData();
-  };
+  }, [fetchAllData]);
 
 
-  const canUserManageGroupItself = (group: Group): boolean => {
+  const canUserManageGroupItself = useCallback((group: Group): boolean => {
     if (!currentUser) return false;
     return currentUser.email === CEO_EMAIL; 
-  };
+  }, [currentUser]);
 
-  const canUserAddProjectToGroup = (group: Group): boolean => {
+  const canUserAddProjectToGroup = useCallback((group: Group): boolean => {
     if (!currentUser) return false;
     if (currentUser.email === CEO_EMAIL) return true;
     if (currentUser.roles?.includes('CTO') && group.name === SARASWATE_PROJECTS_GROUP_NAME) return true;
     return false;
-  };
+  }, [currentUser]);
 
-  const canUserManageThisProject = (project: Project, parentGroup: Group): boolean => {
+  const canUserManageThisProject = useCallback((project: Project, parentGroup: Group): boolean => {
     if (!currentUser) return false;
     if (currentUser.email === CEO_EMAIL) return true;
     if (currentUser.roles?.includes('CTO') && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME) return true;
     return false;
-  };
+  }, [currentUser]);
 
 
-  const handleOpenEditGroupDialog = (group: Group) => {
+  const handleOpenEditGroupDialog = useCallback((group: Group) => {
     if (!canUserManageGroupItself(group)) {
         toast({title: "Access Denied", description: "You don't have permission to edit this group.", variant: "destructive"});
         return;
     }
     setGroupToEdit(group);
     setIsEditGroupDialogOpen(true);
-  };
+  }, [canUserManageGroupItself, toast]);
 
 
-  const handleOpenDeleteGroupDialog = (group: Group) => {
+  const handleOpenDeleteGroupDialog = useCallback((group: Group) => {
      if (!canUserManageGroupItself(group)) {
         toast({title: "Access Denied", description: "You don't have permission to delete this group.", variant: "destructive"});
         return;
@@ -194,9 +196,9 @@ export default function GroupsPage() {
     setGroupToDelete(group);
     setGroupNameToDeleteConfirm("");
     setIsDeleteGroupConfirmOpen(true);
-  };
+  }, [canUserManageGroupItself, toast]);
 
-  const handleConfirmDeleteGroup = async () => {
+  const handleConfirmDeleteGroup = useCallback(async () => {
     if (!groupToDelete || !currentUser || groupNameToDeleteConfirm !== groupToDelete.name) {
         toast({ title: "Confirmation Failed", description: "Group name does not match. Deletion cancelled.", variant: "destructive"});
         return;
@@ -218,27 +220,27 @@ export default function GroupsPage() {
       setGroupToDelete(null);
       setGroupNameToDeleteConfirm("");
     }
-  };
+  }, [groupToDelete, currentUser, groupNameToDeleteConfirm, canUserManageGroupItself, fetchAllData, toast]);
 
-  const handleOpenEditProjectDialog = (project: Project, parentGroup: Group) => {
+  const handleOpenEditProjectDialog = useCallback((project: Project, parentGroup: Group) => {
     if (!canUserManageThisProject(project, parentGroup)) {
         toast({title: "Access Denied", description: "You don't have permission to edit this project.", variant: "destructive"});
         return;
     }
     setProjectToEdit(project);
     setIsEditProjectDialogOpen(true);
-  };
+  }, [canUserManageThisProject, toast]);
 
-  const handleOpenDeleteProjectDialog = (project: Project, parentGroup: Group) => {
+  const handleOpenDeleteProjectDialog = useCallback((project: Project, parentGroup: Group) => {
      if (!canUserManageThisProject(project, parentGroup)) {
         toast({title: "Access Denied", description: "You don't have permission to delete this project.", variant: "destructive"});
         return;
     }
     setProjectToDeleteId(project.id);
     setIsDeleteProjectConfirmOpen(true);
-  };
+  }, [canUserManageThisProject, toast]);
 
-  const handleConfirmDeleteProject = async () => {
+  const handleConfirmDeleteProject = useCallback(async () => {
     if (!projectToDeleteId || !currentUser) return;
 
     const projectBeingDeleted = groupsWithProjects.flatMap(g => g.projects).find(p => p.id === projectToDeleteId);
@@ -264,7 +266,7 @@ export default function GroupsPage() {
       setIsDeleteProjectConfirmOpen(false);
       setProjectToDeleteId(null);
     }
-  };
+  }, [projectToDeleteId, currentUser, groupsWithProjects, canUserManageThisProject, fetchAllData, toast]);
 
 
   if (isLoading) {

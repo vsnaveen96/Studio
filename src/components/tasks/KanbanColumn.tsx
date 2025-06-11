@@ -9,7 +9,7 @@ import { CreateTaskDialog } from "./CreateTaskDialog";
 import { Button } from "@/components/ui/button";
 import { Edit3, Check, X, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react"; // Added React and useCallback
 import { useToast } from "@/hooks/use-toast";
 
 interface KanbanColumnProps {
@@ -28,7 +28,7 @@ interface KanbanColumnProps {
   phaseContextId?: string | null; // New prop for phase context
 }
 
-export function KanbanColumn({
+const KanbanColumnComponent: React.FC<KanbanColumnProps> = ({
   column,
   tasks,
   project,
@@ -42,7 +42,7 @@ export function KanbanColumn({
   onDeleteColumn,
   canManageColumn,
   phaseContextId // Destructure new prop
-}: KanbanColumnProps) {
+}) => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editingName, setEditingName] = useState(column.name);
   const { toast } = useToast();
@@ -51,18 +51,18 @@ export function KanbanColumn({
     setEditingName(column.name);
   }, [column.name]);
 
-  const handleStartEdit = () => {
+  const handleStartEdit = useCallback(() => {
     if (!canManageColumn) return;
     setEditingName(column.name);
     setIsEditingName(true);
-  };
+  }, [canManageColumn, column.name]);
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = useCallback(() => {
     setIsEditingName(false);
     setEditingName(column.name);
-  };
+  }, [column.name]);
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = useCallback(() => {
     if (!canManageColumn) return;
     if (!editingName.trim()) {
       toast({ title: "Invalid Name", description: "Column name cannot be empty.", variant: "destructive" });
@@ -74,7 +74,7 @@ export function KanbanColumn({
       onSaveColumnName(column.id, editingName.trim());
     }
     setIsEditingName(false);
-  };
+  }, [canManageColumn, editingName, column.name, column.id, onSaveColumnName, toast]);
 
   const columnColor = () => {
     if (column.name.toLowerCase() === 'completed') {
@@ -153,10 +153,12 @@ export function KanbanColumn({
              project={project}
              onTaskCreated={onTaskCreated}
              initialColumnId={column.id}
-             currentPhaseId={phaseContextId} // Pass the phaseContextId here
+             currentPhaseId={phaseContextId} 
            />
          }
       </CardFooter>
     </Card>
   );
 }
+
+export const KanbanColumn = React.memo(KanbanColumnComponent);

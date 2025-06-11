@@ -27,19 +27,19 @@ interface TaskCardProps {
   onColumnChange: (taskId: string, newColumnId: string) => void;
   onEditTask: (task: EnrichedTask) => void;
   onDeleteTask: (task: EnrichedTask) => void;
-  onViewComments: (task: EnrichedTask) => void; // New prop
+  onViewComments: (task: EnrichedTask) => void; 
   canManageTask: boolean;
 }
 
-export function TaskCard({
+const TaskCardComponent: React.FC<TaskCardProps> = ({
   task,
   projectColumns,
   onColumnChange,
   onEditTask,
   onDeleteTask,
-  onViewComments, // New prop
+  onViewComments, 
   canManageTask
-}: TaskCardProps) {
+}) => {
   const assignedUser = task.assignedUser;
   const isOverdue = task.dueDate && task.columnId !== projectColumns.find(col => col.name.toLowerCase() === 'completed')?.id ? isPast(parseISO(task.dueDate)) : false;
 
@@ -89,7 +89,6 @@ export function TaskCard({
               "text-base font-semibold",
               isOverdue && "text-destructive"
             )}>{task.title}</CardTitle>
-          {/* This button triggers the dropdown menu for task actions */}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger
               className={cn(
@@ -189,6 +188,7 @@ export function TaskCard({
     </Card>
   );
 }
+export const TaskCard = React.memo(TaskCardComponent);
 
 const TooltipProvider = TooltipPrimitive.Provider
 const Tooltip = TooltipPrimitive.Root

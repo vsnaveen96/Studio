@@ -132,9 +132,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
 
             const targetPhaseIdFromParams = params.phaseId;
             const phaseData = ensuredProjectData.phases?.find(p => p.id === targetPhaseIdFromParams);
-            console.log(`[PhasePage LISTENER] Project data loaded. Target Phase ID from params: "${targetPhaseIdFromParams}". Found phaseData:`, phaseData ? {id: phaseData.id, name: phaseData.name} : "Not Found");
-
-
+            
             if (phaseData) {
               if(isMounted) setCurrentPhase(phaseData);
 
@@ -151,10 +149,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                  setAllSystemUsers(currentAllSystemUsersState => {
                     const currentProjectDataForEnrichment = ensuredProjectData; 
                     const currentPhaseDataForEnrichment = phaseData; 
-
                     const targetPhaseIdForFiltering = params.phaseId;
-                    // console.log(`[PhasePage LISTENER Task Processing] Target phase for filtering: "${targetPhaseIdForFiltering}"`);
-
 
                     if (!isMounted || !currentUser || !currentProjectDataForEnrichment || !currentPhaseDataForEnrichment) {
                         if(isMounted && !currentUser && !authLoading) {
@@ -168,13 +163,8 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                     tasksSnapshot.forEach(childSnapshot => {
                         tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
                     });
-                    // console.log(`[PhasePage LISTENER Task Processing] Raw tasksFromDb (before filter):`, tasksFromDb.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId})));
                     
-                    const phaseSpecificTasks = tasksFromDb.filter(task => {
-                        // console.log(`[PhasePage LISTENER Task Processing] Filtering task: ${task.title} (ID: ${task.id}), task.phaseId: "${task.phaseId}", targetPhaseId: "${targetPhaseIdForFiltering}", Match: ${task.phaseId === targetPhaseIdForFiltering}`);
-                        return task.phaseId === targetPhaseIdForFiltering;
-                    });
-                    // console.log(`[PhasePage LISTENER Task Processing] Filtered phaseSpecificTasks:`, phaseSpecificTasks.map(t => ({ id: t.id, title: t.title, phaseId: t.phaseId })));
+                    const phaseSpecificTasks = tasksFromDb.filter(task => task.phaseId === targetPhaseIdForFiltering);
                     
                     const currentProjectName = currentProjectDataForEnrichment.name;
                     const currentProjectColumns = currentProjectDataForEnrichment.columns;
@@ -191,9 +181,6 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                         };
                     }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
                     
-                    console.log(`[PhasePage] Setting tasks for phase ${params.phaseId}:`, enriched.map(t => ({id: t.id, title: t.title, phaseId: t.phaseId})));
-
-
                     if (isMounted) {
                       setTasks(enriched);
                     }
@@ -282,7 +269,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
   }, [searchParams, tasks, params.projectId, params.phaseId, router]);
 
 
-  const handleTaskColumnChange = async (taskId: string, newColumnId: string) => {
+  const handleTaskColumnChange = useCallback(async (taskId: string, newColumnId: string) => {
     const originalTasks = [...tasks];
     const taskIndex = originalTasks.findIndex(t => t.id === taskId);
     if (taskIndex === -1) return;
@@ -302,9 +289,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
         variant: "destructive",
       });
     }
-  };
+  }, [tasks, toast]);
 
-  const handleSaveColumnName = async (columnId: string, newName: string) => {
+  const handleSaveColumnName = useCallback(async (columnId: string, newName: string) => {
     if (!project || !currentUser || !canManageCurrentPhase) return;
     if (!newName.trim()) {
       toast({ title: "Invalid Name", description: "Column name cannot be empty.", variant: "destructive" });
@@ -319,9 +306,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     } catch (error: any) {
       toast({ title: "Rename Failed", description: error.message || "Could not rename column.", variant: "destructive" });
     }
-  };
+  }, [project, currentUser, canManageCurrentPhase, toast]);
 
-  const handleAddNewColumn = async () => {
+  const handleAddNewColumn = useCallback(async () => {
     if (!project || !currentUser || !canManageCurrentPhase || !newColumnName.trim()) {
       toast({ title: "Invalid Input", description: "New column name cannot be empty or action unauthorized.", variant: "destructive" });
       if (!newColumnName.trim()) setNewColumnName("");
@@ -346,22 +333,22 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     } finally {
       setIsSavingColumn(false);
     }
-  };
+  }, [project, currentUser, canManageCurrentPhase, newColumnName, toast]);
 
-  const handleOpenEditTaskDialog = (task: EnrichedTask) => {
+  const handleOpenEditTaskDialog = useCallback((task: EnrichedTask) => {
     if (!canManageCurrentPhase && task.assignedTo !== currentUser?.id) {
         toast({title: "Access Denied", description: "You cannot edit tasks not assigned to you unless you manage the project.", variant: "destructive"});
         return;
     }
     setTaskToEdit(task);
     setIsEditTaskDialogOpen(true);
-  };
+  }, [canManageCurrentPhase, currentUser, toast]);
 
-  const handleTaskUpdated = (updatedTaskData: Task) => {
+  const handleTaskUpdated = useCallback((updatedTaskData: Task) => {
     toast({ title: "Task Updated", description: `Task "${updatedTaskData.title}" has been updated.`});
-  };
+  }, [toast]);
 
-  const handleOpenDeleteColumnDialog = (columnId: string) => {
+  const handleOpenDeleteColumnDialog = useCallback((columnId: string) => {
     if (!canManageCurrentPhase) {
       toast({title: "Access Denied", description: "You cannot delete columns.", variant: "destructive"});
       return;
@@ -377,9 +364,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     }
     setColumnToDeleteId(columnId);
     setIsDeleteColumnConfirmOpen(true);
-  };
+  }, [canManageCurrentPhase, tasks, toast]);
 
-  const handleConfirmDeleteColumn = async () => {
+  const handleConfirmDeleteColumn = useCallback(async () => {
     if (!project || !currentUser || !canManageCurrentPhase || !columnToDeleteId) return;
     setIsDeletingColumn(true);
     const updatedColumns = project.columns?.filter(col => col.id !== columnToDeleteId) || [];
@@ -393,18 +380,18 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     } finally {
       setIsDeletingColumn(false);
     }
-  };
+  }, [project, currentUser, canManageCurrentPhase, columnToDeleteId, toast]);
 
-  const handleOpenDeleteTaskDialog = (task: EnrichedTask) => {
+  const handleOpenDeleteTaskDialog = useCallback((task: EnrichedTask) => {
      if (!canManageCurrentPhase && task.assignedTo !== currentUser?.id) {
         toast({title: "Access Denied", description: "You cannot delete tasks not assigned to you unless you manage the project.", variant: "destructive"});
         return;
     }
     setTaskToDelete(task);
     setIsDeleteTaskConfirmOpen(true);
-  };
+  }, [canManageCurrentPhase, currentUser, toast]);
 
-  const handleConfirmDeleteTask = async () => {
+  const handleConfirmDeleteTask = useCallback(async () => {
     if (!taskToDelete) return;
     setIsDeletingTask(true);
     try {
@@ -417,19 +404,19 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
       setIsDeleteTaskConfirmOpen(false);
       setTaskToDelete(null);
     }
-  };
+  }, [taskToDelete, toast]);
 
-  const handleViewComments = (task: EnrichedTask) => {
+  const handleViewComments = useCallback((task: EnrichedTask) => {
     setTaskForComments(task);
     setIsCommentsDialogOpen(true);
-  };
+  }, []);
 
-  const handleOpenDocsDialog = (category: DocCategory) => {
+  const handleOpenDocsDialog = useCallback((category: DocCategory) => {
     setSelectedDocCategory(category);
     setIsProjectDocsDialogOpen(true);
-  };
+  }, []);
 
-  const handlePhaseStatusChange = async (newStatus: ProjectPhaseStatus) => {
+  const handlePhaseStatusChange = useCallback(async (newStatus: ProjectPhaseStatus) => {
     if (!project || !currentPhase || !currentUser || !canManageCurrentPhase) return;
     setIsUpdatingStatus(true);
     const updatedPhases = project.phases?.map(p =>
@@ -449,13 +436,12 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
         updatedPhases
       );
       toast({ title: "Phase Status Updated", description: `${currentPhase.name} status changed to ${newStatus}.` });
-      // The onValue listener for project should update the currentPhase state automatically
     } catch (error: any) {
       toast({ title: "Update Failed", description: error.message || "Could not update phase status.", variant: "destructive" });
     } finally {
       setIsUpdatingStatus(false);
     }
-  };
+  }, [project, currentPhase, currentUser, canManageCurrentPhase, toast]);
 
 
   if (isLoading || (authLoading && (!project || !currentPhase))) {
@@ -510,8 +496,6 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     ? allSystemUsers.filter(user => project.members.includes(user.id))
     : [];
   
-  console.log("[PhasePage] Rendering CreateTaskDialog with currentPhase.id:", currentPhase?.id);
-
   return (
     <TooltipProvider>
     <div className="container mx-auto flex flex-col h-full py-1">
@@ -608,8 +592,6 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             </div>
         </div>
       </div>
-
-      
       <h2 className="text-xl font-semibold mb-3 flex items-center"><FolderKanban className="mr-2 h-5 w-5 text-primary" />Tasks for {currentPhase.name}</h2>
       {isLoading && projectColumns.length === 0 ? (
          <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
@@ -642,8 +624,6 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
           ))}
         </div>
       )}
-
-      
       <div className="mt-8">
         <h2 className="text-xl font-semibold mb-3 flex items-center"><FileText className="mr-2 h-5 w-5 text-primary" />Phase Documents</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -662,7 +642,6 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             ))}
         </div>
       </div>
-
     </div>
 
     {isProjectDocsDialogOpen && selectedDocCategory && currentUser && currentPhase && project && (
@@ -741,4 +720,3 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     </TooltipProvider>
   );
 }
-
