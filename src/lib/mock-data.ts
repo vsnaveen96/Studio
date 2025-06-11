@@ -1221,15 +1221,17 @@ export const addTaskComment = async (
 };
 
 export const getTaskComments = async (taskId: string): Promise<TaskComment[]> => {
-  const commentsRef = query(dbRef(db, `task_comments/${taskId}`), orderByChild('timestamp'));
+  const commentsRef = dbRef(db, `task_comments/${taskId}`); // Removed orderByChild
   try {
-    const snapshot = await get(commentsRef);
+    const snapshot = await get(commentsRef); // Fetch without ordering
     if (snapshot.exists()) {
       const commentsData = snapshot.val();
-      return Object.keys(commentsData).map(key => ({
+      const fetchedComments: TaskComment[] = Object.keys(commentsData).map(key => ({
         id: key,
         ...commentsData[key]
       } as TaskComment));
+      // Sort client-side
+      return fetchedComments.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
     }
     return [];
   } catch (error: any) {
@@ -1574,15 +1576,17 @@ export const addLeadComment = async (
 };
 
 export const getLeadComments = async (leadId: string): Promise<LeadComment[]> => {
-  const commentsRef = query(dbRef(db, `crm_lead_comments/${leadId}`), orderByChild('timestamp'));
+  const commentsRef = dbRef(db, `crm_lead_comments/${leadId}`); // Removed orderByChild
   try {
-    const snapshot = await get(commentsRef);
+    const snapshot = await get(commentsRef); // Fetch without ordering
     if (snapshot.exists()) {
       const commentsData = snapshot.val();
-      return Object.keys(commentsData).map(key => ({
+      const fetchedComments: LeadComment[] = Object.keys(commentsData).map(key => ({
         id: key,
         ...commentsData[key]
       } as LeadComment));
+      // Sort client-side
+      return fetchedComments.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
     }
     return [];
   } catch (error: any) {
@@ -1930,4 +1934,5 @@ export const getCgoYearlyProgress = async (financialYearId: string, cgoUserId: s
     return null;
   }
 };
+
 
