@@ -1,0 +1,96 @@
+
+{
+  "rules": {
+    ".read": "auth != null",
+    ".write": "auth != null",
+
+    "users": {
+      ".indexOn": ["email"]
+    },
+
+    "groups": {
+    },
+
+    "projects": {
+      ".indexOn": "groupId"
+    },
+
+    "tasks": {
+      ".indexOn": ["assignedTo", "projectId", "phaseId"]
+    },
+
+    "task_comments": {
+      "$taskId": {
+        ".indexOn": "timestamp"
+      }
+    },
+
+    "project_documents_by_phase": {
+      "$projectId": {
+        "$phaseId": {
+          "$categoryId": {
+            ".indexOn": "uploadedAt"
+          }
+        }
+      }
+    },
+
+    "notifications": {
+      "ceo_new_users": {
+      },
+      "user_notifications": {
+        "$userId": {
+          // ".indexOn": "timestamp" // Add if you query/sort user notifications by timestamp
+        }
+      }
+    },
+
+    "announcements": {
+    },
+
+    "crm": {
+      "leads": {
+        ".indexOn": ["createdAt", "status", "createdBy"]
+      }
+      // crm_lead_comments is now a top-level rule
+    },
+
+    "crm_lead_comments": { // Moved to top level
+      "$leadId": {
+        ".indexOn": "timestamp"
+      }
+    },
+
+    "site_settings": {
+      ".read": true,
+      ".write": "auth != null && root.child('users').child(auth.uid).child('email').val() === 'ceo@saraswate.com'"
+    },
+
+    "attendance": {
+      "$userId": {
+        "$date": {
+          "logs": {
+            ".indexOn": "timestamp"
+          }
+        }
+      }
+    },
+
+    "cgo_targets": {
+      // Typically read by specific financialYearId, so complex indexing might not be needed
+      // unless you plan to query across multiple targets.
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('email').val() === 'ceo@saraswate.com' || root.child('users').child(auth.uid).child('roles').val().contains('CGO'))",
+      ".write": "auth != null && root.child('users').child(auth.uid).child('email').val() === 'ceo@saraswate.com'"
+    },
+
+    "cgo_progress": {
+      // Indexed by cgoUserId to allow a CGO to fetch their own progress.
+      "$financialYearId": {
+        "$cgoUserId": {
+          ".read": "auth != null && (auth.uid === $cgoUserId || root.child('users').child(auth.uid).child('email').val() === 'ceo@saraswate.com')",
+          ".write": "auth != null && (auth.uid === $cgoUserId || root.child('users').child(auth.uid).child('email').val() === 'ceo@saraswate.com')"
+        }
+      }
+    }
+  }
+}
