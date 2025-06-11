@@ -12,7 +12,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@/components/ui/scroll-area"; // Imported ScrollArea
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Briefcase, FolderKanban, ListChecks, User as UserIconLucide, MessageSquare } from "lucide-react";
@@ -61,7 +61,7 @@ export function SearchResultsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0">
+        <ScrollArea className="flex-1 min-h-0"> {/* Wrapped results in ScrollArea */}
           <div className="p-6 space-y-3">
             {results.length === 0 ? (
               <p className="text-center text-muted-foreground py-10">
