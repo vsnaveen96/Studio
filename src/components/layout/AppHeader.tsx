@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState, useRef } from "react";
-import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task, UserRole, SearchResultItem } from "@/types";
+import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task, UserRole, SearchResultItem, Lead } from "@/types";
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
 import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog";
 import { SearchResultsDialog } from "@/components/search/SearchResultsDialog";
@@ -44,7 +44,8 @@ import {
   sendUserNotification,
   getTasksByUserId,
   getAllProjects, 
-  getTasksByProjectId, // Added getTasksByProjectId
+  getTasksByProjectId,
+  getLeads, // Added getLeads
   recordLogout,
   getUsers,
 } from "@/lib/mock-data";
@@ -553,7 +554,7 @@ export function AppHeader() {
           type: 'user',
           title: user.name || "Unnamed User",
           description: user.email,
-          href: `/admin/user-management`,
+          href: `/admin/user-management`, // Consider linking to profile or a generic user page if not admin
           icon: Users,
         }));
       allFoundResults = [...allFoundResults, ...userResults];
@@ -580,7 +581,7 @@ export function AppHeader() {
       const taskPromises = allProjectsData.map(p => getTasksByProjectId(p.id));
       const tasksByProjectArray = await Promise.all(taskPromises);
       tasksByProjectArray.forEach(projectTasks => allTasks.push(...projectTasks));
-
+      
       const taskResults: SearchResultItem[] = allTasks
         .filter(task =>
             task.title?.toLowerCase().includes(queryLower) ||
@@ -602,16 +603,38 @@ export function AppHeader() {
         });
       allFoundResults = [...allFoundResults, ...taskResults];
 
+      // Fetch Leads
+      const allLeads = await getLeads();
+      const leadResults: SearchResultItem[] = allLeads
+        .filter(lead =>
+          lead.clientName?.toLowerCase().includes(queryLower) ||
+          lead.companyName?.toLowerCase().includes(queryLower) ||
+          lead.email?.toLowerCase().includes(queryLower) ||
+          lead.notes?.toLowerCase().includes(queryLower)
+        )
+        .map(lead => ({
+          id: lead.id,
+          type: 'lead',
+          title: lead.clientName,
+          description: lead.companyName || lead.email,
+          href: `/crm`, // Could eventually be /crm?leadId=${lead.id}
+          icon: CrmIcon,
+        }));
+      allFoundResults = [...allFoundResults, ...leadResults];
+
+
       setCurrentSearchResults(allFoundResults);
       
     } catch (error) {
-      console.error("[AppHeader] Error during search:", error);
+      console.error("[AppHeader] Error during global search:", error);
       toast({ title: "Search Error", description: "Could not perform search.", variant: "destructive"});
       setCurrentSearchResults([]);
     } finally {
       setIsLoadingSearch(false);
-      setIsSearchResultsOpen(true); 
-      handleCloseSearchInput(); 
+      if (searchQuery.trim()) { // Only open dialog if there was a search query
+        setIsSearchResultsOpen(true);
+      }
+      handleCloseSearchInput(); // Close input bar regardless
     }
   };
 
@@ -666,7 +689,11 @@ export function AppHeader() {
          <AppLogo />
       </div>
 
-      <div className={cn("ml-auto flex items-center gap-1 md:gap-2", isSearchVisible && isMobile && "w-full")}>
+      <div className={cn(
+          "ml-auto flex items-center gap-1 md:gap-2",
+          isSearchVisible && isMobile && "w-full" 
+        )}
+      >
         {isCEO && currentUser && (
           <>
              {(!isSearchVisible || !isMobile) && (
@@ -687,8 +714,8 @@ export function AppHeader() {
             {isSearchVisible && (
               <div
                 className={cn(
-                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300 w-full",
-                  isMobile && isSearchVisible ? "flex-grow" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
+                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300",
+                  isMobile && isSearchVisible ? "flex-grow w-full" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
                 )}
                 data-search-area
               >
@@ -904,3 +931,4 @@ export function AppHeader() {
     </>
   );
 }
+
