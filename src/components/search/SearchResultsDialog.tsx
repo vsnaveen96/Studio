@@ -12,7 +12,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area"; // Imported ScrollArea
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Briefcase, FolderKanban, ListChecks, User as UserIconLucide, MessageSquare } from "lucide-react";
@@ -51,7 +51,7 @@ export function SearchResultsDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
+      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl overflow-hidden">
         <DialogHeader className="shrink-0 p-6 pb-4 border-b">
           <DialogTitle className="text-xl">
             Search Results for: "<span className="text-primary">{searchQuery}</span>"
@@ -61,7 +61,7 @@ export function SearchResultsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0"> {/* Wrapped results in ScrollArea */}
+        <ScrollArea className="flex-1 min-h-0"> 
           <div className="p-6 space-y-3">
             {results.length === 0 ? (
               <p className="text-center text-muted-foreground py-10">
