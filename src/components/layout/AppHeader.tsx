@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import { Button } from "@/components/ui/button";
@@ -44,9 +43,10 @@ import {
   dismissAllCeoNewUserRegistrationNotifications,
   sendUserNotification,
   getTasksByUserId,
-  getAllProjects,
+  getAllProjects, 
+  getTasksByProjectId, // Added getTasksByProjectId
   recordLogout,
-  getUsers, // Corrected from getAllSystemUsers
+  getUsers,
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
@@ -529,10 +529,8 @@ export function AppHeader() {
   };
 
   const handleSearchSubmit = async () => {
-    console.log("[AppHeader] handleSearchSubmit called with query:", searchQuery);
     if (!searchQuery.trim()) {
-      console.log("[AppHeader] Search query is empty or whitespace only. Aborting submit.");
-      toast({ title: "Empty Search", description: "Please enter a search term.", variant: "default"});
+      toast({ title: "Empty Search", description: "Please enter a search term.", variant: "default" });
       return;
     }
 
@@ -541,10 +539,10 @@ export function AppHeader() {
     let allFoundResults: SearchResultItem[] = [];
 
     try {
-      // Fetch Users
-      const users = await getUsers();
       const queryLower = searchQuery.toLowerCase();
 
+      // Fetch Users
+      const users = await getUsers();
       const userResults: SearchResultItem[] = users
         .filter(user =>
           user.name?.toLowerCase().includes(queryLower) ||
@@ -555,28 +553,54 @@ export function AppHeader() {
           type: 'user',
           title: user.name || "Unnamed User",
           description: user.email,
-          href: `/admin/user-management`, // Assuming CEO only searches for users to manage them
+          href: `/admin/user-management`,
           icon: Users,
         }));
       allFoundResults = [...allFoundResults, ...userResults];
 
       // Fetch Projects
-      const projects = await getAllProjects();
-      const projectResults: SearchResultItem[] = projects
+      const allProjectsData = await getAllProjects();
+      const projectResults: SearchResultItem[] = allProjectsData
         .filter(project =>
-            project.name?.toLowerCase().includes(queryLower) ||
-            project.description?.toLowerCase().includes(queryLower)
+          project.name?.toLowerCase().includes(queryLower) ||
+          project.description?.toLowerCase().includes(queryLower)
         )
         .map(project => ({
-            id: project.id,
-            type: 'project',
-            title: project.name,
-            description: project.description,
-            href: `/projects/${project.id}`,
-            icon: FolderKanban,
+          id: project.id,
+          type: 'project',
+          title: project.name,
+          description: project.description,
+          href: `/projects/${project.id}`,
+          icon: FolderKanban,
         }));
       allFoundResults = [...allFoundResults, ...projectResults];
 
+      // Fetch Tasks
+      let allTasks: Task[] = [];
+      const taskPromises = allProjectsData.map(p => getTasksByProjectId(p.id));
+      const tasksByProjectArray = await Promise.all(taskPromises);
+      tasksByProjectArray.forEach(projectTasks => allTasks.push(...projectTasks));
+
+      const taskResults: SearchResultItem[] = allTasks
+        .filter(task =>
+            task.title?.toLowerCase().includes(queryLower) ||
+            task.description?.toLowerCase().includes(queryLower)
+        )
+        .map(task => {
+            const projectForTask = allProjectsData.find(p => p.id === task.projectId);
+            const phaseForTask = projectForTask?.phases?.find(ph => ph.id === task.phaseId);
+            return {
+                id: task.id,
+                type: 'task',
+                title: task.title,
+                description: task.description,
+                href: `/projects/${task.projectId}${task.phaseId ? `/phases/${task.phaseId}` : ''}`,
+                icon: ListChecks,
+                project: projectForTask ? { id: projectForTask.id, name: projectForTask.name } : undefined,
+                phase: phaseForTask ? { id: phaseForTask.id, name: phaseForTask.name } : undefined,
+            };
+        });
+      allFoundResults = [...allFoundResults, ...taskResults];
 
       setCurrentSearchResults(allFoundResults);
       
@@ -663,8 +687,8 @@ export function AppHeader() {
             {isSearchVisible && (
               <div
                 className={cn(
-                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300",
-                  isMobile && isSearchVisible ? "w-full flex-grow" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
+                  "flex items-center gap-1 p-1 border rounded-md bg-background shadow-sm animate-in fade-in-0 slide-in-from-right-5 duration-300 w-full",
+                  isMobile && isSearchVisible ? "flex-grow" : "max-w-[200px] xs:max-w-[220px] sm:w-auto sm:max-w-[250px] md:max-w-[300px]"
                 )}
                 data-search-area
               >
@@ -880,6 +904,3 @@ export function AppHeader() {
     </>
   );
 }
-
-
-
