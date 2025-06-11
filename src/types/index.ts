@@ -227,13 +227,21 @@ export interface CgoYearlyProgress {
 // Used for global search results
 export interface SearchResultItem {
   id: string;
-  type: 'user' | 'project' | 'task' | 'lead';
+  type: 'user' | 'project' | 'task' | 'lead' | 'comment';
   title: string;
   description?: string;
   href: string;
   icon: React.ElementType;
   // Optional additional data for specific types
-  project?: { name: string; id: string }; // For tasks
-  phase?: { name: string; id: string }; // For tasks within phases
+  project?: { name: string; id: string };
+  phase?: { name: string; id: string };
+  parentEntity?: {
+    type: 'task' | 'lead';
+    name: string;
+    project?: string; 
+    phase?: string;
+  };
+  commenterName?: string;
 }
+
 

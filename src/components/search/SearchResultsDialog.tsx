@@ -14,8 +14,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge"; // Added Badge import
-import { Briefcase, FolderKanban, ListChecks, User as UserIconLucide } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Briefcase, FolderKanban, ListChecks, User as UserIconLucide, MessageSquare } from "lucide-react";
 import type { SearchResultItem } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -42,8 +42,10 @@ export function SearchResultsDialog({
         return ListChecks;
       case 'lead':
         return Briefcase;
+      case 'comment':
+        return MessageSquare;
       default:
-        return Briefcase; // Fallback icon
+        return Briefcase; 
     }
   };
 
@@ -73,10 +75,10 @@ export function SearchResultsDialog({
                     key={item.id}
                     href={item.href}
                     passHref
-                    legacyBehavior // Required for custom component as child of Link
+                    legacyBehavior 
                   >
                     <a
-                      onClick={onClose} // Close dialog on click
+                      onClick={onClose} 
                       className="block p-3 rounded-md border bg-card hover:bg-muted/50 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                     >
                       <div className="flex items-start gap-3">
@@ -95,6 +97,16 @@ export function SearchResultsDialog({
                                 In Project: <span className="text-primary/90">{item.project.name}</span>
                                 {item.phase && <span className="text-primary/90"> &gt; {item.phase.name}</span>}
                              </p>
+                          )}
+                          {item.type === 'comment' && item.parentEntity && (
+                            <p className="text-xs text-muted-foreground truncate">
+                              {item.parentEntity.type === 'task' ? 'In Task: ' : 'For Lead: '}
+                              <span className="text-primary/90">{item.parentEntity.name}</span>
+                              {item.parentEntity.type === 'task' && item.parentEntity.project && (
+                                <span className="text-primary/80"> (Project: {item.parentEntity.project}
+                                {item.parentEntity.phase && ` > ${item.parentEntity.phase}`})</span>
+                              )}
+                            </p>
                           )}
                         </div>
                         <Badge variant="outline" className="text-xs capitalize shrink-0">{item.type}</Badge>
@@ -116,3 +128,4 @@ export function SearchResultsDialog({
     </Dialog>
   );
 }
+

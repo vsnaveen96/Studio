@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon, Building, Users2, Loader2 } from "lucide-react";
+import { Menu, LogOut, UserCircle, Settings, ListChecks, FolderKanban, Users, Bell, Trash2, Megaphone, MailWarning, CheckCircle2, Clock, Briefcase as CrmIcon, Edit2, AtSign, ArrowUpRightSquare, LayoutDashboard, Mail, Receipt, IndianRupee, UserCheck, BarChartBig, TrendingUp, Search, X as CloseIcon, Building, Users2, Loader2, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { auth, db } from "@/lib/firebase";
@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import React, { useEffect, useState, useRef } from "react";
-import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task, UserRole, SearchResultItem, Lead } from "@/types";
+import type { UserNotification as AppUserNotification, User as AppUser, EnrichedTask, Project, Task, UserRole, SearchResultItem, Lead, TaskComment, LeadComment } from "@/types";
 import { CreateAnnouncementDialog } from "@/components/admin/CreateAnnouncementDialog";
 import { NotificationViewDialog } from "@/components/notifications/NotificationViewDialog";
 import { SearchResultsDialog } from "@/components/search/SearchResultsDialog";
@@ -45,7 +45,9 @@ import {
   getTasksByUserId,
   getAllProjects, 
   getTasksByProjectId,
-  getLeads, // Added getLeads
+  getLeads,
+  getTaskComments, // Added
+  getLeadComments, // Added
   recordLogout,
   getUsers,
 } from "@/lib/mock-data";
@@ -542,7 +544,7 @@ export function AppHeader() {
     try {
       const queryLower = searchQuery.toLowerCase();
 
-      // Fetch Users
+      // 1. Search Users
       const users = await getUsers();
       const userResults: SearchResultItem[] = users
         .filter(user =>
@@ -554,12 +556,12 @@ export function AppHeader() {
           type: 'user',
           title: user.name || "Unnamed User",
           description: user.email,
-          href: `/admin/user-management`, // Consider linking to profile or a generic user page if not admin
+          href: `/admin/user-management`,
           icon: Users,
         }));
       allFoundResults = [...allFoundResults, ...userResults];
 
-      // Fetch Projects
+      // 2. Search Projects
       const allProjectsData = await getAllProjects();
       const projectResults: SearchResultItem[] = allProjectsData
         .filter(project =>
@@ -575,37 +577,41 @@ export function AppHeader() {
           icon: FolderKanban,
         }));
       allFoundResults = [...allFoundResults, ...projectResults];
-
-      // Fetch Tasks
-      let allTasks: Task[] = [];
-      const taskPromises = allProjectsData.map(p => getTasksByProjectId(p.id));
-      const tasksByProjectArray = await Promise.all(taskPromises);
-      tasksByProjectArray.forEach(projectTasks => allTasks.push(...projectTasks));
+      
+      // 3. Search Tasks (and prepare data for task comments)
+      let allTasks: EnrichedTask[] = [];
+      const taskFetchPromises = allProjectsData.map(async (p) => {
+        const projectTasks = await getTasksByProjectId(p.id);
+        return projectTasks.map(task => ({
+            ...task,
+            projectName: p.name,
+            projectColumns: p.columns,
+            phaseName: task.phaseId ? p.phases?.find(phase => phase.id === task.phaseId)?.name : undefined,
+        }));
+      });
+      const tasksByProjectArrays = await Promise.all(taskFetchPromises);
+      tasksByProjectArrays.forEach(projectEnrichedTasks => allTasks.push(...projectEnrichedTasks));
       
       const taskResults: SearchResultItem[] = allTasks
         .filter(task =>
             task.title?.toLowerCase().includes(queryLower) ||
             task.description?.toLowerCase().includes(queryLower)
         )
-        .map(task => {
-            const projectForTask = allProjectsData.find(p => p.id === task.projectId);
-            const phaseForTask = projectForTask?.phases?.find(ph => ph.id === task.phaseId);
-            return {
-                id: task.id,
-                type: 'task',
-                title: task.title,
-                description: task.description,
-                href: `/projects/${task.projectId}${task.phaseId ? `/phases/${task.phaseId}` : ''}`,
-                icon: ListChecks,
-                project: projectForTask ? { id: projectForTask.id, name: projectForTask.name } : undefined,
-                phase: phaseForTask ? { id: phaseForTask.id, name: phaseForTask.name } : undefined,
-            };
-        });
+        .map(task => ({
+          id: task.id,
+          type: 'task',
+          title: task.title,
+          description: task.description,
+          href: `/projects/${task.projectId}${task.phaseId ? `/phases/${task.phaseId}` : ''}`,
+          icon: ListChecks,
+          project: {id: task.projectId, name: task.projectName || 'Unknown Project'},
+          phase: task.phaseId && task.phaseName ? {id: task.phaseId, name: task.phaseName} : undefined,
+        }));
       allFoundResults = [...allFoundResults, ...taskResults];
 
-      // Fetch Leads
-      const allLeads = await getLeads();
-      const leadResults: SearchResultItem[] = allLeads
+      // 4. Search Leads (and prepare data for lead comments)
+      const allLeadsData = await getLeads();
+      const leadResults: SearchResultItem[] = allLeadsData
         .filter(lead =>
           lead.clientName?.toLowerCase().includes(queryLower) ||
           lead.companyName?.toLowerCase().includes(queryLower) ||
@@ -617,12 +623,59 @@ export function AppHeader() {
           type: 'lead',
           title: lead.clientName,
           description: lead.companyName || lead.email,
-          href: `/crm`, // Could eventually be /crm?leadId=${lead.id}
+          href: `/crm`,
           icon: CrmIcon,
         }));
       allFoundResults = [...allFoundResults, ...leadResults];
 
+      // 5. Search Task Comments
+      const taskCommentPromises = allTasks.map(async (task) => {
+        const comments = await getTaskComments(task.id);
+        return comments
+          .filter(comment => comment.text.toLowerCase().includes(queryLower))
+          .map(comment => ({
+            id: comment.id,
+            type: 'comment' as 'comment',
+            title: `Comment on: ${task.title}`,
+            description: `By ${comment.userName}: ${comment.text.substring(0, 100)}${comment.text.length > 100 ? '...' : ''}`,
+            href: `/projects/${task.projectId}${task.phaseId ? `/phases/${task.phaseId}` : ''}?openCommentsForTask=${task.id}`,
+            icon: MessageSquare,
+            parentEntity: {
+              type: 'task' as 'task',
+              name: task.title,
+              project: task.projectName,
+              phase: task.phaseName,
+            },
+            commenterName: comment.userName,
+          } as SearchResultItem));
+      });
+      const taskCommentsResultsNested = await Promise.all(taskCommentPromises);
+      const taskCommentsResults = taskCommentsResultsNested.flat();
+      allFoundResults = [...allFoundResults, ...taskCommentsResults];
 
+      // 6. Search Lead Comments
+      const leadCommentPromises = allLeadsData.map(async (lead) => {
+        const comments = await getLeadComments(lead.id);
+        return comments
+          .filter(comment => comment.text.toLowerCase().includes(queryLower))
+          .map(comment => ({
+            id: comment.id,
+            type: 'comment' as 'comment',
+            title: `Follow-up for: ${lead.clientName}`,
+            description: `By ${comment.userName}: ${comment.text.substring(0, 100)}${comment.text.length > 100 ? '...' : ''}`,
+            href: `/crm?openCommentsForLead=${lead.id}`,
+            icon: MessageSquare,
+            parentEntity: {
+              type: 'lead' as 'lead',
+              name: lead.clientName,
+            },
+            commenterName: comment.userName,
+          } as SearchResultItem));
+      });
+      const leadCommentsResultsNested = await Promise.all(leadCommentPromises);
+      const leadCommentsResults = leadCommentsResultsNested.flat();
+      allFoundResults = [...allFoundResults, ...leadCommentsResults];
+      
       setCurrentSearchResults(allFoundResults);
       
     } catch (error) {
@@ -631,10 +684,10 @@ export function AppHeader() {
       setCurrentSearchResults([]);
     } finally {
       setIsLoadingSearch(false);
-      if (searchQuery.trim()) { // Only open dialog if there was a search query
+      if (searchQuery.trim()) { 
         setIsSearchResultsOpen(true);
       }
-      handleCloseSearchInput(); // Close input bar regardless
+      handleCloseSearchInput(); 
     }
   };
 
@@ -931,4 +984,5 @@ export function AppHeader() {
     </>
   );
 }
+
 
