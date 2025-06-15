@@ -50,7 +50,7 @@ interface ProjectDocumentsDialogProps {
   isOpen: boolean;
   onClose: () => void;
   project: Project;
-  phaseId: string; // Now required
+  phaseId: string; 
   category: DocCategory;
   currentUser: User;
 }
@@ -59,7 +59,7 @@ export function ProjectDocumentsDialog({
   isOpen,
   onClose,
   project,
-  phaseId, // Use this
+  phaseId, 
   category,
   currentUser,
 }: ProjectDocumentsDialogProps) {
@@ -79,7 +79,7 @@ export function ProjectDocumentsDialog({
   const documentsListenerUnsubscribeRef = useRef<Unsubscribe | null>(null);
 
   useEffect(() => {
-    if (!isOpen || !project || !phaseId || !category) { // Ensure phaseId is present
+    if (!isOpen || !project || !phaseId || !category) { 
       setDocuments([]);
       if (documentsListenerUnsubscribeRef.current) {
         documentsListenerUnsubscribeRef.current();
@@ -89,7 +89,6 @@ export function ProjectDocumentsDialog({
     }
 
     setIsLoadingDocs(true);
-    // Updated path to be phase-specific
     const documentsPath = `project_documents_by_phase/${project.id}/${phaseId}/${category.id}`;
     const documentsQuery = query(dbRef(db, documentsPath), orderByChild('uploadedAt'));
 
@@ -100,7 +99,7 @@ export function ProjectDocumentsDialog({
           fetchedDocs.push({
             id: childSnapshot.key!,
             projectId: project.id,
-            phaseId: phaseId, // Ensure phaseId is part of the fetched doc
+            phaseId: phaseId, 
             categoryId: category.id,
             ...childSnapshot.val()
           });
@@ -128,13 +127,13 @@ export function ProjectDocumentsDialog({
   }, [isOpen, project?.id, phaseId, category?.id, toast]);
 
 
-  const handleCreateAndLinkDocument = async () => {
+  const handleAddDocumentReference = async () => {
     if (!newDocumentName.trim()) {
       toast({ title: "Missing Information", description: "Please provide a file name.", variant: "destructive" });
       return;
     }
     if (!phaseId) {
-        toast({ title: "Phase Missing", description: "Cannot create document without a phase context.", variant: "destructive" });
+        toast({ title: "Phase Missing", description: "Cannot add document reference without a phase context.", variant: "destructive" });
         return;
     }
     setIsSubmittingDoc(true);
@@ -146,15 +145,12 @@ export function ProjectDocumentsDialog({
     };
 
     try {
-      // Pass phaseId to the updated function
       await addProjectDocumentMetadata(project.id, phaseId, category.id, docPayload);
-      toast({ title: "Document Creation Triggered", description: `${newDocumentName.trim()} processing. Link will appear once ready.` });
+      toast({ title: "Document Reference Added", description: `${newDocumentName.trim()} reference added. You can link the actual file later.` });
       setNewDocumentName("");
       setNewDocumentDescription("");
     } catch (error: any) {
-      if (!String(error.message).includes("Failed to fetch")) {
-        toast({ title: "Error", description: error.message || "Could not trigger document creation.", variant: "destructive" });
-      }
+      toast({ title: "Error", description: error.message || "Could not add document reference.", variant: "destructive" });
     } finally {
       setIsSubmittingDoc(false);
     }
@@ -166,14 +162,13 @@ export function ProjectDocumentsDialog({
   };
 
   const handleConfirmDelete = async () => {
-    if (!docToDelete || !docToDelete.phaseId) return; // Ensure phaseId is on docToDelete
+    if (!docToDelete || !docToDelete.phaseId) return; 
     setIsDeleting(true);
     try {
-      // Pass phaseId to the updated function
       await deleteProjectDocumentMetadata(project.id, docToDelete.phaseId, category.id, docToDelete.id);
-      toast({ title: "Document Link Deleted", description: `${docToDelete.fileName} link has been removed.` });
+      toast({ title: "Document Reference Deleted", description: `${docToDelete.fileName} reference has been removed.` });
     } catch (error: any) {
-      toast({ title: "Error", description: error.message || "Failed to delete document link.", variant: "destructive" });
+      toast({ title: "Error", description: error.message || "Failed to delete document reference.", variant: "destructive" });
     } finally {
       setIsDeleting(false);
       setIsDeleteConfirmOpen(false);
@@ -213,7 +208,7 @@ export function ProjectDocumentsDialog({
                 {canManageDocs && (
                 <div className="p-4 border rounded-md bg-muted/30 space-y-3">
                     <h3 className="text-lg font-semibold flex items-center">
-                        <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Create and Link New Document
+                        <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add Document Reference
                     </h3>
                     <div className="space-y-1.5">
                         <Label htmlFor="newDocFileName">Document Name *</Label>
@@ -236,15 +231,15 @@ export function ProjectDocumentsDialog({
                             disabled={isSubmittingDoc}
                         />
                     </div>
-                    <Button onClick={handleCreateAndLinkDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
+                    <Button onClick={handleAddDocumentReference} disabled={isSubmittingDoc || !newDocumentName.trim()}>
                     {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    {isSubmittingDoc ? "Processing..." : "Create and Link Document"}
+                    {isSubmittingDoc ? "Adding..." : "Add Document Reference"}
                     </Button>
                 </div>
                 )}
 
                 <div className="mt-4">
-                <h3 className="text-lg font-semibold mb-2">Linked Documents</h3>
+                <h3 className="text-lg font-semibold mb-2">Linked Document References</h3>
                 <div className="max-h-[300px] overflow-y-auto pr-2 -mr-2 space-y-3">
                     {isLoadingDocs ? (
                     <div className="flex justify-center items-center py-10">
@@ -252,7 +247,7 @@ export function ProjectDocumentsDialog({
                     </div>
                     ) : documents.length === 0 ? (
                     <p className="text-sm text-muted-foreground text-center py-4">
-                        No documents linked in this category for this phase.
+                        No document references found in this category for this phase.
                     </p>
                     ) : (
                     documents.map((doc) => (
@@ -261,21 +256,20 @@ export function ProjectDocumentsDialog({
                             <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
                             <div className="flex-grow min-w-0">
                             <a
-                                href={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? doc.downloadURL : "#"}
-                                target={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? "_blank" : "_self"}
+                                href={doc.downloadURL || "#"}
+                                target={doc.downloadURL ? "_blank" : "_self"}
                                 rel="noopener noreferrer"
                                 className={cn(
                                     "text-sm font-medium text-primary hover:underline break-all",
-                                    (doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation") && "cursor-not-allowed opacity-70"
+                                    !doc.downloadURL && "cursor-not-allowed opacity-70"
                                 )}
                                 title={doc.fileName}
-                                onClick={(e) => (doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation") && e.preventDefault()}
+                                onClick={(e) => !doc.downloadURL && e.preventDefault()}
                             >
                                 {doc.fileName}
                             </a>
-                            {doc.status === "processing" && <span className="text-xs text-blue-500 ml-2">(Processing...)</span>}
-                            {doc.status === "pending_configuration" && <span className="text-xs text-amber-500 ml-2">(Pending URL Setup)</span>}
-                            {doc.status === "failed_gdrive_creation" && <span className="text-xs text-red-500 ml-2">(Failed)</span>}
+                            {doc.status === "pending_url" && <span className="text-xs text-amber-500 ml-2">(Link Pending)</span>}
+                            {doc.status === "error_linking" && <span className="text-xs text-red-500 ml-2">(Error)</span>}
 
                             {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
                             <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
@@ -292,11 +286,11 @@ export function ProjectDocumentsDialog({
                                 variant="ghost"
                                 size="icon"
                                 className="h-7 w-7"
-                                asChild={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation"}
-                                disabled={doc.downloadURL === "placeholder_link_pending_gdrive_creation" || doc.downloadURL === "apps_script_url_not_set" || doc.status === "failed_gdrive_creation"}
+                                asChild={!!doc.downloadURL}
+                                disabled={!doc.downloadURL}
                             >
                                 <a
-                                    href={doc.downloadURL !== "placeholder_link_pending_gdrive_creation" && doc.downloadURL !== "apps_script_url_not_set" && doc.status !== "failed_gdrive_creation" ? doc.downloadURL : undefined}
+                                    href={doc.downloadURL || undefined}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     title="Open document"
@@ -305,7 +299,7 @@ export function ProjectDocumentsDialog({
                                 </a>
                             </Button>
                             {canManageDocs && (
-                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document link">
+                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document reference">
                                     <Trash2 className="h-4 w-4" />
                                 </Button>
                             )}
@@ -330,17 +324,17 @@ export function ProjectDocumentsDialog({
         <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
             <AlertDialogContent>
             <AlertDialogHeader>
-                <AlertDialogTitle>Delete Document Link?</AlertDialogTitle>
+                <AlertDialogTitle>Delete Document Reference?</AlertDialogTitle>
                 <AlertDialogDesc>
-                Are you sure you want to delete the link for <span className="font-semibold">{docToDelete.fileName}</span>?
-                This will only remove the link from this application, not the actual file from Google Drive.
+                Are you sure you want to delete the reference for <span className="font-semibold">{docToDelete.fileName}</span>?
+                This will only remove the reference from this application, not the actual file if it exists elsewhere.
                 </AlertDialogDesc>
             </AlertDialogHeader>
             <AlertDialogFooter>
                 <AlertDialogCancel onClick={() => setDocToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
                 <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
                 {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Delete Link
+                Delete Reference
                 </AlertDialogAction>
             </AlertDialogFooter>
             </AlertDialogContent>

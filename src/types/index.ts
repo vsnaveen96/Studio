@@ -171,18 +171,18 @@ export interface LeadComment {
 export interface ProjectDocument {
   id: string;
   projectId: string;
-  phaseId?: string; // Documents can now belong to a specific phase
+  phaseId?: string; 
   categoryId: string;
   fileName: string;
-  downloadURL: string;
+  downloadURL?: string | null; // Optional now, may not be a Drive link
   description?: string | null;
   uploadedBy: string;
   uploadedByName: string;
   uploadedAt: number;
   fileType?: string;
   fileSize?: number;
-  gDriveFileId?: string;
-  status?: 'processing' | 'completed' | 'failed_gdrive_creation' | 'pending_configuration';
+  // gDriveFileId?: string; // Removed as we are moving away from specific GDrive integration
+  status?: 'available' | 'pending_url' | 'error_linking'; // Simplified status
   error?: string;
 }
 
@@ -194,8 +194,8 @@ export interface NotificationSetting {
 
 export interface SiteSettings {
   logoUrl?: string | null;
-  googleDriveDocFolderUrl?: string | null;
-  appsScriptWebAppUrl?: string | null;
+  // googleDriveDocFolderUrl?: string | null; // Removed
+  // appsScriptWebAppUrl?: string | null;    // Removed
   notificationSettings?: NotificationSetting[];
   globalNotificationToneDataUri?: string | null;
   globalNotificationToneFileName?: string | null;
@@ -243,5 +243,3 @@ export interface SearchResultItem {
   };
   commenterName?: string;
 }
-
-

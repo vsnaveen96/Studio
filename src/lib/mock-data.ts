@@ -1576,16 +1576,15 @@ export const addLeadComment = async (
 };
 
 export const getLeadComments = async (leadId: string): Promise<LeadComment[]> => {
-  const commentsRef = dbRef(db, `crm_lead_comments/${leadId}`); // Removed orderByChild
+  const commentsRef = dbRef(db, `crm_lead_comments/${leadId}`); 
   try {
-    const snapshot = await get(commentsRef); // Fetch without ordering
+    const snapshot = await get(commentsRef); 
     if (snapshot.exists()) {
       const commentsData = snapshot.val();
       const fetchedComments: LeadComment[] = Object.keys(commentsData).map(key => ({
         id: key,
         ...commentsData[key]
       } as LeadComment));
-      // Sort client-side
       return fetchedComments.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
     }
     return [];
@@ -1603,11 +1602,11 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
 // --- Project Document Metadata Functions ---
 export const addProjectDocumentMetadata = async (
   projectId: string,
-  phaseId: string, // Added phaseId
+  phaseId: string, 
   categoryId: string,
   documentData: Pick<ProjectDocument, 'fileName' | 'description' | 'uploadedBy' | 'uploadedByName'>
 ): Promise<ProjectDocument> => {
-  const docsMetadataPath = `project_documents_by_phase/${projectId}/${phaseId}/${categoryId}`; // Updated path
+  const docsMetadataPath = `project_documents_by_phase/${projectId}/${phaseId}/${categoryId}`; 
   const newDocRef = push(dbRef(db, docsMetadataPath));
   const newDocId = newDocRef.key;
 
@@ -1615,13 +1614,13 @@ export const addProjectDocumentMetadata = async (
     throw new Error("Failed to generate document ID for metadata.");
   }
 
-  const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'phaseId'>> & { uploadedAt: object, status: string, downloadURL: string } = {
+  const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'categoryId' | 'phaseId'>> & { uploadedAt: object, status: string, downloadURL: string | null } = {
     fileName: documentData.fileName.trim(),
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: serverTimestamp(),
-    status: "processing",
-    downloadURL: "placeholder_link_pending_gdrive_creation",
+    status: "pending_url", 
+    downloadURL: null, 
   };
 
   if (documentData.description && documentData.description.trim()) {
@@ -1631,84 +1630,18 @@ export const addProjectDocumentMetadata = async (
   }
 
   await set(newDocRef, docPayload);
-
-  try {
-    const siteSettingsSnapshot = await get(dbRef(db, 'site_settings'));
-    const siteSettings = siteSettingsSnapshot.exists() ? siteSettingsSnapshot.val() as SiteSettings : null;
-    const appsScriptUrl = siteSettings?.appsScriptWebAppUrl;
-
-    const payloadToAppsScript = {
-      projectId: projectId,
-      phaseId: phaseId, // Include phaseId in payload to Apps Script
-      categoryId: categoryId,
-      documentId: newDocId,
-      fileName: docPayload.fileName,
-      description: docPayload.description || "",
-    };
-
-    if (appsScriptUrl) {
-      const response = await fetch(appsScriptUrl, {
-        method: 'POST',
-        mode: 'cors',
-        cache: 'no-cache',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payloadToAppsScript),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        const errorMessage = `Apps Script HTTP Error: ${response.status} ${errorText.substring(0,200)}`;
-        console.error(`[addProjectDocumentMetadata] Apps Script call failed: ${errorMessage}`);
-        await update(newDocRef, { status: "failed_gdrive_creation", error: errorMessage });
-        throw new Error(`Failed to trigger document creation. Server script error. Details: ${errorMessage}. Check browser console for detailed steps. Ensure Apps Script is deployed with 'Anyone' access and CORS is handled.`);
-      } else {
-        const appsScriptResponse = await response.json();
-        if (appsScriptResponse.status === 'error') {
-            const scriptErrorMessage = `Apps Script Internal Error: ${String(appsScriptResponse.message).substring(0,200)}`;
-            console.error(`[addProjectDocumentMetadata] Apps Script reported an error: ${scriptErrorMessage}`);
-            await update(newDocRef, { status: "failed_gdrive_creation", error: scriptErrorMessage });
-            throw new Error(`Google Apps Script reported an error during document creation: ${scriptErrorMessage}. Check Apps Script Execution Logs for more details.`);
-        }
-      }
-    } else {
-      const noUrlMessage = "Apps Script Web App URL not configured in site settings. Document creation in Drive not triggered.";
-      console.warn(`[addProjectDocumentMetadata] ${noUrlMessage}`);
-      await update(newDocRef, { status: "pending_configuration", downloadURL: "apps_script_url_not_set", error: noUrlMessage });
-    }
-  } catch (error: any) {
-    let errorDetails: string;
-    if (error.name === 'TypeError' && error.message.toLowerCase().includes('failed to fetch')) {
-       errorDetails = "[addProjectDocumentMetadata] 'Failed to fetch' error. This is a NETWORK or CORS issue. \n" +
-           "IMPERATIVE: CHECK THESE ON YOUR GOOGLE APPS SCRIPT:\n" +
-           "1. Web App DEPLOYMENT -> 'Who has access': MUST BE 'Anyone' or 'Anyone, even anonymous'.\n" +
-           "2. Code.gs -> 'doPost(e)' function: MUST RETURN 'Access-Control-Allow-Origin' header. Example: output.setHeader('Access-Control-Allow-Origin', '*');\n" +
-           "3. DEPLOYMENT: After ANY Code.gs change, you MUST deploy a NEW VERSION of the web app.\n" +
-           "4. EXECUTION LOGS: Check Google Apps Script Execution Logs for server-side errors when called from your website.\n" +
-           "5. URL: Verify the Web App URL in Site Settings is the correct '/exec' URL from the LATEST deployment.";
-    } else {
-     errorDetails = `Client-side error during Apps Script call: ${String(error.message || error).substring(0,200)}`;
-    }
-    try {
-     await update(newDocRef, { status: "failed_gdrive_creation", error: errorDetails });
-    } catch (updateError) {
-     console.error("[addProjectDocumentMetadata] Failed to update error status in Firebase after fetch error:", updateError);
-    }
-    throw new Error(`Failed to process document creation. Likely an issue with Apps Script or Network. Check browser console for detailed steps. Original Error: ${error.message || 'Unknown fetch error'}`);
-  }
-
+  
   const snapshot = await get(newDocRef);
   if (snapshot.exists()) {
     return {
       id: newDocId,
       projectId,
-      phaseId, // Include phaseId in returned document
+      phaseId, 
       categoryId,
       ...snapshot.val()
     } as ProjectDocument;
   }
-  throw new Error("Failed to retrieve document metadata after processing.");
+  throw new Error("Failed to retrieve document metadata after creation.");
 };
 
 
@@ -1739,7 +1672,7 @@ export const getProjectDocuments = async (projectId: string, phaseId: string, ca
 
 export const deleteProjectDocumentMetadata = async (
   projectId: string,
-  phaseId: string, // Added phaseId
+  phaseId: string, 
   categoryId: string,
   documentId: string
 ): Promise<void> => {
@@ -1767,8 +1700,8 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
 
       return {
         logoUrl: data.logoUrl || null,
-        googleDriveDocFolderUrl: data.googleDriveDocFolderUrl || null,
-        appsScriptWebAppUrl: data.appsScriptWebAppUrl || null,
+        // googleDriveDocFolderUrl: data.googleDriveDocFolderUrl || null, // Removed
+        // appsScriptWebAppUrl: data.appsScriptWebAppUrl || null,    // Removed
         notificationSettings: mergedNotificationSettings,
         globalNotificationToneDataUri: data.globalNotificationToneDataUri || null,
         globalNotificationToneFileName: data.globalNotificationToneFileName || null,
@@ -1776,8 +1709,8 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
     }
     return {
         logoUrl: null,
-        googleDriveDocFolderUrl: null,
-        appsScriptWebAppUrl: null,
+        // googleDriveDocFolderUrl: null, // Removed
+        // appsScriptWebAppUrl: null,    // Removed
         notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []})),
         globalNotificationToneDataUri: null,
         globalNotificationToneFileName: null,
@@ -1786,8 +1719,8 @@ export const getSiteSettings = async (): Promise<SiteSettings | null> => {
     console.error("Error fetching site settings from RTDB:", error);
     return {
         logoUrl: null,
-        googleDriveDocFolderUrl: null,
-        appsScriptWebAppUrl: null,
+        // googleDriveDocFolderUrl: null, // Removed
+        // appsScriptWebAppUrl: null,    // Removed
         notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []})),
         globalNotificationToneDataUri: null,
         globalNotificationToneFileName: null,
@@ -1804,12 +1737,7 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
     if (newSettings.hasOwnProperty('logoUrl')) {
         updates['logoUrl'] = newSettings.logoUrl || null;
     }
-    if (newSettings.hasOwnProperty('googleDriveDocFolderUrl')) {
-        updates['googleDriveDocFolderUrl'] = newSettings.googleDriveDocFolderUrl || null;
-    }
-    if (newSettings.hasOwnProperty('appsScriptWebAppUrl')) {
-        updates['appsScriptWebAppUrl'] = newSettings.appsScriptWebAppUrl || null;
-    }
+    // Removed googleDriveDocFolderUrl and appsScriptWebAppUrl updates
     if (newSettings.hasOwnProperty('notificationSettings')) {
         updates['notificationSettings'] = newSettings.notificationSettings?.map(s => ({...s, allowedRoles: s.allowedRoles || []})) || DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}));
     }
@@ -1934,5 +1862,3 @@ export const getCgoYearlyProgress = async (financialYearId: string, cgoUserId: s
     return null;
   }
 };
-
-

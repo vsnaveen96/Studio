@@ -14,8 +14,6 @@ interface SiteSettingsContextType {
   settings: SiteSettings | null;
   loadingSettings: boolean;
   updateLogoUrl: (newLogoUrl: string | null) => Promise<void>;
-  updateGoogleDriveDocFolderUrl: (newFolderUrl: string | null) => Promise<void>;
-  updateAppsScriptWebAppUrl: (newUrl: string | null) => Promise<void>;
   updateNotificationSettings: (newSettings: NotificationSetting[]) => Promise<void>;
   updateGlobalNotificationTone: (toneDataUri: string | null, toneFileName: string | null) => Promise<void>;
 }
@@ -24,8 +22,6 @@ export const SiteSettingsContext = createContext<SiteSettingsContextType | undef
 
 const INITIAL_SITE_SETTINGS: SiteSettings = {
   logoUrl: null,
-  googleDriveDocFolderUrl: null,
-  appsScriptWebAppUrl: null,
   notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(setting => ({
     ...setting,
     allowedRoles: setting.allowedRoles || [], // Ensure allowedRoles is always an array
@@ -61,8 +57,6 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
 
         setSettings({
             logoUrl: data.logoUrl || null,
-            googleDriveDocFolderUrl: data.googleDriveDocFolderUrl || null,
-            appsScriptWebAppUrl: data.appsScriptWebAppUrl || null,
             notificationSettings: mergedNotificationSettings,
             globalNotificationToneDataUri: data.globalNotificationToneDataUri || null,
             globalNotificationToneFileName: data.globalNotificationToneFileName || null,
@@ -113,36 +107,6 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [toast, currentUser]);
 
-  const updateGoogleDriveDocFolderUrl = useCallback(async (newFolderUrl: string | null) => {
-     if (!currentUser || currentUser.email !== "ceo@saraswate.com") {
-        toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
-        throw new Error("Unauthorized");
-    }
-    const updates: Partial<SiteSettings> = { googleDriveDocFolderUrl: newFolderUrl ? newFolderUrl.trim() : null };
-    try {
-      await update(dbRef(db, 'site_settings'), updates);
-    } catch (error: any) {
-      console.error("SiteSettingsContext: Error updating Google Drive folder URL:", error);
-      toast({ title: "Error Updating Drive URL", description: `Failed to update Google Drive folder URL: ${error.message}`, variant: "destructive" });
-      throw error;
-    }
-  }, [toast, currentUser]);
-
-  const updateAppsScriptWebAppUrl = useCallback(async (newUrl: string | null) => {
-    if (!currentUser || currentUser.email !== "ceo@saraswate.com") {
-        toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
-        throw new Error("Unauthorized");
-    }
-    const updates: Partial<SiteSettings> = { appsScriptWebAppUrl: newUrl ? newUrl.trim() : null };
-    try {
-      await update(dbRef(db, 'site_settings'), updates);
-    } catch (error: any) {
-      console.error("SiteSettingsContext: Error updating Apps Script Web App URL:", error);
-      toast({ title: "Error Updating Web App URL", description: `Failed to update Apps Script Web App URL: ${error.message}`, variant: "destructive" });
-      throw error;
-    }
-  }, [toast, currentUser]);
-
   const updateNotificationSettings = useCallback(async (newSettings: NotificationSetting[]) => {
     if (!currentUser || currentUser.email !== "ceo@saraswate.com") {
         toast({ title: "Unauthorized", description: "Only CEO can update site settings.", variant: "destructive" });
@@ -186,8 +150,6 @@ export const SiteSettingsProvider = ({ children }: { children: ReactNode }) => {
         settings,
         loadingSettings,
         updateLogoUrl,
-        updateGoogleDriveDocFolderUrl,
-        updateAppsScriptWebAppUrl,
         updateNotificationSettings,
         updateGlobalNotificationTone,
     }}>
