@@ -12,9 +12,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@/components/ui/scroll-area"; // ScrollArea is used
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge"; // Badge is imported
 import { Briefcase, FolderKanban, ListChecks, User as UserIconLucide, MessageSquare } from "lucide-react";
 import type { SearchResultItem } from "@/types";
 import { cn } from "@/lib/utils";
@@ -51,8 +51,8 @@ export function SearchResultsDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl overflow-hidden">
-        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
+      <DialogContent className="flex flex-col max-h-[85vh] sm:max-w-2xl overflow-hidden"> {/* DialogContent uses default padding (p-6) */}
+        <DialogHeader className="shrink-0"> {/* Header padding comes from DialogContent's default */}
           <DialogTitle className="text-xl">
             Search Results for: "<span className="text-primary">{searchQuery}</span>"
           </DialogTitle>
@@ -61,8 +61,9 @@ export function SearchResultsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0"> 
-          <div className="p-6 space-y-3">
+        {/* Apply overflow-y-auto and min-h-0 directly to ScrollArea for robust flex scrolling */}
+        <ScrollArea className="flex-1 min-h-0 overflow-y-auto"> 
+          <div className="space-y-3"> {/* No extra padding here, DialogContent handles it */}
             {results.length === 0 ? (
               <p className="text-center text-muted-foreground py-10">
                 No results found. Try a different search term.
@@ -119,7 +120,7 @@ export function SearchResultsDialog({
           </div>
         </ScrollArea>
 
-        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
+        <DialogFooter className="shrink-0"> {/* Footer padding comes from DialogContent's default */}
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
@@ -128,4 +129,3 @@ export function SearchResultsDialog({
     </Dialog>
   );
 }
-
