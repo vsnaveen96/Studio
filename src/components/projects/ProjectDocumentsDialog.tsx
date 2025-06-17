@@ -21,8 +21,8 @@ import {
   getProjectDocumentsFromFirestore,
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
-import { Loader2, FileText, Trash2, LinkIcon, FilePlus2 } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { Loader2, FileText, Trash2, FilePlus2 } from "lucide-react";
+import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   AlertDialog,
@@ -34,9 +34,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { RichTextEditor } from "@/components/editor/RichTextEditor";
+import { cn } from "@/lib/utils";
+
 
 interface DocCategory {
   id: string;
@@ -104,7 +105,7 @@ export function ProjectDocumentsDialog({
     if (isOpen) {
       fetchDocs();
     } else {
-      setDocuments([]); // Clear documents when dialog closes
+      setDocuments([]); 
     }
   }, [isOpen, project?.id, phaseId, category?.id]);
 
@@ -121,7 +122,7 @@ export function ProjectDocumentsDialog({
     const docPayload = {
       fileName: newDocumentName.trim(),
       description: newDocumentDescription.trim() || null,
-      textContent: newDocumentTextContent.trim() || null, // Will be HTML string from Tiptap
+      textContent: newDocumentTextContent.trim() || null,
       uploadedBy: currentUser.id,
       uploadedByName: currentUser.name,
     };
@@ -131,8 +132,8 @@ export function ProjectDocumentsDialog({
       toast({ title: "Document Added", description: `${newDocumentName.trim()} added successfully.` });
       setNewDocumentName("");
       setNewDocumentDescription("");
-      setNewDocumentTextContent(""); // Reset editor content
-      fetchDocs(); // Refetch documents
+      setNewDocumentTextContent("<p></p>"); // Reset editor content to an empty paragraph for Tiptap
+      fetchDocs(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Could not add document.", variant: "destructive" });
     } finally {
@@ -151,7 +152,7 @@ export function ProjectDocumentsDialog({
     try {
       await deleteProjectDocumentFromFirestore(project.id, docToDelete.phaseId, category.id, docToDelete.id);
       toast({ title: "Document Deleted", description: `${docToDelete.fileName} has been removed.` });
-      fetchDocs(); // Refetch documents
+      fetchDocs(); 
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete document.", variant: "destructive" });
     } finally {
@@ -172,7 +173,7 @@ export function ProjectDocumentsDialog({
   const resetFormAndClose = () => {
     setNewDocumentName("");
     setNewDocumentDescription("");
-    setNewDocumentTextContent("");
+    setNewDocumentTextContent("<p></p>");
     onClose();
   };
 
@@ -183,7 +184,7 @@ export function ProjectDocumentsDialog({
           resetFormAndClose();
         }
       }}>
-        <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
+        <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl overflow-hidden">
           <DialogHeader className="shrink-0 p-6 pb-4 border-b">
             <DialogTitle>
               {category.title} for: {project.name}
@@ -225,7 +226,7 @@ export function ProjectDocumentsDialog({
                   <div className="space-y-1.5">
                     <Label htmlFor="newDocTextContentDialog">Text Content</Label>
                     <RichTextEditor
-                        content={newDocumentTextContent}
+                        content={newDocumentTextContent || "<p></p>"}
                         onChange={setNewDocumentTextContent}
                         editable={!isSubmittingDoc}
                     />
@@ -239,7 +240,7 @@ export function ProjectDocumentsDialog({
 
               <div className="mt-4">
                 <h3 className="text-lg font-semibold mb-2">Existing Documents</h3>
-                <div className="max-h-[300px] overflow-y-auto pr-2 -mr-2 space-y-3">
+                <div className="space-y-3"> {/* Removed max-h and overflow-y-auto here */}
                   {isLoadingDocs ? (
                     <div className="flex justify-center items-center py-10">
                       <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -255,8 +256,8 @@ export function ProjectDocumentsDialog({
                           <div className="flex items-start gap-3 flex-grow min-w-0">
                             <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
                             <div className="flex-grow min-w-0">
-                              <span 
-                                className="text-sm font-medium text-foreground break-all cursor-pointer hover:underline" 
+                              <span
+                                className="text-sm font-medium text-foreground break-all cursor-pointer hover:underline"
                                 title={doc.fileName}
                                 onClick={() => handleViewDocumentContent(doc)}
                               >
@@ -327,7 +328,7 @@ export function ProjectDocumentsDialog({
               <div className="p-6">
                 <RichTextEditor
                   content={viewingDocContent}
-                  onChange={() => {}} // No-op for read-only
+                  onChange={() => {}} 
                   editable={false}
                 />
               </div>
