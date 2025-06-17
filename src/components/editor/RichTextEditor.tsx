@@ -8,6 +8,7 @@ import TaskItem from "@tiptap/extension-task-item";
 import { Button } from "@/components/ui/button";
 import { Bold, Italic, List, ListOrdered, ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
+import React, { useEffect } from "react"; // Import useEffect
 
 interface RichTextEditorProps {
   content: Content;
@@ -85,30 +86,45 @@ export function RichTextEditor({ content, onChange, editable = true, className }
         nested: true,
       }),
     ],
-    content: content,
+    content: content, // Initial content set here
     editable: editable,
-    onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
+    onUpdate: ({ editor: currentEditor }) => {
+      onChange(currentEditor.getHTML());
     },
     editorProps: {
       attributes: {
         class: cn(
           "prose prose-sm sm:prose-base max-w-none focus:outline-none",
           "min-h-[150px] p-2 border-x border-b border-input rounded-b-md bg-background text-sm",
-          !editable && "ProseMirror-readonly",
+          !editable && "ProseMirror-readonly", // This class might need specific styling if not handled by default
           className
         ),
       },
     },
   });
 
-  // Update editor content if the `content` prop changes externally
-  // (e.g., when switching which document to edit/view)
-  // Check if new content is different from current editor content before setting,
-  // to avoid unnecessary re-renders and cursor jumps.
-  if (editor && content !== editor.getHTML()) {
-    editor.commands.setContent(content, false); // false to not emit update
-  }
+  // Effect to sync external content changes to the editor's internal state
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    // Only update if the external content is different from the editor's current HTML
+    // This prevents re-setting the content unnecessarily, which can cause cursor jumps or loops.
+    if (content !== editor.getHTML()) {
+      // The second argument `false` for `setContent` means it should not trigger the `onUpdate` callback.
+      editor.commands.setContent(content, false);
+    }
+  }, [content, editor]); // Rerun this effect if the `content` prop or `editor` instance changes
+
+  // Effect to update the editor's editable status if the prop changes
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    if (editor.isEditable !== editable) {
+      editor.setEditable(editable);
+    }
+  }, [editable, editor]); // Rerun this effect if the `editable` prop or `editor` instance changes
 
 
   return (
