@@ -2,10 +2,10 @@
 
 import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment, ProjectDocument, SiteSettings, NotificationSetting, UserNotificationType, UserRole, AttendanceLog, ProjectPhase, CgoYearlyTarget, CgoYearlyProgress } from '@/types';
 import { ALL_AVAILABLE_ROLES, PROJECT_PHASE_STATUSES } from '@/types'; 
-import { db, firestoreDB, storage } from '@/lib/firebase'; // Added firestoreDB and storage
+import { db, firestoreDB, storage } from '@/lib/firebase'; 
 import { ref as dbRefRt, get as getRt, set as setRt, update as updateRt, remove as removeRt, push as pushRt, serverTimestamp as serverTimestampRt, query as queryRt, orderByChild as orderByChildRt, equalTo as equalToRt, type Unsubscribe, off, increment } from 'firebase/database';
-import { collection, doc, addDoc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query as queryFs, where, orderBy as orderByFs, serverTimestamp as serverTimestampFs, writeBatch, Timestamp } from 'firebase/firestore'; // Firestore imports
-import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage"; // Storage imports
+import { collection, doc, addDoc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query as queryFs, where, orderBy as orderByFs, serverTimestamp as serverTimestampFs, writeBatch, Timestamp } from 'firebase/firestore'; 
+import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage"; 
 import { format } from 'date-fns';
 import { docCategoriesConfig } from '@/config/documentCategories';
 
@@ -341,32 +341,38 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
     const groupSnapshot = await getRt(groupRef);
     if (!groupSnapshot.exists()) throw new Error("Group not found.");
     if (currentUser.email !== CEO_EMAIL) throw new Error("Unauthorized: You do not have permission to delete this group.");
+    
+    const updates: Record<string, any> = {};
+    updates[`/groups/${groupId}`] = null;
+
     const projectsInGroupQuery = queryRt(dbRefRt(db, 'projects'), orderByChildRt('groupId'), equalToRt(groupId));
     const projectsInGroupSnapshot = await getRt(projectsInGroupQuery);
-    const updates: Record<string, any> = {};
+    
     if (projectsInGroupSnapshot.exists()) {
       const projectsData = projectsInGroupSnapshot.val();
       const projectDeletionPromises: Promise<void>[] = [];
-      Object.keys(projectsData).forEach(projectId => {
-        updates[`/projects/${projectId}`] = null;
+      
+      for (const projectId of Object.keys(projectsData)) {
+        updates[`/projects/${projectId}`] = null; 
         const project = projectsData[projectId] as Project;
+
+        // Delete associated Firestore documents
         if (project.phases && project.phases.length > 0) {
-            project.phases.forEach(phase => { // Delete Firestore documents for each phase
-                docCategoriesConfig.forEach(async category => {
-                    const firestoreDocsPath = `projects/${projectId}/phases/${phase.id}/categories/${category.id}/documents`;
-                    const firestoreDocsQuery = queryFs(collection(firestoreDB, firestoreDocsPath));
-                    const firestoreDocsSnapshot = await getDocs(firestoreDocsQuery);
-                    firestoreDocsSnapshot.forEach(docSnap => {
-                        // Additionally delete linked images from Firebase Storage
-                        const docData = docSnap.data() as ProjectDocument;
-                        if (docData.imageStoragePath) {
-                           deleteObject(storageRef(storage, docData.imageStoragePath)).catch(e => console.error(`Failed to delete image ${docData.imageStoragePath} for deleted doc ${docSnap.id}`,e));
-                        }
-                        deleteDoc(doc(firestoreDB, firestoreDocsPath, docSnap.id)).catch(e => console.error(`Failed to delete Firestore doc ${docSnap.id}`, e));
-                    });
-                });
-            });
+          const batch = writeBatch(firestoreDB);
+          for (const phase of project.phases) {
+            for (const category of docCategoriesConfig) {
+              const firestoreDocsPath = `projects/${projectId}/phases/${phase.id}/categories/${category.id}/documents`;
+              const firestoreDocsQuery = queryFs(collection(firestoreDB, firestoreDocsPath));
+              const firestoreDocsSnapshot = await getDocs(firestoreDocsQuery);
+              firestoreDocsSnapshot.forEach(docSnap => {
+                batch.delete(doc(firestoreDB, firestoreDocsPath, docSnap.id));
+              });
+            }
+          }
+          projectDeletionPromises.push(batch.commit().catch(e => console.error("Error batch deleting Firestore documents for group deletion:", e)));
         }
+        
+        // Delete tasks for this project
         const tasksQuery = queryRt(dbRefRt(db, 'tasks'), orderByChildRt('projectId'), equalToRt(projectId));
         projectDeletionPromises.push(
           getRt(tasksQuery).then(tasksSnapshot => {
@@ -378,10 +384,11 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
             }
           })
         );
-      });
+      }
       await Promise.all(projectDeletionPromises);
     }
-    updates[`/groups/${groupId}`] = null;
+
+    // Unlink projects from leads
     const allLeads = await getLeads();
     for (const lead of allLeads) {
       let leadNeedsUpdate = false;
@@ -395,12 +402,14 @@ export const deleteGroup = async (currentUser: User, groupId: string): Promise<b
         updates[`/crm/leads/${lead.id}/projectIds`] = updatedProjectIds.length > 0 ? updatedProjectIds : null;
       }
     }
+
     await updateRt(dbRefRt(db), updates);
     return true;
   } catch (error: any) {
     throw error;
   }
 };
+
 
 // --- Project Management Functions ---
 export const getAllProjects = async (): Promise<Project[]> => {
@@ -544,10 +553,6 @@ export const editProject = async (
                 const firestoreDocsQuery = queryFs(collection(firestoreDB, firestoreDocsPath));
                 const firestoreDocsSnapshot = await getDocs(firestoreDocsQuery);
                 firestoreDocsSnapshot.forEach(docSnap => {
-                    const docData = docSnap.data() as ProjectDocument;
-                    if (docData.imageStoragePath) {
-                       deleteObject(storageRef(storage, docData.imageStoragePath)).catch(e => console.error(`Failed to delete image ${docData.imageStoragePath} for deleted phase doc ${docSnap.id}`,e));
-                    }
                     batch.delete(doc(firestoreDB, firestoreDocsPath, docSnap.id));
                 });
             });
@@ -586,26 +591,26 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
       if ( (parentGroup && parentGroup.name === SARASWATE_PROJECTS_GROUP_NAME && projectData.groupId === parentGroup.id) ) canDelete = true;
     }
     if (!canDelete) throw new Error("Unauthorized: You do not have permission to delete this project.");
+    
     const updates: Record<string, any> = {};
     updates[`/projects/${projectId}`] = null;
+
+    // Delete Firestore documents for this project
     if (projectData.phases && projectData.phases.length > 0) {
       const batch = writeBatch(firestoreDB);
-      projectData.phases.forEach(phase => {
-        docCategoriesConfig.forEach(async category => {
+      for (const phase of projectData.phases) {
+        for (const category of docCategoriesConfig) {
             const firestoreDocsPath = `projects/${projectId}/phases/${phase.id}/categories/${category.id}/documents`;
             const firestoreDocsQuery = queryFs(collection(firestoreDB, firestoreDocsPath));
             const firestoreDocsSnapshot = await getDocs(firestoreDocsQuery);
             firestoreDocsSnapshot.forEach(docSnap => {
-                const docData = docSnap.data() as ProjectDocument;
-                if (docData.imageStoragePath) {
-                   deleteObject(storageRef(storage, docData.imageStoragePath)).catch(e => console.error(`Failed to delete image ${docData.imageStoragePath} for deleted project doc ${docSnap.id}`,e));
-                }
                 batch.delete(doc(firestoreDB, firestoreDocsPath, docSnap.id));
             });
-        });
-      });
+        }
+      }
       await batch.commit().catch(e => console.error("Error batch deleting Firestore documents for deleted project:", e));
     }
+
     const tasksSnapshot = await getRt(queryRt(dbRefRt(db, 'tasks'), orderByChildRt('projectId'), equalToRt(projectId)));
     if (tasksSnapshot.exists()) {
       tasksSnapshot.forEach(taskChild => {
@@ -626,6 +631,7 @@ export const deleteProject = async (currentUser: User, projectId: string): Promi
     throw error;
   }
 };
+
 
 // --- Task Management ---
 export const addTask = async (
@@ -1096,53 +1102,15 @@ export const getLeadComments = async (leadId: string): Promise<LeadComment[]> =>
   }
 };
 
-// --- Project Document Functions (Firestore & Storage) ---
-export const uploadImageToFirebaseStorage = async (
-    projectId: string, phaseId: string, categoryId: string, docId: string, imageFile: File
-): Promise<{ downloadURL: string, storagePath: string, fileName: string, fileType: string, fileSize: number }> => {
-    const fileExtension = imageFile.name.split('.').pop();
-    const uniqueFileName = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${fileExtension}`;
-    const imageStoragePath = `project_document_images/${projectId}/${phaseId}/${categoryId}/${docId}/${uniqueFileName}`;
-    const imageStorageRefInstance = storageRef(storage, imageStoragePath);
-
-    try {
-        const snapshot = await uploadBytes(imageStorageRefInstance, imageFile);
-        const downloadURL = await getDownloadURL(snapshot.ref);
-        return { 
-            downloadURL, 
-            storagePath: imageStoragePath, 
-            fileName: imageFile.name, 
-            fileType: imageFile.type,
-            fileSize: imageFile.size
-        };
-    } catch (error) {
-        console.error("Error uploading image to Firebase Storage:", error);
-        throw error;
-    }
-};
-
+// --- Project Document Functions (Firestore) ---
 export const addProjectDocumentToFirestore = async (
   projectId: string,
   phaseId: string,
   categoryId: string,
   documentData: Pick<ProjectDocument, 'fileName' | 'description' | 'textContent' | 'uploadedBy' | 'uploadedByName'>,
-  imageFile?: File | null
 ): Promise<ProjectDocument> => {
   const collectionPath = `projects/${projectId}/phases/${phaseId}/categories/${categoryId}/documents`;
   const newDocRef = doc(collection(firestoreDB, collectionPath));
-
-  let imageDetails: Partial<Pick<ProjectDocument, 'imageFileName' | 'imageStoragePath' | 'imageDownloadURL' | 'fileType' | 'fileSize'>> = {};
-
-  if (imageFile) {
-    const uploadResult = await uploadImageToFirebaseStorage(projectId, phaseId, categoryId, newDocRef.id, imageFile);
-    imageDetails = {
-      imageFileName: uploadResult.fileName,
-      imageStoragePath: uploadResult.storagePath,
-      imageDownloadURL: uploadResult.downloadURL,
-      fileType: uploadResult.fileType,
-      fileSize: uploadResult.fileSize
-    };
-  }
 
   const docPayload: Omit<ProjectDocument, 'id'> = {
     projectId,
@@ -1151,7 +1119,6 @@ export const addProjectDocumentToFirestore = async (
     fileName: documentData.fileName.trim(),
     description: documentData.description?.trim() || null,
     textContent: documentData.textContent?.trim() || null,
-    ...imageDetails,
     uploadedBy: documentData.uploadedBy,
     uploadedByName: documentData.uploadedByName,
     uploadedAt: Timestamp.now().toMillis(), 
@@ -1191,16 +1158,6 @@ export const deleteProjectDocumentFromFirestore = async (
   const docPath = `projects/${projectId}/phases/${phaseId}/categories/${categoryId}/documents/${documentId}`;
   const docRef = doc(firestoreDB, docPath);
   try {
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
-      const docData = docSnap.data() as ProjectDocument;
-      if (docData.imageStoragePath) {
-        const imageToDeleteRef = storageRef(storage, docData.imageStoragePath);
-        await deleteObject(imageToDeleteRef).catch(err => {
-          console.warn(`Failed to delete image from storage: ${docData.imageStoragePath}`, err);
-        });
-      }
-    }
     await deleteDoc(docRef);
   } catch (error: any) {
     console.error(`Error deleting Firestore document ${documentId}:`, error);

@@ -21,8 +21,8 @@ import {
   getProjectDocumentsFromFirestore
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
-import { Loader2, FileText, Trash2, Download, LinkIcon, FilePlus2, ImageUp } from "lucide-react"; // Added ImageUp
-import { format, parseISO } from "date-fns"; // Added parseISO
+import { Loader2, FileText, Trash2, LinkIcon, FilePlus2 } from "lucide-react";
+import { format, parseISO } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   AlertDialog,
@@ -35,7 +35,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-import Image from "next/image"; // For displaying uploaded image preview
+import { ScrollArea } from "@/components/ui/scroll-area"; // Ensure ScrollArea is imported
 
 
 interface DocCategory {
@@ -67,10 +67,7 @@ export function ProjectDocumentsDialog({
 
   const [newDocumentName, setNewDocumentName] = useState("");
   const [newDocumentDescription, setNewDocumentDescription] = useState("");
-  const [newDocumentTextContent, setNewDocumentTextContent] = useState(""); // For text content
-  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [newDocumentTextContent, setNewDocumentTextContent] = useState("");
 
   const [isSubmittingDoc, setIsSubmittingDoc] = useState(false);
   const { toast } = useToast();
@@ -86,7 +83,7 @@ export function ProjectDocumentsDialog({
         .then(setDocuments)
         .catch(error => {
           console.error(`Error fetching documents for ${project.id}/phases/${phaseId}/${category.id}:`, error);
-          if (error.code === 'permission-denied' || error.code === 'PERMISSION_DENIED') { // Check both casings
+          if (error.code === 'permission-denied' || error.code === 'PERMISSION_DENIED') {
              toast({ title: "Access Denied", description: "You don't have permission to view documents in this category for this phase.", variant: "destructive" });
           } else {
              toast({ title: "Error Loading Documents", description: "Could not load documents.", variant: "destructive" });
@@ -95,28 +92,9 @@ export function ProjectDocumentsDialog({
         })
         .finally(() => setIsLoadingDocs(false));
     } else {
-      setDocuments([]); // Clear documents if dialog is not open or props are missing
+      setDocuments([]);
     }
-  }, [isOpen, project?.id, phaseId, category?.id, toast]); // Added project?.id to dependencies
-
-  const handleImageFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) { // 5MB limit
-        toast({ title: "Image Too Large", description: "Please select an image smaller than 5MB.", variant: "destructive" });
-        return;
-      }
-      setSelectedImageFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setSelectedImageFile(null);
-      setImagePreview(null);
-    }
-  };
+  }, [isOpen, project?.id, phaseId, category?.id, toast]);
 
   const handleAddDocument = async () => {
     if (!newDocumentName.trim()) {
@@ -137,15 +115,11 @@ export function ProjectDocumentsDialog({
     };
 
     try {
-      await addProjectDocumentToFirestore(project.id, phaseId, category.id, docPayload, selectedImageFile);
+      await addProjectDocumentToFirestore(project.id, phaseId, category.id, docPayload);
       toast({ title: "Document Added", description: `${newDocumentName.trim()} added successfully.` });
       setNewDocumentName("");
       setNewDocumentDescription("");
       setNewDocumentTextContent("");
-      setSelectedImageFile(null);
-      setImagePreview(null);
-      if(imageInputRef.current) imageInputRef.current.value = "";
-      // Documents list will refresh via useEffect listener if it's set up for Firestore, or refetch here
       const updatedDocs = await getProjectDocumentsFromFirestore(project.id, phaseId, category.id);
       setDocuments(updatedDocs);
     } catch (error: any) {
@@ -183,9 +157,6 @@ export function ProjectDocumentsDialog({
     setNewDocumentName("");
     setNewDocumentDescription("");
     setNewDocumentTextContent("");
-    setSelectedImageFile(null);
-    setImagePreview(null);
-    if(imageInputRef.current) imageInputRef.current.value = "";
     onClose();
   };
 
@@ -216,9 +187,9 @@ export function ProjectDocumentsDialog({
                         <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
                     </h3>
                     <div className="space-y-1.5">
-                        <Label htmlFor="newDocFileName">Document Name/Title *</Label>
+                        <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>
                         <Input
-                            id="newDocFileName"
+                            id="newDocFileNameDialog"
                             value={newDocumentName}
                             onChange={(e) => setNewDocumentName(e.target.value)}
                             placeholder="e.g., Q1 Project Proposal"
@@ -226,9 +197,9 @@ export function ProjectDocumentsDialog({
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <Label htmlFor="newDocDescription">Description (Optional)</Label>
+                        <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
                         <Textarea
-                            id="newDocDescription"
+                            id="newDocDescriptionDialog"
                             value={newDocumentDescription}
                             onChange={(e) => setNewDocumentDescription(e.target.value)}
                             placeholder="Briefly describe the document..."
@@ -237,33 +208,15 @@ export function ProjectDocumentsDialog({
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <Label htmlFor="newDocTextContent">Text Content (Optional)</Label>
+                        <Label htmlFor="newDocTextContentDialog">Text Content (Optional)</Label>
                         <Textarea
-                            id="newDocTextContent"
+                            id="newDocTextContentDialog"
                             value={newDocumentTextContent}
                             onChange={(e) => setNewDocumentTextContent(e.target.value)}
                             placeholder="Enter main text content here..."
                             rows={4}
                             disabled={isSubmittingDoc}
                         />
-                    </div>
-                     <div className="space-y-1.5">
-                        <Label htmlFor="imageUpload">Upload Image (Optional)</Label>
-                        <Input
-                            id="imageUpload"
-                            type="file"
-                            accept="image/*"
-                            onChange={handleImageFileChange}
-                            className="text-sm"
-                            disabled={isSubmittingDoc}
-                            ref={imageInputRef}
-                        />
-                        {imagePreview && (
-                            <div className="mt-2 p-2 border rounded-md max-w-xs">
-                                <Image src={imagePreview} alt="Image preview" width={150} height={150} className="object-contain rounded-md" />
-                            </div>
-                        )}
-                        <p className="text-xs text-muted-foreground">Max 5MB. (JPG, PNG, GIF)</p>
                     </div>
                     <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
                     {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -296,27 +249,20 @@ export function ProjectDocumentsDialog({
                                     {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
                                     <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
                                         <Avatar className="h-5 w-5">
-                                            <AvatarImage src={undefined /* Placeholder for user who uploaded */} alt={doc.uploadedByName}/>
+                                            <AvatarImage src={undefined} alt={doc.uploadedByName}/>
                                             <AvatarFallback className="text-xs">{doc.uploadedByName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
                                         </Avatar>
                                         <span>{doc.uploadedByName} &bull; {doc.uploadedAt ? format(new Date(doc.uploadedAt), "PP") : 'N/A'}</span>
                                     </div>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                                {doc.imageDownloadURL && (
-                                  <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
-                                      <a href={doc.imageDownloadURL} target="_blank" rel="noopener noreferrer" title="View/Download Image">
-                                          <Download className="h-4 w-4" />
-                                      </a>
-                                  </Button>
-                                )}
-                                {canManageDocs && (
+                            {canManageDocs && (
+                                <div className="flex items-center gap-1 shrink-0">
                                     <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document">
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
-                                )}
-                            </div>
+                                </div>
+                            )}
                           </div>
                           {doc.textContent && (
                             <div className="mt-2 pt-2 border-t">
@@ -324,12 +270,6 @@ export function ProjectDocumentsDialog({
                                 <div className="text-sm bg-muted/20 p-2 rounded-md whitespace-pre-wrap break-words max-h-28 overflow-y-auto">
                                     {doc.textContent}
                                 </div>
-                            </div>
-                          )}
-                          {doc.imageDownloadURL && (
-                            <div className="mt-2 pt-2 border-t">
-                                <p className="text-xs font-semibold text-muted-foreground mb-1">Attached Image:</p>
-                                <Image src={doc.imageDownloadURL} alt={doc.imageFileName || doc.fileName} width={100} height={100} className="rounded-md object-contain border" />
                             </div>
                           )}
                         </div>
@@ -355,7 +295,7 @@ export function ProjectDocumentsDialog({
                 <AlertDialogTitle>Delete Document?</AlertDialogTitle>
                 <AlertDialogDesc>
                 Are you sure you want to delete the document: <span className="font-semibold">{docToDelete.fileName}</span>?
-                This will remove its metadata and any associated image from Firebase Storage. This action cannot be undone.
+                This action cannot be undone.
                 </AlertDialogDesc>
             </AlertDialogHeader>
             <AlertDialogFooter>

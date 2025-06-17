@@ -168,25 +168,17 @@ export interface LeadComment {
   timestamp: number;
 }
 
-// Updated ProjectDocument for Firestore and Firebase Storage
 export interface ProjectDocument {
   id: string; // Firestore document ID
   projectId: string;
   phaseId: string;
   categoryId: string;
-  fileName: string; // User-defined file name or title
+  fileName: string; 
   description?: string | null;
-  textContent?: string | null; // For text-based content stored in Firestore
-  
-  imageFileName?: string | null; // Original name of the uploaded image
-  imageStoragePath?: string | null; // Path in Firebase Storage
-  imageDownloadURL?: string | null; // Public URL for the image from Firebase Storage
-  
+  textContent?: string | null; 
   uploadedBy: string; // User ID
   uploadedByName: string;
   uploadedAt: number; // Timestamp (serverTimestamp from Firestore)
-  fileType?: string; // MIME type, if applicable from an upload
-  fileSize?: number; // Size in bytes, if applicable from an upload
 }
 
 
