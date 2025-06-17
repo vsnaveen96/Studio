@@ -1149,6 +1149,23 @@ export const getProjectDocumentsFromFirestore = async (
   }
 };
 
+export const updateProjectDocumentInFirestore = async (
+  projectId: string,
+  phaseId: string,
+  categoryId: string,
+  documentId: string,
+  updates: Partial<Pick<ProjectDocument, 'fileName' | 'description' | 'textContent'>>,
+): Promise<void> => {
+  const docPath = `projects/${projectId}/phases/${phaseId}/categories/${categoryId}/documents/${documentId}`;
+  const docRef = doc(firestoreDB, docPath);
+  try {
+    await updateDoc(docRef, updates);
+  } catch (error: any) {
+    console.error(`Error updating Firestore document ${documentId}:`, error);
+    throw error;
+  }
+};
+
 export const deleteProjectDocumentFromFirestore = async (
   projectId: string,
   phaseId: string,
@@ -1271,3 +1288,5 @@ export const getCgoYearlyProgress = async (financialYearId: string, cgoUserId: s
     return null;
   }
 };
+
+    
