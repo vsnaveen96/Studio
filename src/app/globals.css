@@ -142,3 +142,8 @@
 .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
   @apply line-through text-muted-foreground;
 }
+
+/* Hide default dialog close button when editor is full screen */
+.dialog-content-fullscreen > button[aria-label="Close"] {
+  display: none !important;
+}

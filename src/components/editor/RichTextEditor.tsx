@@ -6,7 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { Button } from "@/components/ui/button";
-import { Bold, Italic, List, ListOrdered, ListChecks, Maximize, Minimize } from "lucide-react"; 
+import { Bold, Italic, List, ListOrdered, ListChecks, Maximize, Minimize } from "lucide-react";
 import { cn } from "@/lib/utils";
 import React, { useEffect } from "react";
 
@@ -20,7 +20,7 @@ interface RichTextEditorProps {
 }
 
 const EditorToolbar = ({ editor, isFullScreen, onToggleFullScreen, editable }: { editor: any | null, isFullScreen?: boolean, onToggleFullScreen?: () => void, editable?: boolean }) => {
-  if (!editor || !editable) { 
+  if (!editor || !editable) {
     return null;
   }
 
@@ -74,14 +74,14 @@ const EditorToolbar = ({ editor, isFullScreen, onToggleFullScreen, editable }: {
       >
         <ListChecks className="h-4 w-4" />
       </Button>
-      {onToggleFullScreen && ( 
+      {onToggleFullScreen && (
         <Button
           type="button"
           onClick={onToggleFullScreen}
           variant="outline"
           size="sm"
           title={isFullScreen ? "Exit Full Screen" : "Full Screen"}
-          className="ml-auto" 
+          className="ml-auto"
         >
           {isFullScreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
         </Button>
@@ -121,9 +121,9 @@ export function RichTextEditor({
           "prose prose-sm sm:prose-base max-w-none focus:outline-none",
           "bg-background text-sm",
           !editable && "ProseMirror-readonly p-2",
-          editable && isFullScreen ? "flex-1 p-2 overflow-y-auto min-h-0" : 
+          editable && isFullScreen ? "flex-1 p-2 overflow-y-auto min-h-0" :
           editable ? "min-h-[150px] p-2 border-x border-b border-input rounded-b-md" : "",
-          className 
+          className
         ),
       },
     },
@@ -145,12 +145,11 @@ export function RichTextEditor({
 
   return (
     <div className={cn(
-      "flex flex-col", 
-      isFullScreen && editable && "h-full w-full" 
+      "flex flex-col",
+      isFullScreen && editable && "flex-1 min-h-0" // Changed from h-full
     )}>
       <EditorToolbar editor={editor} isFullScreen={isFullScreen} onToggleFullScreen={onToggleFullScreen} editable={editable} />
       <EditorContent editor={editor} className={cn(isFullScreen && editable && "flex-1 min-h-0")} />
     </div>
   );
 }
-    
