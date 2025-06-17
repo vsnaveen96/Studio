@@ -144,6 +144,6 @@
 }
 
 /* Hide default dialog close button when editor is full screen */
-.dialog-content-fullscreen button[aria-label="Close"] {
+.dialog-content-fullscreen > button[aria-label="Close"] {
   display: none !important;
 }
