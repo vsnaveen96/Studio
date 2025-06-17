@@ -104,3 +104,41 @@
     font-feature-settings: "rlig" 1, "calt" 1; /* Enables common ligatures and contextual alternates */
   }
 }
+
+/* Tiptap Editor Styles */
+.ProseMirror {
+  @apply min-h-[150px] p-2 border border-input rounded-md bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring;
+}
+
+.ProseMirror > * + * {
+  @apply mt-2;
+}
+
+.ProseMirror ul,
+.ProseMirror ol {
+  @apply pl-6;
+}
+
+.ProseMirror ul[data-type="taskList"] {
+  @apply list-none p-0;
+}
+
+.ProseMirror ul[data-type="taskList"] li {
+  @apply flex items-center my-1;
+}
+
+.ProseMirror ul[data-type="taskList"] li > label {
+  @apply select-none mr-2;
+}
+
+.ProseMirror ul[data-type="taskList"] li > label > input[type="checkbox"] {
+  @apply h-4 w-4 text-primary border-gray-300 rounded focus:ring-primary mr-2 cursor-pointer;
+}
+
+.ProseMirror ul[data-type="taskList"] li > div {
+  @apply flex-grow;
+}
+
+.ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
+  @apply line-through text-muted-foreground;
+}

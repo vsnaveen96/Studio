@@ -18,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   addProjectDocumentToFirestore,
   deleteProjectDocumentFromFirestore,
-  getProjectDocumentsFromFirestore
+  getProjectDocumentsFromFirestore,
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
 import { Loader2, FileText, Trash2, LinkIcon, FilePlus2 } from "lucide-react";
@@ -35,8 +35,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-import { ScrollArea } from "@/components/ui/scroll-area"; // Ensure ScrollArea is imported
-
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { RichTextEditor } from "@/components/editor/RichTextEditor";
 
 interface DocCategory {
   id: string;
@@ -76,25 +76,37 @@ export function ProjectDocumentsDialog({
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  useEffect(() => {
-    if (isOpen && project && phaseId && category) {
-      setIsLoadingDocs(true);
-      getProjectDocumentsFromFirestore(project.id, phaseId, category.id)
-        .then(setDocuments)
-        .catch(error => {
-          console.error(`Error fetching documents for ${project.id}/phases/${phaseId}/${category.id}:`, error);
-          if (error.code === 'permission-denied' || error.code === 'PERMISSION_DENIED') {
-             toast({ title: "Access Denied", description: "You don't have permission to view documents in this category for this phase.", variant: "destructive" });
-          } else {
-             toast({ title: "Error Loading Documents", description: "Could not load documents.", variant: "destructive" });
-          }
-          setDocuments([]);
-        })
-        .finally(() => setIsLoadingDocs(false));
-    } else {
+  const [viewingDocContent, setViewingDocContent] = useState<string | null>(null);
+  const [viewingDocTitle, setViewingDocTitle] = useState<string | null>(null);
+  const [isViewDocContentDialogOpen, setIsViewDocContentDialogOpen] = useState(false);
+
+
+  const fetchDocs = async () => {
+    if (!project || !phaseId || !category) return;
+    setIsLoadingDocs(true);
+    try {
+      const fetchedDocs = await getProjectDocumentsFromFirestore(project.id, phaseId, category.id);
+      setDocuments(fetchedDocs);
+    } catch (error: any) {
+      console.error(`Error fetching documents for ${project.id}/phases/${phaseId}/${category.id}:`, error);
+      if (error.code === 'permission-denied' || error.code === 'PERMISSION_DENIED') {
+        toast({ title: "Access Denied", description: "You don't have permission to view documents in this category for this phase.", variant: "destructive" });
+      } else {
+        toast({ title: "Error Loading Documents", description: "Could not load documents.", variant: "destructive" });
+      }
       setDocuments([]);
+    } finally {
+      setIsLoadingDocs(false);
     }
-  }, [isOpen, project?.id, phaseId, category?.id, toast]);
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchDocs();
+    } else {
+      setDocuments([]); // Clear documents when dialog closes
+    }
+  }, [isOpen, project?.id, phaseId, category?.id]);
 
   const handleAddDocument = async () => {
     if (!newDocumentName.trim()) {
@@ -102,14 +114,14 @@ export function ProjectDocumentsDialog({
       return;
     }
     if (!phaseId) {
-        toast({ title: "Phase Missing", description: "Cannot add document without a phase context.", variant: "destructive" });
-        return;
+      toast({ title: "Phase Missing", description: "Cannot add document without a phase context.", variant: "destructive" });
+      return;
     }
     setIsSubmittingDoc(true);
     const docPayload = {
       fileName: newDocumentName.trim(),
       description: newDocumentDescription.trim() || null,
-      textContent: newDocumentTextContent.trim() || null,
+      textContent: newDocumentTextContent.trim() || null, // Will be HTML string from Tiptap
       uploadedBy: currentUser.id,
       uploadedByName: currentUser.name,
     };
@@ -119,9 +131,8 @@ export function ProjectDocumentsDialog({
       toast({ title: "Document Added", description: `${newDocumentName.trim()} added successfully.` });
       setNewDocumentName("");
       setNewDocumentDescription("");
-      setNewDocumentTextContent("");
-      const updatedDocs = await getProjectDocumentsFromFirestore(project.id, phaseId, category.id);
-      setDocuments(updatedDocs);
+      setNewDocumentTextContent(""); // Reset editor content
+      fetchDocs(); // Refetch documents
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Could not add document.", variant: "destructive" });
     } finally {
@@ -140,8 +151,7 @@ export function ProjectDocumentsDialog({
     try {
       await deleteProjectDocumentFromFirestore(project.id, docToDelete.phaseId, category.id, docToDelete.id);
       toast({ title: "Document Deleted", description: `${docToDelete.fileName} has been removed.` });
-       const updatedDocs = await getProjectDocumentsFromFirestore(project.id, phaseId, category.id);
-      setDocuments(updatedDocs);
+      fetchDocs(); // Refetch documents
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete document.", variant: "destructive" });
     } finally {
@@ -149,6 +159,12 @@ export function ProjectDocumentsDialog({
       setIsDeleteConfirmOpen(false);
       setDocToDelete(null);
     }
+  };
+
+  const handleViewDocumentContent = (doc: ProjectDocument) => {
+    setViewingDocTitle(doc.fileName);
+    setViewingDocContent(doc.textContent || "<p><em>No text content available for this document.</em></p>");
+    setIsViewDocContentDialogOpen(true);
   };
 
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
@@ -160,154 +176,168 @@ export function ProjectDocumentsDialog({
     onClose();
   };
 
-
   return (
     <>
-    <Dialog open={isOpen} onOpenChange={(open) => {
-      if (!open) {
-        resetFormAndClose();
-      }
-    }}>
-      <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
-        <DialogHeader className="shrink-0 p-6 pb-4 border-b">
-          <DialogTitle>
-            {category.title} for: {project.name}
-            {project.phases?.find(p => p.id === phaseId) && ` (Phase: ${project.phases.find(p => p.id === phaseId)!.name})`}
-          </DialogTitle>
-          <DialogDescription>
-            {category.description}
-          </DialogDescription>
-        </DialogHeader>
+      <Dialog open={isOpen} onOpenChange={(open) => {
+        if (!open) {
+          resetFormAndClose();
+        }
+      }}>
+        <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
+          <DialogHeader className="shrink-0 p-6 pb-4 border-b">
+            <DialogTitle>
+              {category.title} for: {project.name}
+              {project.phases?.find(p => p.id === phaseId) && ` (Phase: ${project.phases.find(p => p.id === phaseId)!.name})`}
+            </DialogTitle>
+            <DialogDescription>
+              {category.description}
+            </DialogDescription>
+          </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0">
+          <ScrollArea className="flex-1 min-h-0">
             <div className="p-6 space-y-6">
-                {canManageDocs && (
+              {canManageDocs && (
                 <div className="p-4 border rounded-md bg-muted/30 space-y-3">
-                    <h3 className="text-lg font-semibold flex items-center">
-                        <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
-                    </h3>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>
-                        <Input
-                            id="newDocFileNameDialog"
-                            value={newDocumentName}
-                            onChange={(e) => setNewDocumentName(e.target.value)}
-                            placeholder="e.g., Q1 Project Proposal"
-                            disabled={isSubmittingDoc}
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
-                        <Textarea
-                            id="newDocDescriptionDialog"
-                            value={newDocumentDescription}
-                            onChange={(e) => setNewDocumentDescription(e.target.value)}
-                            placeholder="Briefly describe the document..."
-                            rows={2}
-                            disabled={isSubmittingDoc}
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="newDocTextContentDialog">Text Content (Optional)</Label>
-                        <Textarea
-                            id="newDocTextContentDialog"
-                            value={newDocumentTextContent}
-                            onChange={(e) => setNewDocumentTextContent(e.target.value)}
-                            placeholder="Enter main text content here..."
-                            rows={4}
-                            disabled={isSubmittingDoc}
-                        />
-                    </div>
-                    <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
+                  <h3 className="text-lg font-semibold flex items-center">
+                    <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
+                  </h3>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>
+                    <Input
+                      id="newDocFileNameDialog"
+                      value={newDocumentName}
+                      onChange={(e) => setNewDocumentName(e.target.value)}
+                      placeholder="e.g., Q1 Project Proposal"
+                      disabled={isSubmittingDoc}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
+                    <Textarea
+                      id="newDocDescriptionDialog"
+                      value={newDocumentDescription}
+                      onChange={(e) => setNewDocumentDescription(e.target.value)}
+                      placeholder="Briefly describe the document..."
+                      rows={2}
+                      disabled={isSubmittingDoc}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="newDocTextContentDialog">Text Content</Label>
+                    <RichTextEditor
+                        content={newDocumentTextContent}
+                        onChange={setNewDocumentTextContent}
+                        editable={!isSubmittingDoc}
+                    />
+                  </div>
+                  <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
                     {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     {isSubmittingDoc ? "Adding..." : "Add Document"}
-                    </Button>
+                  </Button>
                 </div>
-                )}
+              )}
 
-                <div className="mt-4">
+              <div className="mt-4">
                 <h3 className="text-lg font-semibold mb-2">Existing Documents</h3>
                 <div className="max-h-[300px] overflow-y-auto pr-2 -mr-2 space-y-3">
-                    {isLoadingDocs ? (
+                  {isLoadingDocs ? (
                     <div className="flex justify-center items-center py-10">
-                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                      <Loader2 className="h-6 w-6 animate-spin text-primary" />
                     </div>
-                    ) : documents.length === 0 ? (
+                  ) : documents.length === 0 ? (
                     <p className="text-sm text-muted-foreground text-center py-4">
-                        No documents found in this category for this phase.
+                      No documents found in this category for this phase.
                     </p>
-                    ) : (
+                  ) : (
                     documents.map((doc) => (
-                        <div key={doc.id} className="p-3 rounded-md border bg-card flex flex-col gap-2 hover:shadow-sm transition-shadow">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-start gap-3 flex-grow min-w-0">
-                                <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
-                                <div className="flex-grow min-w-0">
-                                    <span className="text-sm font-medium text-foreground break-all" title={doc.fileName}>
-                                      {doc.fileName}
-                                    </span>
-                                    {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
-                                    <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
-                                        <Avatar className="h-5 w-5">
-                                            <AvatarImage src={undefined} alt={doc.uploadedByName}/>
-                                            <AvatarFallback className="text-xs">{doc.uploadedByName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
-                                        </Avatar>
-                                        <span>{doc.uploadedByName} &bull; {doc.uploadedAt ? format(new Date(doc.uploadedAt), "PP") : 'N/A'}</span>
-                                    </div>
-                                </div>
+                      <div key={doc.id} className="p-3 rounded-md border bg-card flex flex-col gap-2 hover:shadow-sm transition-shadow">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 flex-grow min-w-0">
+                            <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
+                            <div className="flex-grow min-w-0">
+                              <span 
+                                className="text-sm font-medium text-foreground break-all cursor-pointer hover:underline" 
+                                title={doc.fileName}
+                                onClick={() => handleViewDocumentContent(doc)}
+                              >
+                                {doc.fileName}
+                              </span>
+                              {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
+                              <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
+                                <Avatar className="h-5 w-5">
+                                  <AvatarImage src={undefined} alt={doc.uploadedByName} />
+                                  <AvatarFallback className="text-xs">{doc.uploadedByName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
+                                </Avatar>
+                                <span>{doc.uploadedByName} &bull; {doc.uploadedAt ? format(new Date(doc.uploadedAt), "PP") : 'N/A'}</span>
+                              </div>
                             </div>
-                            {canManageDocs && (
-                                <div className="flex items-center gap-1 shrink-0">
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document">
-                                        <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                </div>
-                            )}
                           </div>
-                          {doc.textContent && (
-                            <div className="mt-2 pt-2 border-t">
-                                <p className="text-xs font-semibold text-muted-foreground mb-1">Content:</p>
-                                <div className="text-sm bg-muted/20 p-2 rounded-md whitespace-pre-wrap break-words max-h-28 overflow-y-auto">
-                                    {doc.textContent}
-                                </div>
+                          {canManageDocs && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document">
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
                             </div>
                           )}
                         </div>
+                      </div>
                     ))
-                    )}
+                  )}
                 </div>
-                </div>
+              </div>
             </div>
-        </ScrollArea>
+          </ScrollArea>
 
-        <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-          <Button variant="outline" onClick={resetFormAndClose}>
-            Close
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter className="shrink-0 p-6 pt-4 border-t">
+            <Button variant="outline" onClick={resetFormAndClose}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-    {docToDelete && (
+      {docToDelete && (
         <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
-            <AlertDialogContent>
+          <AlertDialogContent>
             <AlertDialogHeader>
-                <AlertDialogTitle>Delete Document?</AlertDialogTitle>
-                <AlertDialogDesc>
+              <AlertDialogTitle>Delete Document?</AlertDialogTitle>
+              <AlertDialogDesc>
                 Are you sure you want to delete the document: <span className="font-semibold">{docToDelete.fileName}</span>?
                 This action cannot be undone.
-                </AlertDialogDesc>
+              </AlertDialogDesc>
             </AlertDialogHeader>
             <AlertDialogFooter>
-                <AlertDialogCancel onClick={() => setDocToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
+              <AlertDialogCancel onClick={() => setDocToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
                 {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Delete Document
-                </AlertDialogAction>
+              </AlertDialogAction>
             </AlertDialogFooter>
-            </AlertDialogContent>
+          </AlertDialogContent>
         </AlertDialog>
-    )}
+      )}
+
+    {isViewDocContentDialogOpen && viewingDocContent !== null && (
+        <Dialog open={isViewDocContentDialogOpen} onOpenChange={setIsViewDocContentDialogOpen}>
+          <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl">
+            <DialogHeader className="shrink-0 p-6 pb-4 border-b">
+              <DialogTitle>{viewingDocTitle || "Document Content"}</DialogTitle>
+            </DialogHeader>
+            <ScrollArea className="flex-1 min-h-0">
+              <div className="p-6">
+                <RichTextEditor
+                  content={viewingDocContent}
+                  onChange={() => {}} // No-op for read-only
+                  editable={false}
+                />
+              </div>
+            </ScrollArea>
+            <DialogFooter className="shrink-0 p-6 pt-4 border-t">
+              <Button variant="outline" onClick={() => setIsViewDocContentDialogOpen(false)}>Close</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 }
