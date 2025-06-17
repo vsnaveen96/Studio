@@ -13,16 +13,16 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+// Textarea removed as RichTextEditor handles multi-line text now
 import { useToast } from "@/hooks/use-toast";
 import {
   addProjectDocumentToFirestore,
   deleteProjectDocumentFromFirestore,
   getProjectDocumentsFromFirestore,
-  updateProjectDocumentInFirestore, // New import
+  updateProjectDocumentInFirestore,
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
-import { Loader2, FileText, Trash2, FilePlus2, Eye, Edit3 } from "lucide-react"; // Added Edit3
+import { Loader2, FileText, Trash2, FilePlus2, Eye, Edit3 } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -70,9 +70,8 @@ export function ProjectDocumentsDialog({
   const [viewMode, setViewMode] = useState<'list' | 'form'>('list');
   const [currentDocumentForForm, setCurrentDocumentForForm] = useState<ProjectDocument | null>(null);
 
-  // Form state - used for both add and edit
   const [formDocumentName, setFormDocumentName] = useState("");
-  const [formDocumentDescription, setFormDocumentDescription] = useState("");
+  const [formDocumentDescription, setFormDocumentDescription] = useState(""); // Still useful for metadata
   const [formDocumentTextContent, setFormDocumentTextContent] = useState("<p></p>");
   const [isFormDirty, setIsFormDirty] = useState(false);
 
@@ -120,21 +119,18 @@ export function ProjectDocumentsDialog({
     resetFormFields();
     setViewMode('list');
     setEditorFullScreen(false);
-    setDocToDelete(null);
-    setIsDeleteConfirmOpen(false);
-    setViewingDocContent(null);
-    setViewingDocTitle(null);
-    setIsViewDocContentDialogOpen(false);
+    // Sub-dialog states are reset by their own onClose or when this dialog re-opens
     onClose();
   };
 
   useEffect(() => {
     if (isOpen) {
       fetchDocs();
-      resetFormFields();
+      resetFormFields(); // Reset form when dialog opens
       setViewMode('list');
       setEditorFullScreen(false);
     } else {
+      // Cleanup when main dialog is truly unmounted or fully closed by parent
       setDocuments([]);
       setDocToDelete(null);
       setIsDeleteConfirmOpen(false);
@@ -142,13 +138,13 @@ export function ProjectDocumentsDialog({
       setViewingDocTitle(null);
       setIsViewDocContentDialogOpen(false);
     }
-  }, [isOpen, project?.id, phaseId, category?.id]);
+  }, [isOpen, project?.id, phaseId, category?.id]); // Rerun if key identifiers change
 
 
   const handleOpenAddForm = () => {
     resetFormFields();
     setViewMode('form');
-    setCurrentDocumentForForm(null); // Explicitly ensure it's for adding
+    setCurrentDocumentForForm(null);
   };
 
   const handleOpenEditForm = (doc: ProjectDocument) => {
@@ -157,13 +153,13 @@ export function ProjectDocumentsDialog({
     setFormDocumentName(doc.fileName);
     setFormDocumentDescription(doc.description || "");
     setFormDocumentTextContent(doc.textContent || "<p></p>");
-    setIsFormDirty(false); // Reset dirty state when loading a new doc for edit
+    setIsFormDirty(false);
   };
 
   const handleCancelForm = () => {
     resetFormFields();
     setViewMode('list');
-    setEditorFullScreen(false); // Ensure full screen is exited when cancelling form
+    setEditorFullScreen(false);
   };
 
   const handleFormSubmit = async () => {
@@ -177,7 +173,7 @@ export function ProjectDocumentsDialog({
     }
     setIsSubmittingDoc(true);
 
-    if (currentDocumentForForm) { // Editing existing document
+    if (currentDocumentForForm) {
       const docUpdates: Partial<ProjectDocument> = {
         fileName: formDocumentName.trim(),
         description: formDocumentDescription.trim() || null,
@@ -186,13 +182,13 @@ export function ProjectDocumentsDialog({
       try {
         await updateProjectDocumentInFirestore(project.id, phaseId, category.id, currentDocumentForForm.id, docUpdates);
         toast({ title: "Document Updated", description: `${formDocumentName.trim()} updated successfully.` });
-        fetchDocs(); // Refresh list
-        handleCancelForm(); // Go back to list view
+        fetchDocs();
+        handleCancelForm(); 
         if (editorFullScreen) setEditorFullScreen(false);
       } catch (error: any) {
         toast({ title: "Error Updating Document", description: error.message || "Could not update document.", variant: "destructive" });
       }
-    } else { // Adding new document
+    } else {
       const docPayload = {
         fileName: formDocumentName.trim(),
         description: formDocumentDescription.trim() || null,
@@ -203,8 +199,8 @@ export function ProjectDocumentsDialog({
       try {
         await addProjectDocumentToFirestore(project.id, phaseId, category.id, docPayload);
         toast({ title: "Document Added", description: `${formDocumentName.trim()} added successfully.` });
-        fetchDocs(); // Refresh list
-        handleCancelForm(); // Go back to list view and clear form
+        fetchDocs(); 
+        handleCancelForm();
         if (editorFullScreen) setEditorFullScreen(false);
       } catch (error: any) {
         toast({ title: "Error Adding Document", description: error.message || "Could not add document.", variant: "destructive" });
@@ -247,15 +243,9 @@ export function ProjectDocumentsDialog({
 
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
 
-  // Form field change handlers
   const onFormNameChange = (value: string) => { setFormDocumentName(value); setIsFormDirty(true); };
   const onFormDescriptionChange = (value: string) => { setFormDocumentDescription(value); setIsFormDirty(true); };
   const onFormTextContentChange = (value: string) => { setFormDocumentTextContent(value); setIsFormDirty(true); };
-
-
-  // Determine if the main dialog close ("X") button should be shown
-  // It should be hidden if the editor is full screen AND the form is active.
-  const showMainDialogCloseButton = !(editorFullScreen && viewMode === 'form');
 
   return (
     <>
@@ -269,31 +259,31 @@ export function ProjectDocumentsDialog({
       >
         <DialogContent
           className={cn(
-            "flex flex-col overflow-hidden", // Base for dialog layout
+            "flex flex-col overflow-hidden",
             (editorFullScreen && viewMode === 'form')
               ? "fixed inset-0 !w-full !h-full !max-w-none !max-h-none !p-0 rounded-none border-none z-[100] !left-0 !top-0 !transform-none"
               : "p-0 sm:max-w-2xl max-h-[85vh]"
           )}
-          showCloseButton={showMainDialogCloseButton}
+          showCloseButton={!(editorFullScreen && viewMode === 'form')}
           onInteractOutside={(event) => {
-            if (viewMode === 'form' && isFormDirty && !editorFullScreen && !isSubmittingDoc) {
+            if (isViewDocContentDialogOpen || isDeleteConfirmOpen) {
+              event.preventDefault(); return;
+            }
+            if (editorFullScreen && viewMode === 'form') return; 
+            if (viewMode === 'form' && isFormDirty && !isSubmittingDoc) {
               event.preventDefault();
-              toast({
-                title: "Unsaved Changes",
-                description: "You have unsaved content. Click 'Cancel Form' or save changes.",
-              });
+              toast({ title: "Unsaved Changes", description: "You have unsaved content. Click 'Cancel Form' or save changes." });
             }
           }}
           onEscapeKeyDown={(event) => {
+            if (isViewDocContentDialogOpen || isDeleteConfirmOpen) return; 
             if (editorFullScreen && viewMode === 'form') {
-              toggleEditorFullScreen();
+              toggleEditorFullScreen(); event.preventDefault(); return;
+            }
+            if (viewMode === 'form' && isFormDirty && !isSubmittingDoc) {
               event.preventDefault();
-            } else if (viewMode === 'form' && isFormDirty && !isSubmittingDoc) {
-              event.preventDefault();
-              toast({
-                title: "Unsaved Changes",
-                description: "You have unsaved content. Click 'Cancel Form' or save changes.",
-              });
+              toast({ title: "Unsaved Changes", description: "You have unsaved content. Click 'Cancel Form' or save changes." });
+              return;
             }
           }}
         >
@@ -316,7 +306,7 @@ export function ProjectDocumentsDialog({
             <div className={cn(
                (editorFullScreen && viewMode === 'form') ? "flex-1 flex flex-col min-h-0 h-full" : "p-6 space-y-6"
             )}>
-              {viewMode === 'list' && !editorFullScreen && (
+              {viewMode === 'list' && (
                 <>
                   {canManageDocs && (
                     <Button onClick={handleOpenAddForm} className="w-full sm:w-auto">
@@ -387,57 +377,38 @@ export function ProjectDocumentsDialog({
                   "space-y-3",
                   editorFullScreen ? "flex-1 flex flex-col min-h-0 h-full" : "p-4 border rounded-md bg-muted/30"
                 )}>
-                  <h3 className="text-lg font-semibold flex items-center">
+                  <h3 className="text-lg font-semibold flex items-center sr-only"> {/* Title hidden in form for cleaner UI, shown in dialog header */}
                     {currentDocumentForForm ? <Edit3 className="mr-2 h-5 w-5 text-primary" /> : <FilePlus2 className="mr-2 h-5 w-5 text-primary" />}
                     {currentDocumentForForm ? `Edit Document: ${currentDocumentForForm.fileName}` : "Add New Document"}
                   </h3>
-
-                  {/* Form Inputs - Name & Description (conditionally hidden in full screen) */}
+                  <div className={cn("space-y-1.5", editorFullScreen && "p-4 pb-2 border-b bg-background shrink-0 flex items-center gap-2")}>
+                    <Label htmlFor="formDocNameDialogProjectDocs" className={cn(editorFullScreen && "sr-only")}>Document Name/Title *</Label>
+                    <Input
+                      id="formDocNameDialogProjectDocs"
+                      value={formDocumentName}
+                      onChange={(e) => onFormNameChange(e.target.value)}
+                      placeholder="Document Name/Title *"
+                      disabled={isSubmittingDoc}
+                      className={cn(editorFullScreen && "h-9 text-base flex-grow")}
+                    />
+                  </div>
                   {!(editorFullScreen) && (
-                    <>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="formDocNameDialogProjectDocs">Document Name/Title *</Label>
-                        <Input
-                          id="formDocNameDialogProjectDocs"
-                          value={formDocumentName}
-                          onChange={(e) => onFormNameChange(e.target.value)}
-                          placeholder="Document Name/Title *"
-                          disabled={isSubmittingDoc}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
+                     <div className="space-y-1.5">
                         <Label htmlFor="formDocDescriptionDialog">Description (Optional)</Label>
-                        <Textarea
+                        <Input // Changed from Textarea to Input for single line description
                           id="formDocDescriptionDialog"
                           value={formDocumentDescription}
                           onChange={(e) => onFormDescriptionChange(e.target.value)}
                           placeholder="Briefly describe the document..."
-                          rows={2}
                           disabled={isSubmittingDoc}
                         />
                       </div>
-                    </>
                   )}
-                  {/* Show title input in fullscreen as well, but smaller if description is hidden */}
-                   {(editorFullScreen) && (
-                     <div className={cn("space-y-1.5", editorFullScreen && "p-4 pb-2 border-b bg-background shrink-0 flex items-center gap-2")}>
-                        <Input
-                          id="formDocNameDialogProjectDocsFs"
-                          value={formDocumentName}
-                          onChange={(e) => onFormNameChange(e.target.value)}
-                          placeholder="Document Name/Title *"
-                          disabled={isSubmittingDoc}
-                          className={cn(editorFullScreen && "h-9 text-base flex-grow")}
-                        />
-                      </div>
-                   )}
-
-
                   <div className={cn(
                     "space-y-1.5",
                     editorFullScreen ? "flex-1 flex flex-col min-h-0" : ""
                   )}>
-                    {!(editorFullScreen) && <Label htmlFor="formDocTextContentDialogProjectDocs">Text Content</Label>}
+                    <Label htmlFor="formDocTextContentDialogProjectDocs" className={cn(editorFullScreen && "sr-only")}>Text Content</Label>
                     <RichTextEditor
                         content={formDocumentTextContent || "<p></p>"}
                         onChange={onFormTextContentChange}
@@ -447,8 +418,6 @@ export function ProjectDocumentsDialog({
                         className={cn(editorFullScreen && "border-0 shadow-none rounded-none")}
                     />
                   </div>
-
-                  {/* Form Actions - Save/Cancel (only if not full screen) */}
                   {!editorFullScreen && (
                     <div className="flex justify-end gap-2 pt-3">
                       <Button variant="outline" onClick={handleCancelForm} disabled={isSubmittingDoc}>
@@ -456,7 +425,7 @@ export function ProjectDocumentsDialog({
                       </Button>
                       <Button onClick={handleFormSubmit} disabled={isSubmittingDoc || !formDocumentName.trim()}>
                         {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        {isSubmittingDoc ? (currentDocumentForForm ? "Updating..." : "Adding...") : (currentDocumentForForm ? "Update Document" : "Add Document")}
+                        {currentDocumentForForm ? "Update Document" : "Add Document"}
                       </Button>
                     </div>
                   )}
@@ -465,24 +434,20 @@ export function ProjectDocumentsDialog({
             </div>
           </div>
 
-          {/* Main Dialog Footer (shown when not in full-screen editor for the form) */}
           {!(editorFullScreen && viewMode === 'form') && (
             <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-              <Button variant="outline" onClick={() => internalOnCloseDialog()}>
+              <Button variant="outline" onClick={internalOnCloseDialog}>
                 Close Dialog
               </Button>
             </DialogFooter>
           )}
 
-          {/* Special Footer for Full-Screen Editor when form is active */}
           {(editorFullScreen && viewMode === 'form') && (
             <div className="shrink-0 p-4 border-t bg-background flex justify-end gap-2">
-                <Button variant="outline" onClick={toggleEditorFullScreen} disabled={isSubmittingDoc}>
-                    Exit Full Screen
-                </Button>
+                {/* Exit Full Screen button is now handled by the editor's toolbar */}
                 <Button onClick={handleFormSubmit} disabled={isSubmittingDoc || !formDocumentName.trim()}>
                   {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {isSubmittingDoc ? (currentDocumentForForm ? "Updating..." : "Adding...") : (currentDocumentForForm ? "Update Document" : "Add Document")}
+                  {currentDocumentForForm ? "Update Document" : "Add Document"}
                 </Button>
             </div>
           )}
@@ -500,7 +465,7 @@ export function ProjectDocumentsDialog({
               </AlertDialogDesc>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => setDocToDelete(null)} disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogCancel onClick={() => { setDocToDelete(null); setIsDeleteConfirmOpen(false); }} disabled={isDeleting}>Cancel</AlertDialogCancel>
               <AlertDialogAction onClick={handleConfirmDelete} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
                 {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Delete Document
@@ -534,5 +499,3 @@ export function ProjectDocumentsDialog({
     </>
   );
 }
-
-    
