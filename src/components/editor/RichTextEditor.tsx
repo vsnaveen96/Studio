@@ -26,7 +26,7 @@ const EditorToolbar = ({ editor, isFullScreen, onToggleFullScreen, editable }: {
 
   return (
     <div className={cn(
-      "flex flex-wrap gap-1 border-b border-input p-2 bg-muted shrink-0", // Ensure toolbar doesn't grow
+      "flex flex-wrap items-center gap-1 border-b border-input p-2 bg-muted shrink-0",
       isFullScreen ? "rounded-none" : "rounded-t-md"
     )}>
       <Button
@@ -81,7 +81,7 @@ const EditorToolbar = ({ editor, isFullScreen, onToggleFullScreen, editable }: {
           variant="outline"
           size="sm"
           title={isFullScreen ? "Exit Full Screen" : "Full Screen"}
-          className="ml-auto"
+          className="ml-auto" 
         >
           {isFullScreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
         </Button>
@@ -121,7 +121,6 @@ export function RichTextEditor({
           "prose prose-sm sm:prose-base max-w-none focus:outline-none",
           "bg-background text-sm",
           !editable && "ProseMirror-readonly p-2",
-           // Apply flex-1, min-h-0, and overflow-y-auto only when editable and fullscreen for the content area
           editable && isFullScreen ? "flex-1 p-2 overflow-y-auto min-h-0" : 
           editable ? "min-h-[150px] p-2 border-x border-b border-input rounded-b-md" : "",
           className 
@@ -146,14 +145,12 @@ export function RichTextEditor({
 
   return (
     <div className={cn(
-      "flex flex-col", // Always a flex column
-      isFullScreen && editable && "h-full" // Takes full height if fullscreen and editable
+      "flex flex-col", 
+      isFullScreen && editable && "h-full w-full" 
     )}>
       <EditorToolbar editor={editor} isFullScreen={isFullScreen} onToggleFullScreen={onToggleFullScreen} editable={editable} />
       <EditorContent editor={editor} className={cn(isFullScreen && editable && "flex-1 min-h-0")} />
     </div>
   );
 }
-
-    
     

@@ -24,6 +24,7 @@ import type { Project, User, ProjectDocument } from "@/types";
 import { Loader2, FileText, Trash2, FilePlus2, Maximize, Minimize } from "lucide-react"; 
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import Image from "next/image";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -120,7 +121,7 @@ export function ProjectDocumentsDialog({
       return;
     }
     setIsSubmittingDoc(true);
-    const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'phaseId' | 'categoryId'| 'uploadedAt'>> & Pick<ProjectDocument, 'fileName' | 'uploadedBy' | 'uploadedByName'> = {
+    const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'phaseId' | 'categoryId'| 'uploadedAt' | 'imageFileName' | 'imageStoragePath' | 'imageDownloadURL'>> & Pick<ProjectDocument, 'fileName' | 'uploadedBy' | 'uploadedByName'> = {
       fileName: newDocumentName.trim(),
       description: newDocumentDescription.trim() || null,
       textContent: newDocumentTextContent.trim() || "<p></p>",
@@ -191,8 +192,11 @@ export function ProjectDocumentsDialog({
         }
       }}>
         <DialogContent className={cn(
-          "flex flex-col p-0 sm:max-w-2xl",
-          editorFullScreen ? "fixed inset-0 w-screen h-screen max-w-full max-h-full rounded-none border-none z-[100]" : "max-h-[85vh]"
+          "flex flex-col", 
+          editorFullScreen 
+            ? "fixed inset-0 !w-full !h-full !max-w-none !max-h-none !p-0 rounded-none border-none z-[100] !left-0 !top-0 !transform-none" 
+            : "p-0 sm:max-w-2xl max-h-[85vh]",
+          "overflow-hidden" 
         )}>
           {!editorFullScreen && (
             <DialogHeader className="shrink-0 p-6 pb-4 border-b">
@@ -206,56 +210,79 @@ export function ProjectDocumentsDialog({
             </DialogHeader>
           )}
 
+          {/* This div becomes the main flex container for content when full-screen */}
           <div className={cn(
-            "flex-1 min-h-0",
-            editorFullScreen ? "flex flex-col overflow-hidden" : "overflow-y-auto" // Main content area
+            editorFullScreen ? "flex-1 flex flex-col min-h-0" : "flex-1 min-h-0 overflow-y-auto"
           )}>
-            <div className={cn(editorFullScreen ? "h-full flex flex-col" : "p-6 space-y-6")}>
-              {canManageDocs && (
-                <div className={cn(
-                  editorFullScreen ? "flex-1 flex flex-col min-h-0" : "p-4 border rounded-md bg-muted/30 space-y-3"
-                )}>
-                  {!editorFullScreen && (
-                    <h3 className="text-lg font-semibold flex items-center">
-                      <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
-                    </h3>
-                  )}
-                  <div className="space-y-1.5">
-                    <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>
+            {editorFullScreen && canManageDocs && (
+              <div className="shrink-0 p-4 pb-2 border-b bg-background flex items-center justify-between">
+                <div className="flex-grow mr-2">
+                    <Label htmlFor="newDocFileNameDialogFs" className="sr-only">Document Name</Label>
                     <Input
-                      id="newDocFileNameDialog"
+                      id="newDocFileNameDialogFs"
                       value={newDocumentName}
                       onChange={(e) => setNewDocumentName(e.target.value)}
-                      placeholder="e.g., Q1 Project Proposal"
+                      placeholder="Document Name/Title *"
                       disabled={isSubmittingDoc}
-                      className={editorFullScreen ? "shrink-0" : ""}
+                      className="h-9 text-base"
                     />
-                  </div>
+                </div>
+                <Button variant="ghost" size="icon" onClick={toggleEditorFullScreen} className="text-muted-foreground hover:text-foreground">
+                    <Minimize className="h-5 w-5" />
+                    <span className="sr-only">Exit Full Screen</span>
+                </Button>
+              </div>
+            )}
+
+            {/* This div wraps the form and existing docs list when NOT fullscreen, or just the form when fullscreen */}
+            <div className={cn(
+              editorFullScreen ? "flex-1 flex flex-col min-h-0" : "p-6 space-y-6" 
+            )}>
+              {canManageDocs && (
+                <div className={cn(
+                  editorFullScreen ? "flex-1 flex flex-col min-h-0 h-full" : "p-4 border rounded-md bg-muted/30 space-y-3"
+                )}>
                   {!editorFullScreen && (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
-                      <Textarea
-                        id="newDocDescriptionDialog"
-                        value={newDocumentDescription}
-                        onChange={(e) => setNewDocumentDescription(e.target.value)}
-                        placeholder="Briefly describe the document..."
-                        rows={2}
-                        disabled={isSubmittingDoc}
-                      />
-                    </div>
+                    <>
+                      <h3 className="text-lg font-semibold flex items-center">
+                        <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
+                      </h3>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>
+                        <Input
+                          id="newDocFileNameDialog"
+                          value={newDocumentName}
+                          onChange={(e) => setNewDocumentName(e.target.value)}
+                          placeholder="e.g., Q1 Project Proposal"
+                          disabled={isSubmittingDoc}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
+                        <Textarea
+                          id="newDocDescriptionDialog"
+                          value={newDocumentDescription}
+                          onChange={(e) => setNewDocumentDescription(e.target.value)}
+                          placeholder="Briefly describe the document..."
+                          rows={2}
+                          disabled={isSubmittingDoc}
+                        />
+                      </div>
+                    </>
                   )}
+                  
                   <div className={cn(
                     "space-y-1.5",
-                    editorFullScreen && "flex-1 flex flex-col min-h-0"
+                    editorFullScreen && "flex-1 flex flex-col min-h-0 h-full" 
                   )}>
-                    <Label htmlFor="newDocTextContentDialog" className={cn(editorFullScreen && "shrink-0")}>Text Content</Label>
+                    {!editorFullScreen && <Label htmlFor="newDocTextContentDialog">Text Content</Label>}
                     <RichTextEditor
                         content={newDocumentTextContent || "<p></p>"}
                         onChange={setNewDocumentTextContent}
                         editable={!isSubmittingDoc}
                         isFullScreen={editorFullScreen}
-                        onToggleFullScreen={toggleEditorFullScreen}
-                        className={editorFullScreen ? "flex-1 min-h-0" : ""}
+                        onToggleFullScreen={!editorFullScreen ? toggleEditorFullScreen : undefined} // Only allow toggle *to* FS from non-FS
+                        className={cn(editorFullScreen && "border-0 shadow-none rounded-none")}
                     />
                   </div>
                   {!editorFullScreen && (
@@ -329,7 +356,6 @@ export function ProjectDocumentsDialog({
           )}
            {editorFullScreen && canManageDocs && (
             <div className="shrink-0 p-4 border-t bg-background flex justify-end gap-2">
-              <Button variant="outline" onClick={toggleEditorFullScreen}>Exit Full Screen</Button>
               <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
                 {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {isSubmittingDoc ? "Adding..." : "Add Document"}
@@ -384,5 +410,4 @@ export function ProjectDocumentsDialog({
     </>
   );
 }
-    
     
