@@ -63,7 +63,7 @@ export interface Task {
   title: string;
   description?: string;
   projectId: string;
-  phaseId?: string; // Added for linking task to a specific phase
+  phaseId?: string; 
   assignedTo?: string | null;
   columnId: string;
   dueDate?: string | null;
@@ -113,18 +113,18 @@ export interface UserNotification {
   type: UserNotificationType;
   title: string;
   messageSnippet: string;
-  fullMessage?: string; // For announcements
+  fullMessage?: string; 
   timestamp: number;
   isRead: boolean;
   announcementId?: string;
   newUserId?: string;
   newUserEmail?: string;
   newUserName?: string;
-  entityId?: string; // projectId, taskId, leadId
-  entityName?: string; // project name, task title, lead client name
+  entityId?: string; 
+  entityName?: string; 
   navigateTo?: string;
-  mentionedBy?: string; // Name of the user who made the mention
-  commentText?: string; // Full text of the comment where mention occurred
+  mentionedBy?: string; 
+  commentText?: string; 
 }
 
 export const LEAD_STATUSES = [
@@ -168,23 +168,27 @@ export interface LeadComment {
   timestamp: number;
 }
 
+// Updated ProjectDocument for Firestore and Firebase Storage
 export interface ProjectDocument {
-  id: string;
+  id: string; // Firestore document ID
   projectId: string;
-  phaseId?: string; 
+  phaseId: string;
   categoryId: string;
-  fileName: string;
-  downloadURL?: string | null; // Optional now, may not be a Drive link
+  fileName: string; // User-defined file name or title
   description?: string | null;
-  uploadedBy: string;
+  textContent?: string | null; // For text-based content stored in Firestore
+  
+  imageFileName?: string | null; // Original name of the uploaded image
+  imageStoragePath?: string | null; // Path in Firebase Storage
+  imageDownloadURL?: string | null; // Public URL for the image from Firebase Storage
+  
+  uploadedBy: string; // User ID
   uploadedByName: string;
-  uploadedAt: number;
-  fileType?: string;
-  fileSize?: number;
-  // gDriveFileId?: string; // Removed as we are moving away from specific GDrive integration
-  status?: 'available' | 'pending_url' | 'error_linking'; // Simplified status
-  error?: string;
+  uploadedAt: number; // Timestamp (serverTimestamp from Firestore)
+  fileType?: string; // MIME type, if applicable from an upload
+  fileSize?: number; // Size in bytes, if applicable from an upload
 }
+
 
 export interface NotificationSetting {
   type: UserNotificationType;
@@ -194,37 +198,31 @@ export interface NotificationSetting {
 
 export interface SiteSettings {
   logoUrl?: string | null;
-  // googleDriveDocFolderUrl?: string | null; // Removed
-  // appsScriptWebAppUrl?: string | null;    // Removed
   notificationSettings?: NotificationSetting[];
   globalNotificationToneDataUri?: string | null;
   globalNotificationToneFileName?: string | null;
 }
 
 export interface AttendanceLog {
-  id: string; // Firebase push key
-  timestamp: number; // serverTimestamp
+  id: string; 
+  timestamp: number; 
   type: 'login' | 'logout';
 }
 
-// Represents a financial year target set by the CEO.
-// The `id` will be a string like "YYYY-MM" (e.g., "2024-03" for FY starting April 2024).
 export interface CgoYearlyTarget {
-  id: string; // Key in Firebase, e.g., "2024-03" (YYYY-MM, month is 0-indexed)
+  id: string; 
   amount: number;
-  updatedBy: string; // CEO's ID
-  updatedAt: number; // Timestamp
+  updatedBy: string; 
+  updatedAt: number; 
 }
 
-// Represents a CGO's progress against a specific financial year target.
 export interface CgoYearlyProgress {
-  financialYearId: string; // Corresponds to CgoYearlyTarget.id
+  financialYearId: string; 
   cgoUserId: string;
   achievedAmount: number;
-  updatedAt: number; // Timestamp
+  updatedAt: number; 
 }
 
-// Used for global search results
 export interface SearchResultItem {
   id: string;
   type: 'user' | 'project' | 'task' | 'lead' | 'comment';
@@ -232,7 +230,6 @@ export interface SearchResultItem {
   description?: string;
   href: string;
   icon: React.ElementType;
-  // Optional additional data for specific types
   project?: { name: string; id: string };
   phase?: { name: string; id: string };
   parentEntity?: {

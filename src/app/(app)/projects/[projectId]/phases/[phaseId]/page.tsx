@@ -28,7 +28,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase";
-import { ref as dbRef, onValue, query, orderByChild, equalTo, type Unsubscribe, off } from "firebase/database";
+import { ref as dbRefRt, onValue, query as queryRt, orderByChild as orderByChildRt, equalTo as equalToRt, type Unsubscribe, off } from "firebase/database"; // Renamed RTDB imports
 import { useAuth } from "@/hooks/useAuth";
 import {
   AlertDialog,
@@ -83,16 +83,16 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
   const [isDeleteColumnConfirmOpen, setIsDeleteColumnConfirmOpen] = useState(false);
   const [isDeletingColumn, setIsDeletingColumn] = useState(false);
 
-  let projectQueryRef: any = null;
-  let tasksQueryRef: any = null;
+  let projectQueryRefRt: any = null; // RTDB specific
+  let tasksQueryRefRt: any = null; // RTDB specific
 
   useEffect(() => {
     let isMounted = true;
     let tasksListenerUnsubscribe: Unsubscribe | undefined;
     let projectListenerUnsubscribe: Unsubscribe | undefined;
 
-    projectQueryRef = null;
-    tasksQueryRef = null;
+    projectQueryRefRt = null;
+    tasksQueryRefRt = null;
 
     const initializePhaseData = async () => {
       if (!isMounted || !params.projectId || !params.phaseId) {
@@ -105,10 +105,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
       }
       if (!currentUser) {
         if(isMounted) {
-          setIsLoading(false);
-          setProject(null);
-          setCurrentPhase(null);
-          setTasks([]);
+          setIsLoading(false); setProject(null); setCurrentPhase(null); setTasks([]);
         }
         return;
       }
@@ -121,8 +118,8 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
           setAllSystemUsers(usersData);
         }
 
-        projectQueryRef = dbRef(db, `projects/${params.projectId}`);
-        projectListenerUnsubscribe = onValue(projectQueryRef, async (projectSnapshot) => {
+        projectQueryRefRt = dbRefRt(db, `projects/${params.projectId}`);
+        projectListenerUnsubscribe = onValue(projectQueryRefRt, async (projectSnapshot) => {
           if (!isMounted || !currentUser) return;
           if (projectSnapshot.exists()) {
             const projectDataFromDB = { id: projectSnapshot.key!, ...projectSnapshot.val() } as Project;
@@ -135,92 +132,66 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
             
             if (phaseData) {
               if(isMounted) setCurrentPhase(phaseData);
-
               const projectGroup = ensuredProjectData.groupId ? await getGroupById(ensuredProjectData.groupId) : null;
               const isUserCEO = currentUser.email === CEO_EMAIL;
               const isUserCTO = currentUser.roles?.includes('CTO') || false;
               const isSaraswateProject = projectGroup?.name === SARASWATE_PROJECTS_GROUP_NAME;
               if(isMounted) setCanManageCurrentPhase(isUserCEO || (isUserCTO && isSaraswateProject));
 
-
               if (tasksListenerUnsubscribe) tasksListenerUnsubscribe();
-              tasksQueryRef = query(dbRef(db, 'tasks'), orderByChild('projectId'), equalTo(params.projectId));
-              tasksListenerUnsubscribe = onValue(tasksQueryRef, (tasksSnapshot) => {
+              tasksQueryRefRt = queryRt(dbRefRt(db, 'tasks'), orderByChildRt('projectId'), equalToRt(params.projectId));
+              tasksListenerUnsubscribe = onValue(tasksQueryRefRt, (tasksSnapshot) => {
                  setAllSystemUsers(currentAllSystemUsersState => {
                     const currentProjectDataForEnrichment = ensuredProjectData; 
                     const currentPhaseDataForEnrichment = phaseData; 
                     const targetPhaseIdForFiltering = params.phaseId;
-
                     if (!isMounted || !currentUser || !currentProjectDataForEnrichment || !currentPhaseDataForEnrichment) {
-                        if(isMounted && !currentUser && !authLoading) {
-                            setTasks([]);
-                        }
+                        if(isMounted && !currentUser && !authLoading) setTasks([]);
                         if (isMounted && isLoading) setIsLoading(false);
                         return currentAllSystemUsersState;
                     }
-
                     const tasksFromDb: Task[] = [];
-                    tasksSnapshot.forEach(childSnapshot => {
-                        tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() });
-                    });
-                    
+                    tasksSnapshot.forEach(childSnapshot => tasksFromDb.push({ id: childSnapshot.key!, ...childSnapshot.val() }));
                     const phaseSpecificTasks = tasksFromDb.filter(task => task.phaseId === targetPhaseIdForFiltering);
-                    
                     const currentProjectName = currentProjectDataForEnrichment.name;
                     const currentProjectColumns = currentProjectDataForEnrichment.columns;
                     const currentPhaseName = currentPhaseDataForEnrichment.name;
-
                     const enriched = phaseSpecificTasks.map(task => {
                         const assignedUser = task.assignedTo ? currentAllSystemUsersState.find(u => u.id === task.assignedTo) : undefined;
-                        return {
-                            ...task,
-                            assignedUser: assignedUser,
-                            projectName: currentProjectName,
-                            projectColumns: currentProjectColumns,
-                            phaseName: currentPhaseName,
+                        return { ...task, assignedUser: assignedUser, projectName: currentProjectName,
+                            projectColumns: currentProjectColumns, phaseName: currentPhaseName,
                         };
                     }).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-                    
-                    if (isMounted) {
-                      setTasks(enriched);
-                    }
+                    if (isMounted) setTasks(enriched);
                     if (isMounted && isLoading) setIsLoading(false); 
                     return currentAllSystemUsersState;
                  });
               }, (error: any) => {
-                if (!isMounted) return;
-                if (!currentUser && !authLoading) return;
-                console.error("Firebase tasks listener error on Phase Page:", error);
+                if (!isMounted || (!currentUser && !authLoading)) return;
                 toast({ title: "Error Listening to Tasks", description: error.message || "Could not sync tasks.", variant: "destructive" });
                 if (isMounted && isLoading) setIsLoading(false);
               });
             } else {
               if (isMounted) {
-                setCurrentPhase(null);
-                setTasks([]);
+                setCurrentPhase(null); setTasks([]);
                 if (isLoading) setIsLoading(false);
                 toast({ title: "Phase Not Found", description: "The requested phase does not exist in this project.", variant: "destructive"});
               }
             }
           } else {
             if (isMounted) {
-              setProject(null);
-              setCurrentPhase(null);
-              setTasks([]);
+              setProject(null); setCurrentPhase(null); setTasks([]);
               if (isLoading) setIsLoading(false);
               toast({ title: "Project Not Found", description: "The parent project for this phase does not exist or you may not have access.", variant: "destructive"});
             }
           }
         }, (error: any) => {
-          if (!isMounted) return;
-          if (!currentUser && !authLoading) return;
-          console.error("Firebase project listener error on Phase Page:", error);
+          if (!isMounted || (!currentUser && !authLoading)) return;
           toast({ title: "Error Loading Project Data", description: error.message || "Could not sync project details.", variant: "destructive" });
           if (isMounted && isLoading) setIsLoading(false);
         });
       } catch (error: any) {
         if (!isMounted) return;
-        console.error("Failed to initialize phase page:", error);
         toast({ title: "Error Loading Phase Page", description: error.message || "Failed to load phase details.", variant: "destructive" });
         if (isMounted && isLoading) setIsLoading(false);
       }
@@ -231,21 +202,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     } else if (currentUser && !authLoading && allSystemUsers.length === 0) {
         setIsLoading(true);
         getUsers()
-            .then(usersData => {
-                if (isMounted) {
-                    setAllSystemUsers(usersData);
-                    initializePhaseData();
-                }
-            })
-            .catch(err => {
-                if(isMounted) {
-                    console.error("Failed to fetch all system users in main effect (PhasePage):", err);
-                    toast({ title: "Error", description: "Could not load system users for data enrichment.", variant: "destructive" });
-                    setIsLoading(false);
-                }
-            });
+            .then(usersData => { if (isMounted) { setAllSystemUsers(usersData); initializePhaseData(); }})
+            .catch(err => { if(isMounted) { toast({ title: "Error", description: "Could not load system users.", variant: "destructive" }); setIsLoading(false); }});
     }
-
 
     return () => {
       isMounted = false;
@@ -268,26 +227,19 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     }
   }, [searchParams, tasks, params.projectId, params.phaseId, router]);
 
-
   const handleTaskColumnChange = useCallback(async (taskId: string, newColumnId: string) => {
     const originalTasks = [...tasks];
     const taskIndex = originalTasks.findIndex(t => t.id === taskId);
     if (taskIndex === -1) return;
-
     const optimisticallyUpdatedTask = { ...originalTasks[taskIndex], columnId: newColumnId };
     const newOptimisticTasks = [...originalTasks];
     newOptimisticTasks[taskIndex] = optimisticallyUpdatedTask;
     setTasks(newOptimisticTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
-
     try {
       await updateTaskColumnId(taskId, newColumnId);
     } catch (error: any) {
       setTasks(originalTasks.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
-      toast({
-        title: "Update Failed",
-        description: `Could not update column for "${optimisticallyUpdatedTask.title}". ${error.message || ""}`,
-        variant: "destructive",
-      });
+      toast({ title: "Update Failed", description: `Could not update column. ${error.message || ""}`, variant: "destructive"});
     }
   }, [tasks, toast]);
 
@@ -297,9 +249,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
       toast({ title: "Invalid Name", description: "Column name cannot be empty.", variant: "destructive" });
       return;
     }
-    const updatedColumns = project.columns?.map(col =>
-      col.id === columnId ? { ...col, name: newName.trim() } : col
-    ) || [];
+    const updatedColumns = project.columns?.map(col => col.id === columnId ? { ...col, name: newName.trim() } : col ) || [];
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate, project.phases);
       toast({ title: "Column Renamed", description: `Column name updated to "${newName.trim()}".` });
@@ -310,24 +260,17 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
 
   const handleAddNewColumn = useCallback(async () => {
     if (!project || !currentUser || !canManageCurrentPhase || !newColumnName.trim()) {
-      toast({ title: "Invalid Input", description: "New column name cannot be empty or action unauthorized.", variant: "destructive" });
-      if (!newColumnName.trim()) setNewColumnName("");
-      return;
+      if (!newColumnName.trim()) setNewColumnName(""); return;
     }
     setIsSavingColumn(true);
     const currentColumns = project.columns || [];
     const newOrder = currentColumns.length > 0 ? Math.max(...currentColumns.map(c => c.order)) + 1 : 0;
-    const newColumnToAdd: ProjectColumn = {
-      id: `col_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      name: newColumnName.trim(),
-      order: newOrder,
-    };
+    const newColumnToAdd: ProjectColumn = { id: `col_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`, name: newColumnName.trim(), order: newOrder };
     const updatedColumns = [...currentColumns, newColumnToAdd];
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate, project.phases);
       toast({ title: "Column Added", description: `Column "${newColumnToAdd.name}" has been added.` });
-      setIsAddColumnDialogOpen(false);
-      setNewColumnName("");
+      setIsAddColumnDialogOpen(false); setNewColumnName("");
     } catch (error: any) {
       toast({ title: "Add Column Failed", description: error.message || "Could not add new column.", variant: "destructive" });
     } finally {
@@ -337,11 +280,9 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
 
   const handleOpenEditTaskDialog = useCallback((task: EnrichedTask) => {
     if (!canManageCurrentPhase && task.assignedTo !== currentUser?.id) {
-        toast({title: "Access Denied", description: "You cannot edit tasks not assigned to you unless you manage the project.", variant: "destructive"});
-        return;
+        toast({title: "Access Denied", description: "You cannot edit tasks not assigned to you.", variant: "destructive"}); return;
     }
-    setTaskToEdit(task);
-    setIsEditTaskDialogOpen(true);
+    setTaskToEdit(task); setIsEditTaskDialogOpen(true);
   }, [canManageCurrentPhase, currentUser, toast]);
 
   const handleTaskUpdated = useCallback((updatedTaskData: Task) => {
@@ -349,21 +290,12 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
   }, [toast]);
 
   const handleOpenDeleteColumnDialog = useCallback((columnId: string) => {
-    if (!canManageCurrentPhase) {
-      toast({title: "Access Denied", description: "You cannot delete columns.", variant: "destructive"});
-      return;
-    }
+    if (!canManageCurrentPhase) { toast({title: "Access Denied", variant: "destructive"}); return; }
     if (tasks.some(task => task.columnId === columnId)) {
-      toast({
-        title: "Cannot Delete Column",
-        description: "This column contains tasks for the current phase. Please move or delete them before deleting the column.",
-        variant: "destructive",
-        duration: 7000,
-      });
+      toast({ title: "Cannot Delete Column", description: "Column contains tasks for this phase. Move or delete them first.", variant: "destructive", duration: 7000 });
       return;
     }
-    setColumnToDeleteId(columnId);
-    setIsDeleteColumnConfirmOpen(true);
+    setColumnToDeleteId(columnId); setIsDeleteColumnConfirmOpen(true);
   }, [canManageCurrentPhase, tasks, toast]);
 
   const handleConfirmDeleteColumn = useCallback(async () => {
@@ -372,9 +304,7 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     const updatedColumns = project.columns?.filter(col => col.id !== columnToDeleteId) || [];
     try {
       await editProject(currentUser, project.id, project.name, project.description, project.members, updatedColumns, project.docCategoryAccess, project.dueDate, project.phases);
-      toast({ title: "Column Deleted", description: "The column has been deleted." });
-      setColumnToDeleteId(null);
-      setIsDeleteColumnConfirmOpen(false);
+      toast({ title: "Column Deleted" }); setColumnToDeleteId(null); setIsDeleteColumnConfirmOpen(false);
     } catch (error: any) {
       toast({ title: "Delete Column Failed", description: error.message || "Could not delete column.", variant: "destructive" });
     } finally {
@@ -383,12 +313,10 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
   }, [project, currentUser, canManageCurrentPhase, columnToDeleteId, toast]);
 
   const handleOpenDeleteTaskDialog = useCallback((task: EnrichedTask) => {
-     if (!canManageCurrentPhase && task.assignedTo !== currentUser?.id) {
-        toast({title: "Access Denied", description: "You cannot delete tasks not assigned to you unless you manage the project.", variant: "destructive"});
-        return;
+     if (!canManageCurrentPhase && task.assignedTo !== currentUser?.id) { 
+        toast({title: "Access Denied", variant: "destructive"}); return;
     }
-    setTaskToDelete(task);
-    setIsDeleteTaskConfirmOpen(true);
+    setTaskToDelete(task); setIsDeleteTaskConfirmOpen(true);
   }, [canManageCurrentPhase, currentUser, toast]);
 
   const handleConfirmDeleteTask = useCallback(async () => {
@@ -396,44 +324,29 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     setIsDeletingTask(true);
     try {
       await deleteTaskData(taskToDelete.id);
-      toast({ title: "Task Deleted", description: `Task "${taskToDelete.title}" has been deleted.` });
+      toast({ title: "Task Deleted", description: `Task "${taskToDelete.title}" deleted.` });
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete task.", variant: "destructive" });
     } finally {
-      setIsDeletingTask(false);
-      setIsDeleteTaskConfirmOpen(false);
-      setTaskToDelete(null);
+      setIsDeletingTask(false); setIsDeleteTaskConfirmOpen(false); setTaskToDelete(null);
     }
   }, [taskToDelete, toast]);
 
   const handleViewComments = useCallback((task: EnrichedTask) => {
-    setTaskForComments(task);
-    setIsCommentsDialogOpen(true);
+    setTaskForComments(task); setIsCommentsDialogOpen(true);
   }, []);
 
   const handleOpenDocsDialog = useCallback((category: DocCategory) => {
-    setSelectedDocCategory(category);
-    setIsProjectDocsDialogOpen(true);
+    setSelectedDocCategory(category); setIsProjectDocsDialogOpen(true);
   }, []);
 
   const handlePhaseStatusChange = useCallback(async (newStatus: ProjectPhaseStatus) => {
     if (!project || !currentPhase || !currentUser || !canManageCurrentPhase) return;
     setIsUpdatingStatus(true);
-    const updatedPhases = project.phases?.map(p =>
-      p.id === currentPhase.id ? { ...p, status: newStatus } : p
-    ) || [];
-
+    const updatedPhases = project.phases?.map(p => p.id === currentPhase.id ? { ...p, status: newStatus } : p ) || [];
     try {
-      await editProject(
-        currentUser,
-        project.id,
-        project.name,
-        project.description,
-        project.members,
-        project.columns,
-        project.docCategoryAccess,
-        project.dueDate,
-        updatedPhases
+      await editProject(currentUser, project.id, project.name, project.description, project.members,
+        project.columns, project.docCategoryAccess, project.dueDate, updatedPhases
       );
       toast({ title: "Phase Status Updated", description: `${currentPhase.name} status changed to ${newStatus}.` });
     } catch (error: any) {
@@ -443,58 +356,17 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     }
   }, [project, currentPhase, currentUser, canManageCurrentPhase, toast]);
 
-
   if (isLoading || (authLoading && (!project || !currentPhase))) {
-    return (
-      <div className="container mx-auto py-4">
-        <Skeleton className="h-8 w-32 mb-2" />
-        <Skeleton className="h-10 w-48 mb-2" />
-        <Skeleton className="h-8 w-3/4 mb-4" />
-        <div className="flex items-center space-x-2 mb-6">
-            <Skeleton className="h-8 w-8 rounded-full" />
-            <Skeleton className="h-8 w-8 rounded-full" />
-        </div>
-        <div className="flex flex-row overflow-x-auto gap-6 pb-4">
-            {[1,2,3].map(i => (
-                 <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" />
-            ))}
-        </div>
-      </div>
-    );
+    return ( <div className="container mx-auto py-4"> <Skeleton className="h-8 w-32 mb-2" /> <Skeleton className="h-10 w-48 mb-2" /> <Skeleton className="h-8 w-3/4 mb-4" /> <div className="flex items-center space-x-2 mb-6"> <Skeleton className="h-8 w-8 rounded-full" /> <Skeleton className="h-8 w-8 rounded-full" /> </div> <div className="flex flex-row overflow-x-auto gap-6 pb-4"> {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))} </div> </div> );
   }
-
   if (!project) {
-    return (
-      <div className="container mx-auto py-4 text-center">
-         <Button variant="outline" size="sm" asChild className="mb-4 mr-auto float-left">
-            <Link href="/groups"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Groups</Link>
-        </Button>
-        <div className="clear-both pt-10">
-            <h1 className="text-2xl font-bold">Project Not Found</h1>
-            <p className="text-muted-foreground">The parent project for this phase seems to be missing or inaccessible.</p>
-        </div>
-      </div>
-    );
+    return ( <div className="container mx-auto py-4 text-center"> <Button variant="outline" size="sm" asChild className="mb-4 mr-auto float-left"> <Link href="/groups"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Groups</Link> </Button> <div className="clear-both pt-10"> <h1 className="text-2xl font-bold">Project Not Found</h1> <p className="text-muted-foreground">Parent project missing or inaccessible.</p> </div> </div> );
   }
-
   if (!currentPhase) {
-    return (
-      <div className="container mx-auto py-4 text-center">
-         <Button variant="outline" size="sm" asChild className="mb-4 mr-auto float-left">
-            <Link href={`/projects/${params.projectId}`}><ArrowLeft className="mr-2 h-4 w-4" /> Back to Project</Link>
-        </Button>
-        <div className="clear-both pt-10">
-            <h1 className="text-2xl font-bold">Phase Not Found</h1>
-            <p className="text-muted-foreground">The requested phase does not exist in this project or could not be loaded.</p>
-        </div>
-      </div>
-    );
+    return ( <div className="container mx-auto py-4 text-center"> <Button variant="outline" size="sm" asChild className="mb-4 mr-auto float-left"> <Link href={`/projects/${params.projectId}`}><ArrowLeft className="mr-2 h-4 w-4" /> Back to Project</Link> </Button> <div className="clear-both pt-10"> <h1 className="text-2xl font-bold">Phase Not Found</h1> <p className="text-muted-foreground">Requested phase not in project or couldn't load.</p> </div> </div> );
   }
 
   const projectColumns = project.columns ? [...project.columns].sort((a, b) => a.order - b.order) : [];
-  const projectMembers: User[] = project.members && allSystemUsers.length > 0
-    ? allSystemUsers.filter(user => project.members.includes(user.id))
-    : [];
   
   return (
     <TooltipProvider>
@@ -510,36 +382,12 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                     <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{currentPhase.name}</h1>
                     {canManageCurrentPhase ? (
                        <div className="w-40">
-                        <Select
-                            value={currentPhase.status}
-                            onValueChange={(newStatus: ProjectPhaseStatus) => handlePhaseStatusChange(newStatus)}
-                            disabled={isUpdatingStatus}
-                        >
-                            <SelectTrigger className="h-9 text-xs" aria-label="Phase status">
-                                {isUpdatingStatus && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
-                                <SelectValue placeholder="Set status" />
-                            </SelectTrigger>
-                            <SelectContent>
-                            {PROJECT_PHASE_STATUSES.map(status => (
-                                <SelectItem key={status} value={status} className="text-xs">
-                                {status}
-                                </SelectItem>
-                            ))}
-                            </SelectContent>
+                        <Select value={currentPhase.status} onValueChange={(newStatus: ProjectPhaseStatus) => handlePhaseStatusChange(newStatus)} disabled={isUpdatingStatus}>
+                            <SelectTrigger className="h-9 text-xs" aria-label="Phase status"> {isUpdatingStatus && <Loader2 className="h-3 w-3 animate-spin mr-1" />} <SelectValue placeholder="Set status" /> </SelectTrigger>
+                            <SelectContent> {PROJECT_PHASE_STATUSES.map(status => ( <SelectItem key={status} value={status} className="text-xs"> {status} </SelectItem> ))} </SelectContent>
                         </Select>
                        </div>
-                    ) : (
-                        <Badge variant={currentPhase.status === 'Completed' ? 'default' : currentPhase.status === 'In Progress' ? 'secondary' : 'outline'}
-                            className={cn(
-                            currentPhase.status === 'Completed' && "bg-green-500 hover:bg-green-600 text-white",
-                            currentPhase.status === 'In Progress' && "bg-blue-500 hover:bg-blue-600 text-white",
-                            currentPhase.status === 'Delayed' && "bg-red-500 hover:bg-red-600 text-white",
-                            currentPhase.status === 'On Hold' && "bg-yellow-500 hover:bg-yellow-600 text-black"
-                            )}
-                        >
-                            {currentPhase.status}
-                        </Badge>
-                    )}
+                    ) : ( <Badge variant={currentPhase.status === 'Completed' ? 'default' : currentPhase.status === 'In Progress' ? 'secondary' : 'outline'} className={cn( currentPhase.status === 'Completed' && "bg-green-500 hover:bg-green-600 text-white", currentPhase.status === 'In Progress' && "bg-blue-500 hover:bg-blue-600 text-white", currentPhase.status === 'Delayed' && "bg-red-500 hover:bg-red-600 text-white", currentPhase.status === 'On Hold' && "bg-yellow-500 hover:bg-yellow-600 text-black" )}> {currentPhase.status} </Badge> )}
                 </div>
                 {currentPhase.description && <p className="text-muted-foreground mt-1 text-sm sm:text-base">{currentPhase.description}</p>}
                 <div className="text-xs text-muted-foreground mt-2 space-x-4">
@@ -548,175 +396,25 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                 </div>
             </div>
             <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center w-full sm:w-auto">
-              {canManageCurrentPhase && (
-                <AlertDialog open={isAddColumnDialogOpen} onOpenChange={setIsAddColumnDialogOpen}>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="outline" size="sm" className="w-full sm:w-auto">
-                      <PlusCircle className="mr-2 h-4 w-4" /> Add Column
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Add New Column</AlertDialogTitle>
-                      <AlertDialogDescInternal>
-                        Enter a name for the new Kanban column for this phase.
-                      </AlertDialogDescInternal>
-                    </AlertDialogHeader>
-                    <div className="py-2">
-                      <Label htmlFor="new-column-name" className="sr-only">New Column Name</Label>
-                      <Input
-                        id="new-column-name"
-                        value={newColumnName}
-                        onChange={(e) => setNewColumnName(e.target.value)}
-                        placeholder="e.g., Review"
-                        disabled={isSavingColumn}
-                      />
-                    </div>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel onClick={() => setNewColumnName("")} disabled={isSavingColumn}>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={handleAddNewColumn} disabled={isSavingColumn || !newColumnName.trim()}>
-                        {isSavingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Add Column
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              )}
-              {canManageCurrentPhase && project && currentPhase && currentPhase.id && (
-                <CreateTaskDialog
-                    project={project}
-                    onTaskCreated={() => {}} 
-                    currentPhaseId={currentPhase.id} 
-                />
-              )}
+              {canManageCurrentPhase && ( <AlertDialog open={isAddColumnDialogOpen} onOpenChange={setIsAddColumnDialogOpen}> <AlertDialogTrigger asChild> <Button variant="outline" size="sm" className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> Add Column </Button> </AlertDialogTrigger> <AlertDialogContent> <AlertDialogHeader> <AlertDialogTitle>Add New Column</AlertDialogTitle> <AlertDialogDescInternal> Enter a name for the new Kanban column for this phase. </AlertDialogDescInternal> </AlertDialogHeader> <div className="py-2"> <Label htmlFor="new-column-name" className="sr-only">New Column Name</Label> <Input id="new-column-name" value={newColumnName} onChange={(e) => setNewColumnName(e.target.value)} placeholder="e.g., Review" disabled={isSavingColumn} /> </div> <AlertDialogFooter> <AlertDialogCancel onClick={() => setNewColumnName("")} disabled={isSavingColumn}>Cancel</AlertDialogCancel> <AlertDialogAction onClick={handleAddNewColumn} disabled={isSavingColumn || !newColumnName.trim()}> {isSavingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Add Column </AlertDialogAction> </AlertDialogFooter> </AlertDialogContent> </AlertDialog> )}
+              {canManageCurrentPhase && project && currentPhase && currentPhase.id && ( <CreateTaskDialog project={project} onTaskCreated={() => {}} currentPhaseId={currentPhase.id} /> )}
             </div>
         </div>
       </div>
       <h2 className="text-xl font-semibold mb-3 flex items-center"><FolderKanban className="mr-2 h-5 w-5 text-primary" />Tasks for {currentPhase.name}</h2>
-      {isLoading && projectColumns.length === 0 ? (
-         <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
-            {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))}
-        </div>
-      ) : projectColumns.length === 0 ? (
-        <div className="text-center py-10 text-muted-foreground">
-          <p>No columns defined for this project (and thus this phase). Please add columns at the project level.</p>
-        </div>
-      ) : (
-        <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start">
-          {projectColumns.map(column => (
-            <div key={column.id} className="w-80 flex-shrink-0">
-              <KanbanColumn
-                column={column}
-                tasks={tasks.filter(task => task.columnId === column.id)} 
-                project={project}
-                currentUser={currentUser}
-                onTaskColumnChange={handleTaskColumnChange}
-                onTaskCreated={() => {}} 
-                onEditTask={handleOpenEditTaskDialog}
-                onDeleteTask={handleOpenDeleteTaskDialog}
-                onViewComments={handleViewComments}
-                onSaveColumnName={handleSaveColumnName}
-                onDeleteColumn={handleOpenDeleteColumnDialog}
-                canManageColumn={canManageCurrentPhase}
-                phaseContextId={currentPhase.id} 
-              />
-            </div>
-          ))}
-        </div>
-      )}
+      {isLoading && projectColumns.length === 0 ? ( <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start"> {[1,2,3].map(i => ( <Skeleton key={i} className="h-[400px] w-80 flex-shrink-0" /> ))} </div> ) : projectColumns.length === 0 ? ( <div className="text-center py-10 text-muted-foreground"> <p>No columns defined for this project. Add columns at the project level.</p> </div> ) : ( <div className="flex flex-row overflow-x-auto gap-6 pb-4 items-start"> {projectColumns.map(column => ( <div key={column.id} className="w-80 flex-shrink-0"> <KanbanColumn column={column} tasks={tasks.filter(task => task.columnId === column.id)} project={project} currentUser={currentUser} onTaskColumnChange={handleTaskColumnChange} onTaskCreated={() => {}} onEditTask={handleOpenEditTaskDialog} onDeleteTask={handleOpenDeleteTaskDialog} onViewComments={handleViewComments} onSaveColumnName={handleSaveColumnName} onDeleteColumn={handleOpenDeleteColumnDialog} canManageColumn={canManageCurrentPhase} phaseContextId={currentPhase.id} /> </div> ))} </div> )}
       <div className="mt-8">
         <h2 className="text-xl font-semibold mb-3 flex items-center"><FileText className="mr-2 h-5 w-5 text-primary" />Phase Documents</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {docCategoriesConfig.map((category) => (
-                <Card key={category.id} className="hover:shadow-md transition-shadow">
-                    <CardHeader>
-                        <CardTitle className="text-lg flex items-center"><category.icon className="mr-2 h-5 w-5 text-muted-foreground" />{category.title}</CardTitle>
-                        <CardDescription className="text-xs pt-1">{category.description}</CardDescription>
-                    </CardHeader>
-                    <CardFooter>
-                        <Button variant="outline" size="sm" className="w-full" onClick={() => handleOpenDocsDialog(category)}>
-                            Manage Documents
-                        </Button>
-                    </CardFooter>
-                </Card>
-            ))}
+            {docCategoriesConfig.map((category) => ( <Card key={category.id} className="hover:shadow-md transition-shadow"> <CardHeader> <CardTitle className="text-lg flex items-center"><category.icon className="mr-2 h-5 w-5 text-muted-foreground" />{category.title}</CardTitle> <CardDescription className="text-xs pt-1">{category.description}</CardDescription> </CardHeader> <CardFooter> <Button variant="outline" size="sm" className="w-full" onClick={() => handleOpenDocsDialog(category)}> Manage Documents </Button> </CardFooter> </Card> ))}
         </div>
       </div>
     </div>
-
-    {isProjectDocsDialogOpen && selectedDocCategory && currentUser && currentPhase && project && (
-      <ProjectDocumentsDialog
-        isOpen={isProjectDocsDialogOpen}
-        onClose={() => { setIsProjectDocsDialogOpen(false); setSelectedDocCategory(null); }}
-        project={project}
-        phaseId={currentPhase.id}
-        category={selectedDocCategory}
-        currentUser={currentUser}
-      />
-    )}
-
-    {taskToEdit && project && (
-        <EditTaskDialog
-            isOpen={isEditTaskDialogOpen}
-            onClose={() => { setIsEditTaskDialogOpen(false); setTaskToEdit(null); }}
-            task={taskToEdit}
-            project={project}
-            allSystemUsers={allSystemUsers}
-            onTaskUpdated={handleTaskUpdated}
-        />
-    )}
-
-    {taskForComments && currentUser && (
-      <TaskCommentsDialog
-        isOpen={isCommentsDialogOpen}
-        onClose={() => {
-          setIsCommentsDialogOpen(false);
-          setTaskForComments(null);
-        }}
-        task={taskForComments}
-        currentUser={currentUser}
-      />
-    )}
-
-    {columnToDeleteId && (
-        <AlertDialog open={isDeleteColumnConfirmOpen} onOpenChange={setIsDeleteColumnConfirmOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Are you sure you want to delete this column?</AlertDialogTitle>
-                    <AlertDialogDescInternal>
-                        This action cannot be undone. Deleting a column is only allowed if it contains no tasks for this phase.
-                    </AlertDialogDescInternal>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => setColumnToDeleteId(null)} disabled={isDeletingColumn}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleConfirmDeleteColumn} disabled={isDeletingColumn} className="bg-destructive hover:bg-destructive/90">
-                        {isDeletingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Delete Column
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-    )}
-
-    {taskToDelete && (
-        <AlertDialog open={isDeleteTaskConfirmOpen} onOpenChange={setIsDeleteTaskConfirmOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Are you sure you want to delete this task?</AlertDialogTitle>
-                    <AlertDialogDescInternal>
-                        This action will permanently delete the task: <span className="font-semibold">{taskToDelete.title}</span>.
-                    </AlertDialogDescInternal>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => setTaskToDelete(null)} disabled={isDeletingTask}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleConfirmDeleteTask} disabled={isDeletingTask} className="bg-destructive hover:bg-destructive/90">
-                        {isDeletingTask && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Delete Task
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-    )}
+    {isProjectDocsDialogOpen && selectedDocCategory && currentUser && currentPhase && project && ( <ProjectDocumentsDialog isOpen={isProjectDocsDialogOpen} onClose={() => { setIsProjectDocsDialogOpen(false); setSelectedDocCategory(null); }} project={project} phaseId={currentPhase.id} category={selectedDocCategory} currentUser={currentUser} /> )}
+    {taskToEdit && project && ( <EditTaskDialog isOpen={isEditTaskDialogOpen} onClose={() => { setIsEditTaskDialogOpen(false); setTaskToEdit(null); }} task={taskToEdit} project={project} allSystemUsers={allSystemUsers} onTaskUpdated={handleTaskUpdated} /> )}
+    {taskForComments && currentUser && ( <TaskCommentsDialog isOpen={isCommentsDialogOpen} onClose={() => { setIsCommentsDialogOpen(false); setTaskForComments(null); }} task={taskForComments} currentUser={currentUser} /> )}
+    {columnToDeleteId && ( <AlertDialog open={isDeleteColumnConfirmOpen} onOpenChange={setIsDeleteColumnConfirmOpen}> <AlertDialogContent> <AlertDialogHeader> <AlertDialogTitle>Delete this column?</AlertDialogTitle> <AlertDialogDescInternal> Cannot be undone. Only allowed if no tasks for this phase are in it. </AlertDialogDescInternal> </AlertDialogHeader> <AlertDialogFooter> <AlertDialogCancel onClick={() => setColumnToDeleteId(null)} disabled={isDeletingColumn}>Cancel</AlertDialogCancel> <AlertDialogAction onClick={handleConfirmDeleteColumn} disabled={isDeletingColumn} className="bg-destructive hover:bg-destructive/90"> {isDeletingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Delete Column </AlertDialogAction> </AlertDialogFooter> </AlertDialogContent> </AlertDialog> )}
+    {taskToDelete && ( <AlertDialog open={isDeleteTaskConfirmOpen} onOpenChange={setIsDeleteTaskConfirmOpen}> <AlertDialogContent> <AlertDialogHeader> <AlertDialogTitle>Delete this task?</AlertDialogTitle> <AlertDialogDescInternal> Permanently delete task: <span className="font-semibold">{taskToDelete.title}</span>. </AlertDialogDescInternal> </AlertDialogHeader> <AlertDialogFooter> <AlertDialogCancel onClick={() => setTaskToDelete(null)} disabled={isDeletingTask}>Cancel</AlertDialogCancel> <AlertDialogAction onClick={handleConfirmDeleteTask} disabled={isDeletingTask} className="bg-destructive hover:bg-destructive/90"> {isDeletingTask && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Delete Task </AlertDialogAction> </AlertDialogFooter> </AlertDialogContent> </AlertDialog> )}
     </TooltipProvider>
   );
 }
