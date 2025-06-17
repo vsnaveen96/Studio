@@ -124,10 +124,9 @@ export function ProjectDocumentsDialog({
   useEffect(() => {
     if (isOpen) {
       fetchDocs();
-      resetFormFields(); // This will set isFormDirty to false
+      resetFormFields();
       setEditorFullScreen(false);
     } else {
-      // Clean up other states when dialog is fully closed by parent
       setDocuments([]);
       setDocToDelete(null);
       setIsDeleteConfirmOpen(false);
@@ -159,7 +158,7 @@ export function ProjectDocumentsDialog({
     try {
       await addProjectDocumentToFirestore(project.id, phaseId, category.id, docPayload);
       toast({ title: "Document Added", description: `${newDocumentName.trim()} added successfully.` });
-      resetFormFields(); // This sets isFormDirty to false
+      resetFormFields();
       fetchDocs();
       if (editorFullScreen) {
         setEditorFullScreen(false);
@@ -223,23 +222,26 @@ export function ProjectDocumentsDialog({
         open={isOpen}
         onOpenChange={(openStatus) => {
           if (!openStatus) {
+            // Allow explicit close (X or Cancel) regardless of dirty state
             internalOnClose();
           }
+          // For outside clicks/Escape, onInteractOutside/onEscapeKeyDown will handle it
         }}
       >
         <DialogContent
           className={cn(
-            "flex flex-col",
+            "flex flex-col", // Base for dialog layout
             editorFullScreen
-              ? "fixed inset-0 !w-full !h-full !max-w-none !max-h-none !p-0 rounded-none border-none z-[100] !left-0 !top-0 !transform-none dialog-content-fullscreen"
+              ? "fixed inset-0 !w-full !h-full !max-w-none !max-h-none !p-0 rounded-none border-none z-[100] !left-0 !top-0 !transform-none"
               : "p-0 sm:max-w-2xl max-h-[85vh] overflow-hidden"
           )}
+          showCloseButton={!editorFullScreen} // Conditionally show the 'X' button
           onInteractOutside={(event) => {
             if (isFormDirty && !editorFullScreen && !isSubmittingDoc) {
               event.preventDefault();
               toast({
                 title: "Unsaved Changes",
-                description: "Click 'Cancel' or the 'X' button to discard changes and close, or save your document.",
+                description: "You have unsaved content. Click 'Cancel' or 'X' to discard, or 'Add Document' to save.",
               });
             }
           }}
@@ -251,9 +253,10 @@ export function ProjectDocumentsDialog({
               event.preventDefault();
               toast({
                 title: "Unsaved Changes",
-                description: "Click 'Cancel' or the 'X' button to discard changes and close, or save your document.",
+                description: "You have unsaved content. Click 'Cancel' or 'X' to discard, or 'Add Document' to save.",
               });
             }
+            // If not dirty and not full screen, default escape (closing dialog) is fine
           }}
         >
           {!editorFullScreen && (

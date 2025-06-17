@@ -143,7 +143,9 @@
   @apply line-through text-muted-foreground;
 }
 
-/* Hide default dialog close button when editor is full screen */
+/* Hide default dialog close button when editor is full screen - Not using this approach anymore */
+/*
 .dialog-content-fullscreen button[aria-label="Close"] {
   display: none !important;
 }
+*/
