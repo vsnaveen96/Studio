@@ -6,24 +6,29 @@ import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { Button } from "@/components/ui/button";
-import { Bold, Italic, List, ListOrdered, ListChecks } from "lucide-react";
+import { Bold, Italic, List, ListOrdered, ListChecks, Maximize, Minimize } from "lucide-react"; // Added Maximize, Minimize
 import { cn } from "@/lib/utils";
-import React, { useEffect } from "react"; // Import useEffect
+import React, { useEffect } from "react";
 
 interface RichTextEditorProps {
   content: Content;
   onChange: (richText: string) => void;
   editable?: boolean;
   className?: string;
+  isFullScreen?: boolean;
+  onToggleFullScreen?: () => void;
 }
 
-const EditorToolbar = ({ editor }: { editor: any | null }) => {
-  if (!editor) {
+const EditorToolbar = ({ editor, isFullScreen, onToggleFullScreen, editable }: { editor: any | null, isFullScreen?: boolean, onToggleFullScreen?: () => void, editable?: boolean }) => {
+  if (!editor || !editable) { // Only show toolbar if editable
     return null;
   }
 
   return (
-    <div className="flex flex-wrap gap-1 border border-input rounded-t-md p-2 bg-muted">
+    <div className={cn(
+      "flex flex-wrap gap-1 border-b border-input p-2 bg-muted",
+      isFullScreen ? "rounded-none" : "rounded-t-md" // No top rounding in fullscreen for editor content border
+    )}>
       <Button
         type="button"
         onClick={() => editor.chain().focus().toggleBold().run()}
@@ -69,11 +74,30 @@ const EditorToolbar = ({ editor }: { editor: any | null }) => {
       >
         <ListChecks className="h-4 w-4" />
       </Button>
+      {onToggleFullScreen && ( // Only show if handler is provided
+        <Button
+          type="button"
+          onClick={onToggleFullScreen}
+          variant="outline"
+          size="sm"
+          title={isFullScreen ? "Exit Full Screen" : "Full Screen"}
+          className="ml-auto"
+        >
+          {isFullScreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+        </Button>
+      )}
     </div>
   );
 };
 
-export function RichTextEditor({ content, onChange, editable = true, className }: RichTextEditorProps) {
+export function RichTextEditor({
+  content,
+  onChange,
+  editable = true,
+  className,
+  isFullScreen = false,
+  onToggleFullScreen
+}: RichTextEditorProps) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -86,7 +110,7 @@ export function RichTextEditor({ content, onChange, editable = true, className }
         nested: true,
       }),
     ],
-    content: content, // Initial content set here
+    content: content,
     editable: editable,
     onUpdate: ({ editor: currentEditor }) => {
       onChange(currentEditor.getHTML());
@@ -95,42 +119,39 @@ export function RichTextEditor({ content, onChange, editable = true, className }
       attributes: {
         class: cn(
           "prose prose-sm sm:prose-base max-w-none focus:outline-none",
-          "min-h-[150px] p-2 border-x border-b border-input rounded-b-md bg-background text-sm",
-          !editable && "ProseMirror-readonly", // This class might need specific styling if not handled by default
+          "bg-background text-sm",
+          !editable && "ProseMirror-readonly p-2", // Add padding if readonly and no toolbar
+           // Dynamic classes based on editable and fullscreen
+          editable && (isFullScreen ? "flex-1 p-2 overflow-y-auto min-h-0" : "min-h-[150px] p-2 border-x border-b border-input rounded-b-md"),
           className
         ),
       },
     },
   });
 
-  // Effect to sync external content changes to the editor's internal state
   useEffect(() => {
-    if (!editor) {
-      return;
-    }
-    // Only update if the external content is different from the editor's current HTML
-    // This prevents re-setting the content unnecessarily, which can cause cursor jumps or loops.
+    if (!editor) return;
     if (content !== editor.getHTML()) {
-      // The second argument `false` for `setContent` means it should not trigger the `onUpdate` callback.
       editor.commands.setContent(content, false);
     }
-  }, [content, editor]); // Rerun this effect if the `content` prop or `editor` instance changes
+  }, [content, editor]);
 
-  // Effect to update the editor's editable status if the prop changes
   useEffect(() => {
-    if (!editor) {
-      return;
-    }
+    if (!editor) return;
     if (editor.isEditable !== editable) {
       editor.setEditable(editable);
     }
-  }, [editable, editor]); // Rerun this effect if the `editable` prop or `editor` instance changes
-
+  }, [editable, editor]);
 
   return (
-    <div>
-      {editable && <EditorToolbar editor={editor} />}
+    <div className={cn(
+      "flex flex-col",
+      isFullScreen && editable && "h-full" // Ensure container takes full height in fullscreen editable mode
+    )}>
+      <EditorToolbar editor={editor} isFullScreen={isFullScreen} onToggleFullScreen={onToggleFullScreen} editable={editable} />
       <EditorContent editor={editor} />
     </div>
   );
 }
+
+    

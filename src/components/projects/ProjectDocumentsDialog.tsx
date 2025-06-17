@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Textarea } from "@/components/ui/textarea"; // Keep for description
 import { useToast } from "@/hooks/use-toast";
 import {
   addProjectDocumentToFirestore,
@@ -21,7 +21,7 @@ import {
   getProjectDocumentsFromFirestore,
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
-import { Loader2, FileText, Trash2, FilePlus2 } from "lucide-react";
+import { Loader2, FileText, Trash2, FilePlus2, Maximize, Minimize } from "lucide-react"; // Added Maximize, Minimize
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -68,7 +68,7 @@ export function ProjectDocumentsDialog({
 
   const [newDocumentName, setNewDocumentName] = useState("");
   const [newDocumentDescription, setNewDocumentDescription] = useState("");
-  const [newDocumentTextContent, setNewDocumentTextContent] = useState("");
+  const [newDocumentTextContent, setNewDocumentTextContent] = useState("<p></p>"); // Default for Tiptap
 
   const [isSubmittingDoc, setIsSubmittingDoc] = useState(false);
   const { toast } = useToast();
@@ -80,7 +80,7 @@ export function ProjectDocumentsDialog({
   const [viewingDocContent, setViewingDocContent] = useState<string | null>(null);
   const [viewingDocTitle, setViewingDocTitle] = useState<string | null>(null);
   const [isViewDocContentDialogOpen, setIsViewDocContentDialogOpen] = useState(false);
-
+  const [editorFullScreen, setEditorFullScreen] = useState(false);
 
   const fetchDocs = async () => {
     if (!project || !phaseId || !category) return;
@@ -105,7 +105,8 @@ export function ProjectDocumentsDialog({
     if (isOpen) {
       fetchDocs();
     } else {
-      setDocuments([]); 
+      setDocuments([]);
+      setEditorFullScreen(false); // Reset fullscreen on close
     }
   }, [isOpen, project?.id, phaseId, category?.id]);
 
@@ -122,7 +123,7 @@ export function ProjectDocumentsDialog({
     const docPayload = {
       fileName: newDocumentName.trim(),
       description: newDocumentDescription.trim() || null,
-      textContent: newDocumentTextContent.trim() || null,
+      textContent: newDocumentTextContent.trim() || "<p></p>",
       uploadedBy: currentUser.id,
       uploadedByName: currentUser.name,
     };
@@ -132,8 +133,8 @@ export function ProjectDocumentsDialog({
       toast({ title: "Document Added", description: `${newDocumentName.trim()} added successfully.` });
       setNewDocumentName("");
       setNewDocumentDescription("");
-      setNewDocumentTextContent("<p></p>"); // Reset editor content to an empty paragraph for Tiptap
-      fetchDocs(); 
+      setNewDocumentTextContent("<p></p>");
+      fetchDocs();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Could not add document.", variant: "destructive" });
     } finally {
@@ -152,7 +153,7 @@ export function ProjectDocumentsDialog({
     try {
       await deleteProjectDocumentFromFirestore(project.id, docToDelete.phaseId, category.id, docToDelete.id);
       toast({ title: "Document Deleted", description: `${docToDelete.fileName} has been removed.` });
-      fetchDocs(); 
+      fetchDocs();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Failed to delete document.", variant: "destructive" });
     } finally {
@@ -168,12 +169,17 @@ export function ProjectDocumentsDialog({
     setIsViewDocContentDialogOpen(true);
   };
 
+  const toggleEditorFullScreen = () => {
+    setEditorFullScreen(prev => !prev);
+  };
+
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
 
   const resetFormAndClose = () => {
     setNewDocumentName("");
     setNewDocumentDescription("");
     setNewDocumentTextContent("<p></p>");
+    setEditorFullScreen(false);
     onClose();
   };
 
@@ -184,24 +190,31 @@ export function ProjectDocumentsDialog({
           resetFormAndClose();
         }
       }}>
-        <DialogContent className="flex flex-col max-h-[85vh] p-0 sm:max-w-2xl overflow-hidden">
-          <DialogHeader className="shrink-0 p-6 pb-4 border-b">
-            <DialogTitle>
-              {category.title} for: {project.name}
-              {project.phases?.find(p => p.id === phaseId) && ` (Phase: ${project.phases.find(p => p.id === phaseId)!.name})`}
-            </DialogTitle>
-            <DialogDescription>
-              {category.description}
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className={cn(
+          "flex flex-col p-0 sm:max-w-2xl",
+          editorFullScreen ? "fixed inset-0 w-screen h-screen max-w-full max-h-full rounded-none border-none z-[100]" : "max-h-[85vh]"
+        )}>
+          {!editorFullScreen && (
+            <DialogHeader className="shrink-0 p-6 pb-4 border-b">
+              <DialogTitle>
+                {category.title} for: {project.name}
+                {project.phases?.find(p => p.id === phaseId) && ` (Phase: ${project.phases.find(p => p.id === phaseId)!.name})`}
+              </DialogTitle>
+              <DialogDescription>
+                {category.description}
+              </DialogDescription>
+            </DialogHeader>
+          )}
 
-          <ScrollArea className="flex-1 min-h-0">
-            <div className="p-6 space-y-6">
+          <div className={cn("flex-1 min-h-0", editorFullScreen ? "overflow-hidden" : "overflow-y-auto")}>
+            <div className={cn(editorFullScreen ? "h-full flex flex-col" : "p-6 space-y-6")}>
               {canManageDocs && (
-                <div className="p-4 border rounded-md bg-muted/30 space-y-3">
-                  <h3 className="text-lg font-semibold flex items-center">
-                    <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
-                  </h3>
+                <div className={cn("p-4 border rounded-md bg-muted/30 space-y-3", editorFullScreen && "flex-1 flex flex-col min-h-0")}>
+                  {!editorFullScreen && (
+                    <h3 className="text-lg font-semibold flex items-center">
+                      <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
+                    </h3>
+                  )}
                   <div className="space-y-1.5">
                     <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>
                     <Input
@@ -212,88 +225,108 @@ export function ProjectDocumentsDialog({
                       disabled={isSubmittingDoc}
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
-                    <Textarea
-                      id="newDocDescriptionDialog"
-                      value={newDocumentDescription}
-                      onChange={(e) => setNewDocumentDescription(e.target.value)}
-                      placeholder="Briefly describe the document..."
-                      rows={2}
-                      disabled={isSubmittingDoc}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
+                  {!editorFullScreen && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
+                      <Textarea
+                        id="newDocDescriptionDialog"
+                        value={newDocumentDescription}
+                        onChange={(e) => setNewDocumentDescription(e.target.value)}
+                        placeholder="Briefly describe the document..."
+                        rows={2}
+                        disabled={isSubmittingDoc}
+                      />
+                    </div>
+                  )}
+                  <div className={cn("space-y-1.5", editorFullScreen && "flex-1 flex flex-col min-h-0")}>
                     <Label htmlFor="newDocTextContentDialog">Text Content</Label>
                     <RichTextEditor
                         content={newDocumentTextContent || "<p></p>"}
                         onChange={setNewDocumentTextContent}
                         editable={!isSubmittingDoc}
+                        isFullScreen={editorFullScreen}
+                        onToggleFullScreen={toggleEditorFullScreen}
+                        className={editorFullScreen ? "flex-1 min-h-0" : ""} // Allow editor to grow in fullscreen
                     />
                   </div>
-                  <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
-                    {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    {isSubmittingDoc ? "Adding..." : "Add Document"}
-                  </Button>
+                  {!editorFullScreen && (
+                    <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
+                      {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {isSubmittingDoc ? "Adding..." : "Add Document"}
+                    </Button>
+                  )}
                 </div>
               )}
 
-              <div className="mt-4">
-                <h3 className="text-lg font-semibold mb-2">Existing Documents</h3>
-                <div className="space-y-3"> {/* Removed max-h and overflow-y-auto here */}
-                  {isLoadingDocs ? (
-                    <div className="flex justify-center items-center py-10">
-                      <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                    </div>
-                  ) : documents.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-4">
-                      No documents found in this category for this phase.
-                    </p>
-                  ) : (
-                    documents.map((doc) => (
-                      <div key={doc.id} className="p-3 rounded-md border bg-card flex flex-col gap-2 hover:shadow-sm transition-shadow">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-start gap-3 flex-grow min-w-0">
-                            <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
-                            <div className="flex-grow min-w-0">
-                              <span
-                                className="text-sm font-medium text-foreground break-all cursor-pointer hover:underline"
-                                title={doc.fileName}
-                                onClick={() => handleViewDocumentContent(doc)}
-                              >
-                                {doc.fileName}
-                              </span>
-                              {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
-                              <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
-                                <Avatar className="h-5 w-5">
-                                  <AvatarImage src={undefined} alt={doc.uploadedByName} />
-                                  <AvatarFallback className="text-xs">{doc.uploadedByName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
-                                </Avatar>
-                                <span>{doc.uploadedByName} &bull; {doc.uploadedAt ? format(new Date(doc.uploadedAt), "PP") : 'N/A'}</span>
+              {!editorFullScreen && (
+                <div className="mt-4">
+                  <h3 className="text-lg font-semibold mb-2">Existing Documents</h3>
+                  <div className="space-y-3">
+                    {isLoadingDocs ? (
+                      <div className="flex justify-center items-center py-10">
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                      </div>
+                    ) : documents.length === 0 ? (
+                      <p className="text-sm text-muted-foreground text-center py-4">
+                        No documents found in this category for this phase.
+                      </p>
+                    ) : (
+                      documents.map((doc) => (
+                        <div key={doc.id} className="p-3 rounded-md border bg-card flex flex-col gap-2 hover:shadow-sm transition-shadow">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-3 flex-grow min-w-0">
+                              <FileText className="h-6 w-6 mt-1 text-primary shrink-0" />
+                              <div className="flex-grow min-w-0">
+                                <span
+                                  className="text-sm font-medium text-foreground break-all cursor-pointer hover:underline"
+                                  title={doc.fileName}
+                                  onClick={() => handleViewDocumentContent(doc)}
+                                >
+                                  {doc.fileName}
+                                </span>
+                                {doc.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{doc.description}</p>}
+                                <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
+                                  <Avatar className="h-5 w-5">
+                                    <AvatarImage src={undefined} alt={doc.uploadedByName} />
+                                    <AvatarFallback className="text-xs">{doc.uploadedByName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
+                                  </Avatar>
+                                  <span>{doc.uploadedByName} &bull; {doc.uploadedAt ? format(new Date(doc.uploadedAt), "PP") : 'N/A'}</span>
+                                </div>
                               </div>
                             </div>
+                            {canManageDocs && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document">
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            )}
                           </div>
-                          {canManageDocs && (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document">
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          )}
                         </div>
-                      </div>
-                    ))
-                  )}
+                      ))
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
-          </ScrollArea>
-
-          <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-            <Button variant="outline" onClick={resetFormAndClose}>
-              Close
-            </Button>
-          </DialogFooter>
+          </div>
+          
+          {!editorFullScreen && (
+            <DialogFooter className="shrink-0 p-6 pt-4 border-t">
+              <Button variant="outline" onClick={resetFormAndClose}>
+                Close
+              </Button>
+            </DialogFooter>
+          )}
+           {editorFullScreen && canManageDocs && (
+            <div className="shrink-0 p-4 border-t bg-background flex justify-end gap-2">
+              <Button variant="outline" onClick={toggleEditorFullScreen}>Exit Full Screen</Button>
+              <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
+                {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {isSubmittingDoc ? "Adding..." : "Add Document"}
+              </Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -342,3 +375,5 @@ export function ProjectDocumentsDialog({
     </>
   );
 }
+
+    
