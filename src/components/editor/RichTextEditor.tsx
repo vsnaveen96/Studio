@@ -6,7 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { Button } from "@/components/ui/button";
-import { Bold, Italic, List, ListOrdered, ListChecks, Maximize, Minimize } from "lucide-react"; // Added Maximize, Minimize
+import { Bold, Italic, List, ListOrdered, ListChecks, Maximize, Minimize } from "lucide-react"; 
 import { cn } from "@/lib/utils";
 import React, { useEffect } from "react";
 
@@ -20,14 +20,14 @@ interface RichTextEditorProps {
 }
 
 const EditorToolbar = ({ editor, isFullScreen, onToggleFullScreen, editable }: { editor: any | null, isFullScreen?: boolean, onToggleFullScreen?: () => void, editable?: boolean }) => {
-  if (!editor || !editable) { // Only show toolbar if editable
+  if (!editor || !editable) { 
     return null;
   }
 
   return (
     <div className={cn(
-      "flex flex-wrap gap-1 border-b border-input p-2 bg-muted",
-      isFullScreen ? "rounded-none" : "rounded-t-md" // No top rounding in fullscreen for editor content border
+      "flex flex-wrap gap-1 border-b border-input p-2 bg-muted shrink-0", // Ensure toolbar doesn't grow
+      isFullScreen ? "rounded-none" : "rounded-t-md"
     )}>
       <Button
         type="button"
@@ -74,7 +74,7 @@ const EditorToolbar = ({ editor, isFullScreen, onToggleFullScreen, editable }: {
       >
         <ListChecks className="h-4 w-4" />
       </Button>
-      {onToggleFullScreen && ( // Only show if handler is provided
+      {onToggleFullScreen && ( 
         <Button
           type="button"
           onClick={onToggleFullScreen}
@@ -120,10 +120,11 @@ export function RichTextEditor({
         class: cn(
           "prose prose-sm sm:prose-base max-w-none focus:outline-none",
           "bg-background text-sm",
-          !editable && "ProseMirror-readonly p-2", // Add padding if readonly and no toolbar
-           // Dynamic classes based on editable and fullscreen
-          editable && (isFullScreen ? "flex-1 p-2 overflow-y-auto min-h-0" : "min-h-[150px] p-2 border-x border-b border-input rounded-b-md"),
-          className
+          !editable && "ProseMirror-readonly p-2",
+           // Apply flex-1, min-h-0, and overflow-y-auto only when editable and fullscreen for the content area
+          editable && isFullScreen ? "flex-1 p-2 overflow-y-auto min-h-0" : 
+          editable ? "min-h-[150px] p-2 border-x border-b border-input rounded-b-md" : "",
+          className 
         ),
       },
     },
@@ -145,13 +146,14 @@ export function RichTextEditor({
 
   return (
     <div className={cn(
-      "flex flex-col",
-      isFullScreen && editable && "h-full" // Ensure container takes full height in fullscreen editable mode
+      "flex flex-col", // Always a flex column
+      isFullScreen && editable && "h-full" // Takes full height if fullscreen and editable
     )}>
       <EditorToolbar editor={editor} isFullScreen={isFullScreen} onToggleFullScreen={onToggleFullScreen} editable={editable} />
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} className={cn(isFullScreen && editable && "flex-1 min-h-0")} />
     </div>
   );
 }
 
+    
     

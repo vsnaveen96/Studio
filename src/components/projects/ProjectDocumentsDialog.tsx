@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea"; // Keep for description
+import { Textarea } from "@/components/ui/textarea"; 
 import { useToast } from "@/hooks/use-toast";
 import {
   addProjectDocumentToFirestore,
@@ -21,7 +21,7 @@ import {
   getProjectDocumentsFromFirestore,
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
-import { Loader2, FileText, Trash2, FilePlus2, Maximize, Minimize } from "lucide-react"; // Added Maximize, Minimize
+import { Loader2, FileText, Trash2, FilePlus2, Maximize, Minimize } from "lucide-react"; 
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -68,7 +68,7 @@ export function ProjectDocumentsDialog({
 
   const [newDocumentName, setNewDocumentName] = useState("");
   const [newDocumentDescription, setNewDocumentDescription] = useState("");
-  const [newDocumentTextContent, setNewDocumentTextContent] = useState("<p></p>"); // Default for Tiptap
+  const [newDocumentTextContent, setNewDocumentTextContent] = useState("<p></p>"); 
 
   const [isSubmittingDoc, setIsSubmittingDoc] = useState(false);
   const { toast } = useToast();
@@ -106,7 +106,7 @@ export function ProjectDocumentsDialog({
       fetchDocs();
     } else {
       setDocuments([]);
-      setEditorFullScreen(false); // Reset fullscreen on close
+      setEditorFullScreen(false); 
     }
   }, [isOpen, project?.id, phaseId, category?.id]);
 
@@ -120,7 +120,7 @@ export function ProjectDocumentsDialog({
       return;
     }
     setIsSubmittingDoc(true);
-    const docPayload = {
+    const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'phaseId' | 'categoryId'| 'uploadedAt'>> & Pick<ProjectDocument, 'fileName' | 'uploadedBy' | 'uploadedByName'> = {
       fileName: newDocumentName.trim(),
       description: newDocumentDescription.trim() || null,
       textContent: newDocumentTextContent.trim() || "<p></p>",
@@ -206,10 +206,15 @@ export function ProjectDocumentsDialog({
             </DialogHeader>
           )}
 
-          <div className={cn("flex-1 min-h-0", editorFullScreen ? "overflow-hidden" : "overflow-y-auto")}>
+          <div className={cn(
+            "flex-1 min-h-0",
+            editorFullScreen ? "flex flex-col overflow-hidden" : "overflow-y-auto" // Main content area
+          )}>
             <div className={cn(editorFullScreen ? "h-full flex flex-col" : "p-6 space-y-6")}>
               {canManageDocs && (
-                <div className={cn("p-4 border rounded-md bg-muted/30 space-y-3", editorFullScreen && "flex-1 flex flex-col min-h-0")}>
+                <div className={cn(
+                  editorFullScreen ? "flex-1 flex flex-col min-h-0" : "p-4 border rounded-md bg-muted/30 space-y-3"
+                )}>
                   {!editorFullScreen && (
                     <h3 className="text-lg font-semibold flex items-center">
                       <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
@@ -223,6 +228,7 @@ export function ProjectDocumentsDialog({
                       onChange={(e) => setNewDocumentName(e.target.value)}
                       placeholder="e.g., Q1 Project Proposal"
                       disabled={isSubmittingDoc}
+                      className={editorFullScreen ? "shrink-0" : ""}
                     />
                   </div>
                   {!editorFullScreen && (
@@ -238,15 +244,18 @@ export function ProjectDocumentsDialog({
                       />
                     </div>
                   )}
-                  <div className={cn("space-y-1.5", editorFullScreen && "flex-1 flex flex-col min-h-0")}>
-                    <Label htmlFor="newDocTextContentDialog">Text Content</Label>
+                  <div className={cn(
+                    "space-y-1.5",
+                    editorFullScreen && "flex-1 flex flex-col min-h-0"
+                  )}>
+                    <Label htmlFor="newDocTextContentDialog" className={cn(editorFullScreen && "shrink-0")}>Text Content</Label>
                     <RichTextEditor
                         content={newDocumentTextContent || "<p></p>"}
                         onChange={setNewDocumentTextContent}
                         editable={!isSubmittingDoc}
                         isFullScreen={editorFullScreen}
                         onToggleFullScreen={toggleEditorFullScreen}
-                        className={editorFullScreen ? "flex-1 min-h-0" : ""} // Allow editor to grow in fullscreen
+                        className={editorFullScreen ? "flex-1 min-h-0" : ""}
                     />
                   </div>
                   {!editorFullScreen && (
@@ -375,5 +384,5 @@ export function ProjectDocumentsDialog({
     </>
   );
 }
-
+    
     
