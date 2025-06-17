@@ -10,7 +10,7 @@ import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
 import { TaskCommentsDialog } from "@/components/tasks/TaskCommentsDialog";
 import { ProjectDocumentsDialog } from "@/components/projects/ProjectDocumentsDialog";
 import { docCategoriesConfig, type DocCategory } from "@/config/documentCategories";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button"; // Added buttonVariants
 import Link from "next/link";
 import { ArrowLeft, FolderKanban, Users as UsersIconHost, Loader2, PlusCircle, AlertTriangle, Trash2, FileText, Users, UsersRound, ClipboardCheck, FileCheck2, Receipt, BookMarked, Layers, ChevronDown } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -396,7 +396,11 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
                 </div>
             </div>
             <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center w-full sm:w-auto">
-              {canManageCurrentPhase && ( <AlertDialog open={isAddColumnDialogOpen} onOpenChange={setIsAddColumnDialogOpen}> <AlertDialogTrigger asChild> <Button variant="outline" size="sm" className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> Add Column </Button> </AlertDialogTrigger> <AlertDialogContent> <AlertDialogHeader> <AlertDialogTitle>Add New Column</AlertDialogTitle> <AlertDialogDescInternal> Enter a name for the new Kanban column for this phase. </AlertDialogDescInternal> </AlertDialogHeader> <div className="py-2"> <Label htmlFor="new-column-name" className="sr-only">New Column Name</Label> <Input id="new-column-name" value={newColumnName} onChange={(e) => setNewColumnName(e.target.value)} placeholder="e.g., Review" disabled={isSavingColumn} /> </div> <AlertDialogFooter> <AlertDialogCancel onClick={() => setNewColumnName("")} disabled={isSavingColumn}>Cancel</AlertDialogCancel> <AlertDialogAction onClick={handleAddNewColumn} disabled={isSavingColumn || !newColumnName.trim()}> {isSavingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Add Column </AlertDialogAction> </AlertDialogFooter> </AlertDialogContent> </AlertDialog> )}
+              {canManageCurrentPhase && ( <AlertDialog open={isAddColumnDialogOpen} onOpenChange={setIsAddColumnDialogOpen}> <AlertDialogTrigger asChild> 
+                <button className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full sm:w-auto")}> 
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add Column 
+                </button> 
+              </AlertDialogTrigger> <AlertDialogContent> <AlertDialogHeader> <AlertDialogTitle>Add New Column</AlertDialogTitle> <AlertDialogDescInternal> Enter a name for the new Kanban column for this phase. </AlertDialogDescInternal> </AlertDialogHeader> <div className="py-2"> <Label htmlFor="new-column-name" className="sr-only">New Column Name</Label> <Input id="new-column-name" value={newColumnName} onChange={(e) => setNewColumnName(e.target.value)} placeholder="e.g., Review" disabled={isSavingColumn} /> </div> <AlertDialogFooter> <AlertDialogCancel onClick={() => setNewColumnName("")} disabled={isSavingColumn}>Cancel</AlertDialogCancel> <AlertDialogAction onClick={handleAddNewColumn} disabled={isSavingColumn || !newColumnName.trim()}> {isSavingColumn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Add Column </AlertDialogAction> </AlertDialogFooter> </AlertDialogContent> </AlertDialog> )}
               {canManageCurrentPhase && project && currentPhase && currentPhase.id && ( <CreateTaskDialog project={project} onTaskCreated={() => {}} currentPhaseId={currentPhase.id} /> )}
             </div>
         </div>
@@ -418,3 +422,5 @@ export default function ProjectPhasePage({ params: paramsPromise }: { params: Pr
     </TooltipProvider>
   );
 }
+
+    
