@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useRef, type ChangeEvent } from "react";
@@ -13,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea"; // Added import
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import {
   addProjectDocumentToFirestore,
@@ -21,7 +20,7 @@ import {
   getProjectDocumentsFromFirestore,
 } from "@/lib/mock-data";
 import type { Project, User, ProjectDocument } from "@/types";
-import { Loader2, FileText, Trash2, FilePlus2, Maximize, Minimize } from "lucide-react";
+import { Loader2, FileText, Trash2, FilePlus2, Download, Eye } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import Image from "next/image";
@@ -81,7 +80,9 @@ export function ProjectDocumentsDialog({
   const [viewingDocContent, setViewingDocContent] = useState<string | null>(null);
   const [viewingDocTitle, setViewingDocTitle] = useState<string | null>(null);
   const [isViewDocContentDialogOpen, setIsViewDocContentDialogOpen] = useState(false);
+
   const [editorFullScreen, setEditorFullScreen] = useState(false);
+  const [isFormDirty, setIsFormDirty] = useState(false);
 
   const fetchDocs = async () => {
     if (!project || !phaseId || !category) return;
@@ -102,17 +103,31 @@ export function ProjectDocumentsDialog({
     }
   };
 
+  const resetFormFields = () => {
+    setNewDocumentName("");
+    setNewDocumentDescription("");
+    setNewDocumentTextContent("<p></p>");
+    setIsFormDirty(false);
+  };
+
   useEffect(() => {
     if (isOpen) {
       fetchDocs();
-    } else {
-      setDocuments([]);
-      setNewDocumentName("");
-      setNewDocumentDescription("");
-      setNewDocumentTextContent("<p></p>");
+      resetFormFields(); // Reset form when dialog opens
       setEditorFullScreen(false);
+    } else {
+      // Full reset when dialog is truly closed by parent
+      setDocuments([]);
+      resetFormFields();
+      setEditorFullScreen(false);
+      setDocToDelete(null);
+      setIsDeleteConfirmOpen(false);
+      setViewingDocContent(null);
+      setViewingDocTitle(null);
+      setIsViewDocContentDialogOpen(false);
     }
-  }, [isOpen, project?.id, phaseId, category?.id]);
+  }, [isOpen, project?.id, phaseId, category?.id]); // Only refetch docs if these key identifiers change while open
+
 
   const handleAddDocument = async () => {
     if (!newDocumentName.trim()) {
@@ -124,7 +139,7 @@ export function ProjectDocumentsDialog({
       return;
     }
     setIsSubmittingDoc(true);
-    const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'phaseId' | 'categoryId'| 'uploadedAt' | 'imageFileName' | 'imageStoragePath' | 'imageDownloadURL' | 'fileType' | 'fileSize'>> & Pick<ProjectDocument, 'fileName' | 'uploadedBy' | 'uploadedByName' | 'textContent'> = {
+    const docPayload: Partial<Omit<ProjectDocument, 'id' | 'projectId' | 'phaseId' | 'categoryId'| 'uploadedAt'>> & Pick<ProjectDocument, 'fileName' | 'uploadedBy' | 'uploadedByName' | 'textContent'> = {
       fileName: newDocumentName.trim(),
       description: newDocumentDescription.trim() || null,
       textContent: newDocumentTextContent.trim() || "<p></p>",
@@ -135,11 +150,9 @@ export function ProjectDocumentsDialog({
     try {
       await addProjectDocumentToFirestore(project.id, phaseId, category.id, docPayload);
       toast({ title: "Document Added", description: `${newDocumentName.trim()} added successfully.` });
-      setNewDocumentName("");
-      setNewDocumentDescription("");
-      setNewDocumentTextContent("<p></p>");
+      resetFormFields();
       fetchDocs();
-      if (editorFullScreen) { 
+      if (editorFullScreen) {
         setEditorFullScreen(false);
       }
     } catch (error: any) {
@@ -182,32 +195,83 @@ export function ProjectDocumentsDialog({
 
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
 
-  const resetFormAndCloseDialog = () => {
-    setNewDocumentName("");
-    setNewDocumentDescription("");
-    setNewDocumentTextContent("<p></p>");
-    setEditorFullScreen(false);
-    setDocToDelete(null);
-    setIsDeleteConfirmOpen(false);
-    setViewingDocContent(null);
-    setViewingDocTitle(null);
-    setIsViewDocContentDialogOpen(false);
-    onClose();
+  const handleDialogCloseAttempt = () => {
+    if (isFormDirty && !editorFullScreen) {
+      toast({
+        title: "Unsaved Changes",
+        description: "You have unsaved changes. Please save or explicitly cancel.",
+      });
+      return false; // Indicate close should be prevented
+    }
+    if (editorFullScreen) {
+        toggleEditorFullScreen(); // If full screen, escape should exit full screen first
+        return false; // Prevent dialog closing
+    }
+    return true; // Allow close
   };
+
+  const handleOnOpenChange = (openStatus: boolean) => {
+    if (!openStatus) { // If dialog is attempting to close
+      if (handleDialogCloseAttempt()) {
+        onClose(); // Actually close (this resets all state via useEffect on isOpen)
+      }
+    } else {
+      // Dialog is opening, useEffect handles state reset
+    }
+  };
+
+
+  const handleInteractOutside = (event: Event) => {
+    if (isFormDirty && !editorFullScreen) {
+      event.preventDefault();
+      toast({
+        title: "Unsaved Changes",
+        description: "Click 'Cancel' or 'Add Document' to proceed.",
+      });
+    }
+    // If editor is full screen, onInteractOutside is less relevant
+    // as the dialog covers everything. Escape key is handled by onEscapeKeyDown.
+  };
+
+  const handleEscapeKeyDown = (event: Event) => {
+    if (editorFullScreen) {
+      event.preventDefault();
+      toggleEditorFullScreen();
+    } else if (isFormDirty) {
+      event.preventDefault();
+      toast({
+        title: "Unsaved Changes",
+        description: "Press Cancel, Add Document, or explicitly close the dialog.",
+      });
+    }
+    // If not dirty and not fullscreen, default escape behavior (closing dialog) is fine.
+  };
+
+  // Update isFormDirty whenever a form field changes
+  useEffect(() => {
+    if (!isOpen) return; // Only track dirtiness if dialog is open
+    const emptyTextContent = "<p></p>";
+    const dirty =
+      newDocumentName.trim() !== "" ||
+      newDocumentDescription.trim() !== "" ||
+      (newDocumentTextContent.trim() !== "" && newDocumentTextContent.trim() !== emptyTextContent) ;
+    setIsFormDirty(dirty);
+  }, [newDocumentName, newDocumentDescription, newDocumentTextContent, isOpen]);
+
 
   return (
     <>
-      <Dialog open={isOpen} onOpenChange={(open) => {
-        if (!open) {
-          resetFormAndCloseDialog();
-        }
-      }}>
-        <DialogContent className={cn(
-          "flex flex-col overflow-hidden",
-          editorFullScreen
-            ? "fixed inset-0 !w-full !h-full !max-w-none !max-h-none !p-0 rounded-none border-none z-[100] !left-0 !top-0 !transform-none dialog-content-fullscreen"
-            : "p-0 sm:max-w-2xl max-h-[85vh]"
-        )}>
+      <Dialog open={isOpen} onOpenChange={handleOnOpenChange}>
+        <DialogContent
+          className={cn(
+            "flex flex-col overflow-hidden", // Base styles
+            editorFullScreen
+              ? "fixed inset-0 !w-full !h-full !max-w-none !max-h-none !p-0 rounded-none border-none z-[100] !left-0 !top-0 !transform-none dialog-content-fullscreen"
+              : "p-0 sm:max-w-2xl max-h-[85vh]" // Styles when not fullscreen
+          )}
+          onInteractOutside={handleInteractOutside}
+          onEscapeKeyDown={handleEscapeKeyDown}
+        >
           {!editorFullScreen && (
             <DialogHeader className="shrink-0 p-6 pb-4 border-b">
               <DialogTitle>
@@ -219,51 +283,41 @@ export function ProjectDocumentsDialog({
               </DialogDescription>
             </DialogHeader>
           )}
-        
+
           <div className={cn(
-            "flex-1 flex flex-col min-h-0", // Ensures this div can be a proper flex child
-            editorFullScreen ? "overflow-hidden" : "overflow-y-auto" // Scroll only when not full screen
+            "flex-1 flex flex-col min-h-0",
+            editorFullScreen ? "overflow-hidden" : "overflow-y-auto"
           )}>
-            {/* This div is for the "Add New Document" form section and list, OR the full-screen editor */}
             <div className={cn(
-               editorFullScreen ? "flex-1 flex flex-col min-h-0" : "p-6 space-y-6"
+               editorFullScreen ? "flex-1 flex flex-col min-h-0 h-full" : "p-6 space-y-6"
             )}>
               {canManageDocs && (
                 <div className={cn(
                   editorFullScreen ? "flex-1 flex flex-col min-h-0 h-full" : "p-4 border rounded-md bg-muted/30 space-y-3"
                 )}>
-                  {/* Header for form (only visible when not fullscreen) */}
                   {!editorFullScreen && (
                     <h3 className="text-lg font-semibold flex items-center">
                       <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
                     </h3>
                   )}
                   
-                  {/* Document Name input (visible in both modes) */}
                   <div className={cn("space-y-1.5", editorFullScreen && "p-4 pb-2 border-b bg-background shrink-0 flex items-center gap-2")}>
-                    {!editorFullScreen && <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>}
+                    {!editorFullScreen && <Label htmlFor="newDocFileNameDialogProjectDocs">Document Name/Title *</Label>}
                     <Input
-                      id="newDocFileNameDialog"
+                      id="newDocFileNameDialogProjectDocs"
                       value={newDocumentName}
                       onChange={(e) => setNewDocumentName(e.target.value)}
                       placeholder="Document Name/Title *"
                       disabled={isSubmittingDoc}
                       className={cn(editorFullScreen && "h-9 text-base flex-grow")}
                     />
-                    {editorFullScreen && (
-                        <Button variant="ghost" size="icon" onClick={toggleEditorFullScreen} className="text-muted-foreground hover:text-foreground shrink-0">
-                            <Minimize className="h-5 w-5" />
-                            <span className="sr-only">Exit Full Screen</span>
-                        </Button>
-                    )}
                   </div>
 
-                  {/* Description Textarea (only visible when NOT fullscreen) */}
                   {!editorFullScreen && (
                     <div className="space-y-1.5">
-                      <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
+                      <Label htmlFor="newDocDescriptionDialogProjectDocs">Description (Optional)</Label>
                       <Textarea
-                        id="newDocDescriptionDialog"
+                        id="newDocDescriptionDialogProjectDocs"
                         value={newDocumentDescription}
                         onChange={(e) => setNewDocumentDescription(e.target.value)}
                         placeholder="Briefly describe the document..."
@@ -273,23 +327,21 @@ export function ProjectDocumentsDialog({
                     </div>
                   )}
                   
-                  {/* RichTextEditor (visible in both modes, structure adapted for fullscreen) */}
                   <div className={cn(
                     "space-y-1.5",
-                     editorFullScreen ? "flex-1 flex flex-col min-h-0" : "" // This div makes editor take remaining space in fullscreen
+                     editorFullScreen ? "flex-1 flex flex-col min-h-0" : ""
                   )}>
-                    {!editorFullScreen && <Label htmlFor="newDocTextContentDialog">Text Content</Label>}
+                    {!editorFullScreen && <Label htmlFor="newDocTextContentDialogProjectDocs">Text Content</Label>}
                     <RichTextEditor
                         content={newDocumentTextContent || "<p></p>"}
                         onChange={setNewDocumentTextContent}
                         editable={!isSubmittingDoc}
                         isFullScreen={editorFullScreen}
-                        onToggleFullScreen={toggleEditorFullScreen}
+                        onToggleFullScreen={toggleEditorFullScreen} // This prop is for the editor's internal button
                         className={cn(editorFullScreen && "border-0 shadow-none rounded-none")}
                     />
                   </div>
 
-                  {/* Add Document Button (only visible when NOT fullscreen) */}
                   {!editorFullScreen && (
                     <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
                       {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -299,7 +351,6 @@ export function ProjectDocumentsDialog({
                 </div>
               )}
 
-              {/* Existing Documents List (only visible when NOT fullscreen) */}
               {!editorFullScreen && (
                 <div className="mt-4">
                   <h3 className="text-lg font-semibold mb-2">Existing Documents</h3>
@@ -338,6 +389,9 @@ export function ProjectDocumentsDialog({
                             </div>
                             {canManageDocs && (
                               <div className="flex items-center gap-1 shrink-0">
+                                 <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => handleViewDocumentContent(doc)} title="View document content">
+                                  <Eye className="h-4 w-4" />
+                                </Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleOpenDeleteDialog(doc)} title="Delete document">
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -353,10 +407,13 @@ export function ProjectDocumentsDialog({
             </div>
           </div>
 
-          {/* Footer (visible based on fullscreen state) */}
           {!editorFullScreen && (
             <DialogFooter className="shrink-0 p-6 pt-4 border-t">
-              <Button variant="outline" onClick={resetFormAndCloseDialog}>
+              <Button variant="outline" onClick={() => {
+                  if (handleDialogCloseAttempt()) {
+                    onClose();
+                  }
+              }}>
                 Close
               </Button>
             </DialogFooter>
@@ -406,7 +463,7 @@ export function ProjectDocumentsDialog({
               <div className="p-6">
                 <RichTextEditor
                   content={viewingDocContent}
-                  onChange={() => {}} // No-op for read-only
+                  onChange={() => {}}
                   editable={false}
                 />
               </div>
