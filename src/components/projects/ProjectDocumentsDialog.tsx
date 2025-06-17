@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-// Textarea removed as RichTextEditor is used
+import { Textarea } from "@/components/ui/textarea"; // Added import
 import { useToast } from "@/hooks/use-toast";
 import {
   addProjectDocumentToFirestore,
@@ -24,7 +24,7 @@ import type { Project, User, ProjectDocument } from "@/types";
 import { Loader2, FileText, Trash2, FilePlus2, Maximize, Minimize } from "lucide-react";
 import { format } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-// Image removed as it's not used in this version
+import Image from "next/image";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -107,7 +107,6 @@ export function ProjectDocumentsDialog({
       fetchDocs();
     } else {
       setDocuments([]);
-      // Reset form fields when dialog closes fully, not just when editor exits full screen
       setNewDocumentName("");
       setNewDocumentDescription("");
       setNewDocumentTextContent("<p></p>");
@@ -140,7 +139,7 @@ export function ProjectDocumentsDialog({
       setNewDocumentDescription("");
       setNewDocumentTextContent("<p></p>");
       fetchDocs();
-      if (editorFullScreen) { // If added from full screen, exit full screen
+      if (editorFullScreen) { 
         setEditorFullScreen(false);
       }
     } catch (error: any) {
@@ -184,7 +183,6 @@ export function ProjectDocumentsDialog({
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
 
   const resetFormAndCloseDialog = () => {
-    // Reset all local states relevant to this dialog instance
     setNewDocumentName("");
     setNewDocumentDescription("");
     setNewDocumentTextContent("<p></p>");
@@ -194,7 +192,7 @@ export function ProjectDocumentsDialog({
     setViewingDocContent(null);
     setViewingDocTitle(null);
     setIsViewDocContentDialogOpen(false);
-    onClose(); // Call the prop to notify parent
+    onClose();
   };
 
   return (
@@ -205,7 +203,7 @@ export function ProjectDocumentsDialog({
         }
       }}>
         <DialogContent className={cn(
-          "flex flex-col overflow-hidden", // Base style
+          "flex flex-col overflow-hidden",
           editorFullScreen
             ? "fixed inset-0 !w-full !h-full !max-w-none !max-h-none !p-0 rounded-none border-none z-[100] !left-0 !top-0 !transform-none dialog-content-fullscreen"
             : "p-0 sm:max-w-2xl max-h-[85vh]"
@@ -221,72 +219,64 @@ export function ProjectDocumentsDialog({
               </DialogDescription>
             </DialogHeader>
           )}
-
-          {/* This div is the main content wrapper between header and footer (or for full screen) */}
+        
           <div className={cn(
-            editorFullScreen ? "flex-1 flex flex-col min-h-0" : "flex-1 min-h-0 overflow-y-auto"
+            "flex-1 flex flex-col min-h-0", // Ensures this div can be a proper flex child
+            editorFullScreen ? "overflow-hidden" : "overflow-y-auto" // Scroll only when not full screen
           )}>
-            {editorFullScreen && canManageDocs && (
-              <div className="shrink-0 p-4 pb-2 border-b bg-background flex items-center justify-between gap-2">
-                <div className="flex-grow">
-                    <Label htmlFor="newDocFileNameDialogFs" className="sr-only">Document Name</Label>
+            {/* This div is for the "Add New Document" form section and list, OR the full-screen editor */}
+            <div className={cn(
+               editorFullScreen ? "flex-1 flex flex-col min-h-0" : "p-6 space-y-6"
+            )}>
+              {canManageDocs && (
+                <div className={cn(
+                  editorFullScreen ? "flex-1 flex flex-col min-h-0 h-full" : "p-4 border rounded-md bg-muted/30 space-y-3"
+                )}>
+                  {/* Header for form (only visible when not fullscreen) */}
+                  {!editorFullScreen && (
+                    <h3 className="text-lg font-semibold flex items-center">
+                      <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
+                    </h3>
+                  )}
+                  
+                  {/* Document Name input (visible in both modes) */}
+                  <div className={cn("space-y-1.5", editorFullScreen && "p-4 pb-2 border-b bg-background shrink-0 flex items-center gap-2")}>
+                    {!editorFullScreen && <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>}
                     <Input
-                      id="newDocFileNameDialogFs"
+                      id="newDocFileNameDialog"
                       value={newDocumentName}
                       onChange={(e) => setNewDocumentName(e.target.value)}
                       placeholder="Document Name/Title *"
                       disabled={isSubmittingDoc}
-                      className="h-9 text-base"
+                      className={cn(editorFullScreen && "h-9 text-base flex-grow")}
                     />
-                </div>
-                <Button variant="ghost" size="icon" onClick={toggleEditorFullScreen} className="text-muted-foreground hover:text-foreground">
-                    <Minimize className="h-5 w-5" />
-                    <span className="sr-only">Exit Full Screen</span>
-                </Button>
-              </div>
-            )}
+                    {editorFullScreen && (
+                        <Button variant="ghost" size="icon" onClick={toggleEditorFullScreen} className="text-muted-foreground hover:text-foreground shrink-0">
+                            <Minimize className="h-5 w-5" />
+                            <span className="sr-only">Exit Full Screen</span>
+                        </Button>
+                    )}
+                  </div>
 
-            {/* This div wraps the form elements when not fullscreen, or the form directly when fullscreen */}
-            <div className={cn(
-              editorFullScreen ? "flex-1 flex flex-col min-h-0" : "p-6 space-y-6"
-            )}>
-              {canManageDocs && (
-                <div className={cn(
-                  // When fullscreen, this becomes the direct form container taking up all space
-                  editorFullScreen ? "flex-1 flex flex-col min-h-0 h-full" : "p-4 border rounded-md bg-muted/30 space-y-3"
-                )}>
+                  {/* Description Textarea (only visible when NOT fullscreen) */}
                   {!editorFullScreen && (
-                    <>
-                      <h3 className="text-lg font-semibold flex items-center">
-                        <FilePlus2 className="mr-2 h-5 w-5 text-primary" /> Add New Document
-                      </h3>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="newDocFileNameDialog">Document Name/Title *</Label>
-                        <Input
-                          id="newDocFileNameDialog"
-                          value={newDocumentName}
-                          onChange={(e) => setNewDocumentName(e.target.value)}
-                          placeholder="e.g., Q1 Project Proposal"
-                          disabled={isSubmittingDoc}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
-                        <Textarea
-                          id="newDocDescriptionDialog"
-                          value={newDocumentDescription}
-                          onChange={(e) => setNewDocumentDescription(e.target.value)}
-                          placeholder="Briefly describe the document..."
-                          rows={2}
-                          disabled={isSubmittingDoc}
-                        />
-                      </div>
-                    </>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="newDocDescriptionDialog">Description (Optional)</Label>
+                      <Textarea
+                        id="newDocDescriptionDialog"
+                        value={newDocumentDescription}
+                        onChange={(e) => setNewDocumentDescription(e.target.value)}
+                        placeholder="Briefly describe the document..."
+                        rows={2}
+                        disabled={isSubmittingDoc}
+                      />
+                    </div>
                   )}
-
+                  
+                  {/* RichTextEditor (visible in both modes, structure adapted for fullscreen) */}
                   <div className={cn(
                     "space-y-1.5",
-                     editorFullScreen ? "flex-1 flex flex-col min-h-0" : ""
+                     editorFullScreen ? "flex-1 flex flex-col min-h-0" : "" // This div makes editor take remaining space in fullscreen
                   )}>
                     {!editorFullScreen && <Label htmlFor="newDocTextContentDialog">Text Content</Label>}
                     <RichTextEditor
@@ -294,10 +284,12 @@ export function ProjectDocumentsDialog({
                         onChange={setNewDocumentTextContent}
                         editable={!isSubmittingDoc}
                         isFullScreen={editorFullScreen}
-                        onToggleFullScreen={toggleEditorFullScreen} // Always pass toggle for consistency
+                        onToggleFullScreen={toggleEditorFullScreen}
                         className={cn(editorFullScreen && "border-0 shadow-none rounded-none")}
                     />
                   </div>
+
+                  {/* Add Document Button (only visible when NOT fullscreen) */}
                   {!editorFullScreen && (
                     <Button onClick={handleAddDocument} disabled={isSubmittingDoc || !newDocumentName.trim()}>
                       {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -307,6 +299,7 @@ export function ProjectDocumentsDialog({
                 </div>
               )}
 
+              {/* Existing Documents List (only visible when NOT fullscreen) */}
               {!editorFullScreen && (
                 <div className="mt-4">
                   <h3 className="text-lg font-semibold mb-2">Existing Documents</h3>
@@ -360,6 +353,7 @@ export function ProjectDocumentsDialog({
             </div>
           </div>
 
+          {/* Footer (visible based on fullscreen state) */}
           {!editorFullScreen && (
             <DialogFooter className="shrink-0 p-6 pt-4 border-t">
               <Button variant="outline" onClick={resetFormAndCloseDialog}>
@@ -412,7 +406,7 @@ export function ProjectDocumentsDialog({
               <div className="p-6">
                 <RichTextEditor
                   content={viewingDocContent}
-                  onChange={() => {}}
+                  onChange={() => {}} // No-op for read-only
                   editable={false}
                 />
               </div>
@@ -426,4 +420,3 @@ export function ProjectDocumentsDialog({
     </>
   );
 }
-
