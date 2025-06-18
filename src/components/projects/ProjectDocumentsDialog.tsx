@@ -37,15 +37,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { RichTextEditor } from "@/components/editor/RichTextEditor";
 import { cn } from "@/lib/utils";
-import { Textarea } from "@/components/ui/textarea";
+import type { DocCategory } from "@/config/documentCategories";
 
-
-interface DocCategory {
-  id: string;
-  title: string;
-  description: string;
-  icon: React.ElementType;
-}
 
 interface ProjectDocumentsDialogProps {
   isOpen: boolean;
@@ -87,6 +80,13 @@ export function ProjectDocumentsDialog({
   const [isViewDocContentDialogOpen, setIsViewDocContentDialogOpen] = useState(false);
 
   const [editorFullScreen, setEditorFullScreen] = useState(false);
+
+  const isAnySubDialogOpenRef = useRef(false);
+
+  useEffect(() => {
+    isAnySubDialogOpenRef.current = isViewDocContentDialogOpen || isDeleteConfirmOpen;
+  }, [isViewDocContentDialogOpen, isDeleteConfirmOpen]);
+
 
   const resetFormFields = () => {
     setFormDocumentName("");
@@ -185,7 +185,7 @@ export function ProjectDocumentsDialog({
         await updateProjectDocumentInFirestore(project.id, phaseId, category.id, currentDocumentForForm.id, docUpdates);
         toast({ title: "Document Updated", description: `${formDocumentName.trim()} updated successfully.` });
         fetchDocs();
-        handleCancelForm(); // This resets form and viewMode, also editorFullScreen if it was part of form reset.
+        handleCancelForm(); 
       } catch (error: any) {
         toast({ title: "Error Updating Document", description: error.message || "Could not update document.", variant: "destructive" });
       }
@@ -201,13 +201,13 @@ export function ProjectDocumentsDialog({
         await addProjectDocumentToFirestore(project.id, phaseId, category.id, docPayload);
         toast({ title: "Document Added", description: `${formDocumentName.trim()} added successfully.` });
         fetchDocs();
-        handleCancelForm(); // This resets form and viewMode
+        handleCancelForm(); 
       } catch (error: any) {
         toast({ title: "Error Adding Document", description: error.message || "Could not add document.", variant: "destructive" });
       }
     }
     setIsSubmittingDoc(false);
-    if (editorFullScreen) setEditorFullScreen(false); // Ensure fullscreen exits on successful save
+    if (editorFullScreen) setEditorFullScreen(false); 
   };
 
 
@@ -245,11 +245,11 @@ export function ProjectDocumentsDialog({
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
 
   const handleMainDialogInteractOutside = (event: Event) => {
-    if (isViewDocContentDialogOpen || isDeleteConfirmOpen) {
+    if (isAnySubDialogOpenRef.current) {
       event.preventDefault();
       return;
     }
-    if (editorFullScreen && viewMode === 'form') return;
+    if (editorFullScreen && viewMode === 'form') return; 
     if (viewMode === 'form' && isFormDirty && !isSubmittingDoc) {
       event.preventDefault();
       toast({ title: "Unsaved Changes", description: "You have unsaved content. Click 'Cancel Form' or save changes." });
@@ -257,13 +257,13 @@ export function ProjectDocumentsDialog({
   };
 
   const handleMainDialogEscapeKeyDown = (event: KeyboardEvent) => {
-    if (isViewDocContentDialogOpen || isDeleteConfirmOpen) {
-      event.preventDefault(); // Let the sub-dialog handle its own escape
+    if (isAnySubDialogOpenRef.current) {
+      event.preventDefault();
       return;
     }
     if (editorFullScreen && viewMode === 'form') {
       toggleEditorFullScreen();
-      event.preventDefault();
+      event.preventDefault(); 
       return;
     }
     if (viewMode === 'form' && isFormDirty && !isSubmittingDoc) {
@@ -271,7 +271,6 @@ export function ProjectDocumentsDialog({
       toast({ title: "Unsaved Changes", description: "You have unsaved content. Click 'Cancel Form' or save changes." });
       return;
     }
-    // If none of the above, allow default dialog behavior (which might close via onOpenChange)
   };
 
 
@@ -404,7 +403,7 @@ export function ProjectDocumentsDialog({
                   {!(editorFullScreen) && (
                      <div className="space-y-1.5">
                         <Label htmlFor="formDocDescriptionDialog">Description (Optional)</Label>
-                        <Input // Changed from Textarea
+                        <Input
                           id="formDocDescriptionDialog"
                           value={formDocumentDescription}
                           onChange={(e) => onFormDescriptionChange(e.target.value)}
@@ -493,7 +492,7 @@ export function ProjectDocumentsDialog({
               <div className="p-6">
                 <RichTextEditor
                   content={viewingDocContent}
-                  onChange={() => {}} // No-op as it's read-only
+                  onChange={() => {}} 
                   editable={false}
                 />
               </div>
@@ -507,5 +506,3 @@ export function ProjectDocumentsDialog({
     </>
   );
 }
-
-    
