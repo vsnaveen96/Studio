@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useRef, type ChangeEvent } from "react";
+import { useState, useEffect, useRef, type ChangeEvent, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -37,6 +37,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { RichTextEditor } from "@/components/editor/RichTextEditor";
 import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
+
 
 interface DocCategory {
   id: string;
@@ -158,6 +160,10 @@ export function ProjectDocumentsDialog({
     setEditorFullScreen(false);
   };
 
+  const onFormNameChange = (value: string) => { setFormDocumentName(value); setIsFormDirty(true); };
+  const onFormDescriptionChange = (value: string) => { setFormDocumentDescription(value); setIsFormDirty(true); };
+  const onFormTextContentChange = (value: string) => { setFormDocumentTextContent(value); setIsFormDirty(true); };
+
   const handleFormSubmit = async () => {
     if (!formDocumentName.trim()) {
       toast({ title: "Missing Information", description: "Please provide a document name/title.", variant: "destructive" });
@@ -179,8 +185,7 @@ export function ProjectDocumentsDialog({
         await updateProjectDocumentInFirestore(project.id, phaseId, category.id, currentDocumentForForm.id, docUpdates);
         toast({ title: "Document Updated", description: `${formDocumentName.trim()} updated successfully.` });
         fetchDocs();
-        handleCancelForm();
-        if (editorFullScreen) setEditorFullScreen(false);
+        handleCancelForm(); // This resets form and viewMode, also editorFullScreen if it was part of form reset.
       } catch (error: any) {
         toast({ title: "Error Updating Document", description: error.message || "Could not update document.", variant: "destructive" });
       }
@@ -196,13 +201,13 @@ export function ProjectDocumentsDialog({
         await addProjectDocumentToFirestore(project.id, phaseId, category.id, docPayload);
         toast({ title: "Document Added", description: `${formDocumentName.trim()} added successfully.` });
         fetchDocs();
-        handleCancelForm();
-        if (editorFullScreen) setEditorFullScreen(false);
+        handleCancelForm(); // This resets form and viewMode
       } catch (error: any) {
         toast({ title: "Error Adding Document", description: error.message || "Could not add document.", variant: "destructive" });
       }
     }
     setIsSubmittingDoc(false);
+    if (editorFullScreen) setEditorFullScreen(false); // Ensure fullscreen exits on successful save
   };
 
 
@@ -239,10 +244,6 @@ export function ProjectDocumentsDialog({
 
   const canManageDocs = currentUser && (currentUser.email === "ceo@saraswate.com" || currentUser.roles?.includes("CTO"));
 
-  const onFormNameChange = (value: string) => { setFormDocumentName(value); setIsFormDirty(true); };
-  const onFormDescriptionChange = (value: string) => { setFormDocumentDescription(value); setIsFormDirty(true); };
-  const onFormTextContentChange = (value: string) => { setFormDocumentTextContent(value); setIsFormDirty(true); };
-
   const handleMainDialogInteractOutside = (event: Event) => {
     if (isViewDocContentDialogOpen || isDeleteConfirmOpen) {
       event.preventDefault();
@@ -257,7 +258,7 @@ export function ProjectDocumentsDialog({
 
   const handleMainDialogEscapeKeyDown = (event: KeyboardEvent) => {
     if (isViewDocContentDialogOpen || isDeleteConfirmOpen) {
-      event.preventDefault();
+      event.preventDefault(); // Let the sub-dialog handle its own escape
       return;
     }
     if (editorFullScreen && viewMode === 'form') {
@@ -270,7 +271,7 @@ export function ProjectDocumentsDialog({
       toast({ title: "Unsaved Changes", description: "You have unsaved content. Click 'Cancel Form' or save changes." });
       return;
     }
-    // If not handled above, let DialogPrimitive close via onOpenChange
+    // If none of the above, allow default dialog behavior (which might close via onOpenChange)
   };
 
 
@@ -403,7 +404,7 @@ export function ProjectDocumentsDialog({
                   {!(editorFullScreen) && (
                      <div className="space-y-1.5">
                         <Label htmlFor="formDocDescriptionDialog">Description (Optional)</Label>
-                        <Input
+                        <Input // Changed from Textarea
                           id="formDocDescriptionDialog"
                           value={formDocumentDescription}
                           onChange={(e) => onFormDescriptionChange(e.target.value)}
@@ -431,7 +432,7 @@ export function ProjectDocumentsDialog({
                       <Button variant="outline" onClick={handleCancelForm} disabled={isSubmittingDoc}>
                         Cancel Form
                       </Button>
-                      <Button onClick={handleFormSubmit} disabled={isSubmittingDoc || !formDocumentName.trim()}>
+                      <Button onClick={handleFormSubmit} disabled={isSubmittingDoc || !formDocumentName.trim() || !isFormDirty}>
                         {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         {currentDocumentForForm ? "Update Document" : "Add Document"}
                       </Button>
@@ -452,7 +453,7 @@ export function ProjectDocumentsDialog({
 
           {(editorFullScreen && viewMode === 'form') && (
             <div className="shrink-0 p-4 border-t bg-background flex justify-end gap-2">
-                <Button onClick={handleFormSubmit} disabled={isSubmittingDoc || !formDocumentName.trim()}>
+                <Button onClick={handleFormSubmit} disabled={isSubmittingDoc || !formDocumentName.trim() || !isFormDirty}>
                   {isSubmittingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {currentDocumentForForm ? "Update Document" : "Save Document"}
                 </Button>
@@ -492,7 +493,7 @@ export function ProjectDocumentsDialog({
               <div className="p-6">
                 <RichTextEditor
                   content={viewingDocContent}
-                  onChange={() => {}}
+                  onChange={() => {}} // No-op as it's read-only
                   editable={false}
                 />
               </div>
