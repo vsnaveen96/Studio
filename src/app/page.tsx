@@ -72,8 +72,8 @@ export default function MetroSchedulePage() {
 
        <Sheet open={isSheetOpen} onOpenChange={setSheetOpen}>
           <SheetTrigger asChild>
-            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-foreground text-background hover:bg-foreground/90">
-              <Plus className="w-8 h-8" />
+            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-black text-white hover:bg-black/80">
+              <Plus className="w-10 h-10" />
             </Button>
           </SheetTrigger>
           <SheetContent side="bottom" className="h-[90vh] flex flex-col">

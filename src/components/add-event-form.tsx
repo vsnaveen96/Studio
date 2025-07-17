@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
@@ -23,6 +23,7 @@ const formSchema = z.object({
   description: z.string().optional(),
   date: z.date({ required_error: 'A date is required.' }),
   repeat: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'about']),
+  repeatAbout: z.string().optional(),
 });
 
 type AddEventFormProps = {
@@ -41,7 +42,13 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
       title: '',
       description: '',
       repeat: 'none',
+      repeatAbout: '',
     },
+  });
+
+  const repeatValue = useWatch({
+    control: form.control,
+    name: 'repeat',
   });
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
@@ -184,6 +191,21 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
             )}
           />
         </div>
+        {repeatValue === 'about' && (
+          <FormField
+            control={form.control}
+            name="repeatAbout"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Repeat Details</FormLabel>
+                <FormControl>
+                  <Input placeholder="e.g., Every two weeks on Tuesday" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
         <Button type="submit" className="w-full" disabled={isPending}>
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Add Event
