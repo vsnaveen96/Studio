@@ -197,9 +197,9 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
             name="repeatAbout"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Repeat Details</FormLabel>
+                <FormLabel>Repeat every (minutes)</FormLabel>
                 <FormControl>
-                  <Input placeholder="e.g., Every two weeks on Tuesday" {...field} />
+                  <Input type="number" placeholder="e.g., 30" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
