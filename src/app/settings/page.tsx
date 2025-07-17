@@ -48,7 +48,6 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <h3 className="text-sm font-medium text-muted-foreground mb-2">Theme</h3>
               <ThemeSwitcher />
             </CardContent>
           </Card>
