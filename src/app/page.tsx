@@ -61,11 +61,11 @@ export default function MetroSchedulePage() {
             </div>
         ) : (
             <Pivot titles={pivotTitles}>
-                <EventList groupedEvents={filteredEvents.all} onDelete={deleteEvent} onUpdate={updateEvent} />
-                <EventList events={filteredEvents.daily} onDelete={deleteEvent} onUpdate={updateEvent} />
-                <EventList events={filteredEvents.weekly} onDelete={deleteEvent} onUpdate={updateEvent} />
-                <EventList events={filteredEvents.monthly} onDelete={deleteEvent} onUpdate={updateEvent} />
-                <EventList events={filteredEvents.yearly} onDelete={deleteEvent} onUpdate={updateEvent} />
+                <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
             </Pivot>
         )}
       </div>

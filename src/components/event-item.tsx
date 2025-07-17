@@ -20,7 +20,7 @@ export default function EventItem({ event, onDelete, onUpdate }: EventItemProps)
   return (
     <div className="flex items-center space-x-4 py-4">
       <div className="flex flex-col items-center justify-center w-16">
-        <div className="text-sm font-bold uppercase text-accent">{format(parseISO(event.date), 'MMM')}</div>
+        <div className="text-sm font-bold uppercase text-primary">{format(parseISO(event.date), 'MMM')}</div>
         <div className="text-3xl font-bold">{format(parseISO(event.date), 'dd')}</div>
         <div className="text-xs text-muted-foreground">{format(parseISO(event.date), 'p')}</div>
       </div>
@@ -30,7 +30,7 @@ export default function EventItem({ event, onDelete, onUpdate }: EventItemProps)
       </div>
       <div className="flex items-center space-x-2">
         <div className="flex items-center">
-            {event.notifications ? <Bell className="w-4 h-4 text-accent" /> : <BellOff className="w-4 h-4 text-muted-foreground"/>}
+            {event.notifications ? <Bell className="w-4 h-4 text-primary" /> : <BellOff className="w-4 h-4 text-muted-foreground"/>}
             <Switch
                 id={`notifications-${event.id}`}
                 checked={event.notifications}
