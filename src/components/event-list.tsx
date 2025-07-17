@@ -1,0 +1,46 @@
+import EventItem from './event-item';
+import type { Event } from '@/lib/types';
+
+type EventListProps = {
+  events?: Event[];
+  groupedEvents?: { title: string; events: Event[] }[];
+  onDelete: (id: string) => void;
+  onUpdate: (event: Event) => void;
+};
+
+export default function EventList({ events, groupedEvents, onDelete, onUpdate }: EventListProps) {
+  if (groupedEvents) {
+    const hasEvents = groupedEvents.some(group => group.events.length > 0);
+    if (!hasEvents) {
+        return <p className="text-center text-muted-foreground p-8">No events scheduled.</p>;
+    }
+    return (
+      <div className="divide-y divide-border px-4">
+        {groupedEvents.map((group) =>
+          group.events.length > 0 ? (
+            <div key={group.title} className="py-4">
+              <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">{group.title}</h2>
+              <div className="divide-y divide-border">
+                {group.events.map((event) => (
+                  <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} />
+                ))}
+              </div>
+            </div>
+          ) : null
+        )}
+      </div>
+    );
+  }
+
+  if (!events || events.length === 0) {
+    return <p className="text-center text-muted-foreground p-8">No events in this category.</p>;
+  }
+
+  return (
+    <div className="divide-y divide-border px-4">
+      {events.map((event) => (
+        <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} />
+      ))}
+    </div>
+  );
+}

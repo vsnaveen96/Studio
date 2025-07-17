@@ -1,3 +1,86 @@
-export default function Home() {
-  return <></>;
+'use client';
+
+import { useState, useMemo } from 'react';
+import { add, format, isThisWeek, isToday, isTomorrow, parseISO } from 'date-fns';
+import { Plus, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import AddEventForm from '@/components/add-event-form';
+import EventList from '@/components/event-list';
+import Pivot from '@/components/pivot';
+import { useEvents } from '@/hooks/use-events';
+import type { Event } from '@/lib/types';
+
+export default function MetroSchedulePage() {
+  const { events, addEvent, deleteEvent, updateEvent, loading } = useEvents();
+  const [isSheetOpen, setSheetOpen] = useState(false);
+
+  const pivotTitles = ['all', 'daily', 'weekly', 'monthly'];
+
+  const filteredEvents = useMemo(() => {
+    const daily = events.filter((e) => e.repeat === 'daily').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const weekly = events.filter((e) => e.repeat === 'weekly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const monthly = events.filter((e) => e.repeat === 'monthly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+
+    const now = new Date();
+    const coming = events
+      .filter((e) => isToday(parseISO(e.date)) || isTomorrow(parseISO(e.date)))
+      .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const thisWeek = events
+      .filter((e) => isThisWeek(parseISO(e.date), { weekStartsOn: 1 }) && !isToday(parseISO(e.date)) && !isTomorrow(parseISO(e.date)))
+      .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const later = events
+      .filter((e) => !isThisWeek(parseISO(e.date), { weekStartsOn: 1 }) && !isToday(parseISO(e.date)) && !isTomorrow(parseISO(e.date)))
+       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+
+    const allGrouped = [
+      { title: 'Coming', events: coming },
+      { title: 'This Week', events: thisWeek },
+      { title: 'Later', events: later },
+    ].filter(g => g.events.length > 0);
+
+    return { all: allGrouped, daily, weekly, monthly };
+  }, [events]);
+
+  const handleEventAdded = (event: Event) => {
+    addEvent(event);
+    setSheetOpen(false);
+  };
+
+  return (
+    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
+      <header className="flex items-center justify-between p-4 pt-8">
+        <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
+        <Sheet open={isSheetOpen} onOpenChange={setSheetOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon" className="w-12 h-12">
+              <Plus className="w-8 h-8" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="bottom" className="h-[90vh] flex flex-col">
+            <SheetHeader className="p-4">
+              <SheetTitle className="text-4xl font-light lowercase">add event</SheetTitle>
+            </SheetHeader>
+            <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <AddEventForm onEventAdded={handleEventAdded} />
+            </div>
+          </SheetContent>
+        </Sheet>
+      </header>
+      <div className="flex-1 min-h-0">
+        {loading ? (
+            <div className="flex items-center justify-center h-full">
+                <Loader2 className="w-12 h-12 animate-spin text-accent" />
+            </div>
+        ) : (
+            <Pivot titles={pivotTitles}>
+                <EventList groupedEvents={filteredEvents.all} onDelete={deleteEvent} onUpdate={updateEvent} />
+                <EventList events={filteredEvents.daily} onDelete={deleteEvent} onUpdate={updateEvent} />
+                <EventList events={filteredEvents.weekly} onDelete={deleteEvent} onUpdate={updateEvent} />
+                <EventList events={filteredEvents.monthly} onDelete={deleteEvent} onUpdate={updateEvent} />
+            </Pivot>
+        )}
+      </div>
+    </main>
+  );
 }

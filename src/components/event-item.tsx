@@ -1,0 +1,48 @@
+'use client';
+
+import { format, parseISO } from 'date-fns';
+import { Bell, BellOff, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import type { Event } from '@/lib/types';
+
+type EventItemProps = {
+  event: Event;
+  onDelete: (id: string) => void;
+  onUpdate: (event: Event) => void;
+};
+
+export default function EventItem({ event, onDelete, onUpdate }: EventItemProps) {
+  const handleToggleNotifications = (checked: boolean) => {
+    onUpdate({ ...event, notifications: checked });
+  };
+
+  return (
+    <div className="flex items-center space-x-4 py-4">
+      <div className="flex flex-col items-center justify-center w-16">
+        <div className="text-sm font-bold uppercase text-accent">{format(parseISO(event.date), 'MMM')}</div>
+        <div className="text-3xl font-bold">{format(parseISO(event.date), 'dd')}</div>
+        <div className="text-xs text-muted-foreground">{format(parseISO(event.date), 'p')}</div>
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-lg font-semibold truncate">{event.title}</p>
+        <p className="text-sm text-muted-foreground truncate">{event.description}</p>
+      </div>
+      <div className="flex items-center space-x-2">
+        <div className="flex items-center">
+            {event.notifications ? <Bell className="w-4 h-4 text-accent" /> : <BellOff className="w-4 h-4 text-muted-foreground"/>}
+            <Switch
+                id={`notifications-${event.id}`}
+                checked={event.notifications}
+                onCheckedChange={handleToggleNotifications}
+                className="ml-2"
+            />
+        </div>
+        <Button variant="ghost" size="icon" onClick={() => onDelete(event.id)}>
+          <Trash2 className="h-5 w-5 text-muted-foreground hover:text-destructive" />
+          <span className="sr-only">Delete event</span>
+        </Button>
+      </div>
+    </div>
+  );
+}
