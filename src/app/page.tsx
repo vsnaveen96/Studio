@@ -22,10 +22,17 @@ export default function MetroSchedulePage() {
     setEditingEvent(event);
     setSheetOpen(true);
   };
-  
-  const handleSheetClose = () => {
-    setSheetOpen(false);
+
+  const handleAddClick = () => {
     setEditingEvent(null);
+    setSheetOpen(true);
+  };
+  
+  const handleSheetOpenChange = (open: boolean) => {
+    if (!open) {
+      setEditingEvent(null);
+    }
+    setSheetOpen(open);
   }
 
   const filteredEvents = useMemo(() => {
@@ -47,7 +54,6 @@ export default function MetroSchedulePage() {
     const thisWeek = events
       .filter((e) => {
         const eventDate = parseISO(e.date);
-        // Event is this week, but not today or tomorrow
         return isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
        })
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
@@ -55,7 +61,6 @@ export default function MetroSchedulePage() {
     const later = events
       .filter((e) => {
         const eventDate = parseISO(e.date);
-        // Event is not today, not tomorrow, and not this week
         return !isToday(eventDate) && !isTomorrow(eventDate) && !isThisWeek(eventDate, { weekStartsOn });
       })
        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
@@ -75,7 +80,8 @@ export default function MetroSchedulePage() {
     } else {
       addEvent(eventData);
     }
-    handleSheetClose();
+    setSheetOpen(false);
+    setEditingEvent(null);
   };
 
   return (
@@ -99,9 +105,9 @@ export default function MetroSchedulePage() {
         )}
       </div>
 
-       <Sheet open={isSheetOpen} onOpenChange={handleSheetClose}>
+       <Sheet open={isSheetOpen} onOpenChange={handleSheetOpenChange}>
           <SheetTrigger asChild>
-            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-black text-white hover:bg-black/80">
+            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-black text-white hover:bg-black/80" onClick={handleAddClick}>
               <Plus className="w-10 h-10" />
             </Button>
           </SheetTrigger>
