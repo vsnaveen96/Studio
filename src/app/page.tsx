@@ -59,7 +59,7 @@ export default function MetroSchedulePage() {
       { title: `In Day (${inDay.length})`, events: inDay },
       { title: `This Week (${thisWeek.length})`, events: thisWeek },
       { title: `Later (${later.length})`, events: later },
-    ].filter(g => g.events.length > 0);
+    ];
 
     return { all: allGrouped, daily, weekly, monthly, yearly };
   }, [events]);
