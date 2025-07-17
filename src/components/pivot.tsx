@@ -72,7 +72,7 @@ export default function Pivot({ titles, children }: PivotProps) {
               onClick={() => handleTitleClick(index)}
               className={cn(
                 'text-4xl font-light lowercase mr-6 pb-2 transition-all duration-300',
-                activeIndex === index ? 'text-primary font-semibold scale-110' : 'text-muted-foreground/60'
+                activeIndex === index ? 'text-foreground font-semibold scale-110' : 'text-muted-foreground/60'
               )}
             >
               {title}
