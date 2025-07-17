@@ -14,8 +14,19 @@ import type { Event } from '@/lib/types';
 export default function MetroSchedulePage() {
   const { events, addEvent, deleteEvent, updateEvent, loading } = useEvents();
   const [isSheetOpen, setSheetOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<Event | null>(null);
 
   const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly'];
+
+  const handleEditClick = (event: Event) => {
+    setEditingEvent(event);
+    setSheetOpen(true);
+  };
+  
+  const handleSheetClose = () => {
+    setSheetOpen(false);
+    setEditingEvent(null);
+  }
 
   const filteredEvents = useMemo(() => {
     const now = new Date();
@@ -45,17 +56,21 @@ export default function MetroSchedulePage() {
        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
     const allGrouped = [
-      { title: 'In Day', events: inDay },
-      { title: 'This Week', events: thisWeek },
-      { title: 'Later', events: later },
+      { title: `In Day (${inDay.length})`, events: inDay },
+      { title: `This Week (${thisWeek.length})`, events: thisWeek },
+      { title: `Later (${later.length})`, events: later },
     ].filter(g => g.events.length > 0);
 
     return { all: allGrouped, daily, weekly, monthly, yearly };
   }, [events]);
 
-  const handleEventAdded = (event: Event) => {
-    addEvent(event);
-    setSheetOpen(false);
+  const handleEventSubmit = (eventData: Omit<Event, 'id'>) => {
+    if (editingEvent) {
+      updateEvent({ ...eventData, id: editingEvent.id });
+    } else {
+      addEvent(eventData);
+    }
+    handleSheetClose();
   };
 
   return (
@@ -70,16 +85,16 @@ export default function MetroSchedulePage() {
             </div>
         ) : (
             <Pivot titles={pivotTitles}>
-                <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={deleteEvent} onUpdate={updateEvent} isCollapsible /></div>
-                <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
+                <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} isCollapsible /></div>
+                <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} /></div>
             </Pivot>
         )}
       </div>
 
-       <Sheet open={isSheetOpen} onOpenChange={setSheetOpen}>
+       <Sheet open={isSheetOpen} onOpenChange={handleSheetClose}>
           <SheetTrigger asChild>
             <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-black text-white hover:bg-black/80">
               <Plus className="w-10 h-10" />
@@ -87,10 +102,10 @@ export default function MetroSchedulePage() {
           </SheetTrigger>
           <SheetContent side="bottom" className="h-[90vh] flex flex-col">
             <SheetHeader className="p-4">
-              <SheetTitle className="text-4xl font-light lowercase">add event</SheetTitle>
+              <SheetTitle className="text-4xl font-light lowercase">{editingEvent ? 'edit event' : 'add event'}</SheetTitle>
             </SheetHeader>
             <div className="flex-1 overflow-y-auto px-4 pb-4">
-              <AddEventForm onEventAdded={handleEventAdded} />
+              <AddEventForm onEventSubmit={handleEventSubmit} eventToEdit={editingEvent} />
             </div>
           </SheetContent>
         </Sheet>

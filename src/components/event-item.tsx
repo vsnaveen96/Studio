@@ -11,9 +11,10 @@ type EventItemProps = {
   event: Event;
   onDelete: (id: string) => void;
   onUpdate: (event: Event) => void;
+  onEdit: (event: Event) => void;
 };
 
-export default function EventItem({ event, onDelete, onUpdate }: EventItemProps) {
+export default function EventItem({ event, onDelete, onUpdate, onEdit }: EventItemProps) {
   const handleToggleNotifications = (checked: boolean) => {
     onUpdate({ ...event, notifications: checked });
   };
@@ -49,7 +50,7 @@ export default function EventItem({ event, onDelete, onUpdate }: EventItemProps)
                 className="ml-2"
             />
         </div>
-        <Button variant="ghost" size="icon" onClick={() => { /* TODO: Implement edit functionality */ }}>
+        <Button variant="ghost" size="icon" onClick={() => onEdit(event)}>
           <Edit className="h-5 w-5 text-muted-foreground hover:text-primary" />
           <span className="sr-only">Edit event</span>
         </Button>

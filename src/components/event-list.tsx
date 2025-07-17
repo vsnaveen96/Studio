@@ -7,10 +7,11 @@ type EventListProps = {
   groupedEvents?: { title: string; events: Event[] }[];
   onDelete: (id: string) => void;
   onUpdate: (event: Event) => void;
+  onEdit: (event: Event) => void;
   isCollapsible?: boolean;
 };
 
-export default function EventList({ events, groupedEvents, onDelete, onUpdate, isCollapsible }: EventListProps) {
+export default function EventList({ events, groupedEvents, onDelete, onUpdate, onEdit, isCollapsible }: EventListProps) {
   if (groupedEvents) {
     const hasEvents = groupedEvents.some(group => group.events.length > 0);
     if (!hasEvents) {
@@ -30,7 +31,7 @@ export default function EventList({ events, groupedEvents, onDelete, onUpdate, i
                 <AccordionContent>
                   <div className="divide-y divide-border">
                     {group.events.map((event) => (
-                      <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} />
+                      <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} onEdit={onEdit} />
                     ))}
                   </div>
                 </AccordionContent>
@@ -49,7 +50,7 @@ export default function EventList({ events, groupedEvents, onDelete, onUpdate, i
               <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">{group.title}</h2>
               <div className="divide-y divide-border">
                 {group.events.map((event) => (
-                  <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} />
+                  <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} onEdit={onEdit} />
                 ))}
               </div>
             </div>
@@ -66,7 +67,7 @@ export default function EventList({ events, groupedEvents, onDelete, onUpdate, i
   return (
     <div className="divide-y divide-border px-4">
       {events.map((event) => (
-        <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} />
+        <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} onEdit={onEdit} />
       ))}
     </div>
   );

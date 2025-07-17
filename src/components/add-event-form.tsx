@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { Calendar as CalendarIcon, Sparkles, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -28,10 +28,11 @@ const formSchema = z.object({
 });
 
 type AddEventFormProps = {
-  onEventAdded: (event: Omit<Event, 'id' | 'notifications'>) => void;
+  onEventSubmit: (event: Omit<Event, 'id' | 'notifications'>) => void;
+  eventToEdit: Event | null;
 };
 
-export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
+export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
   const [isSuggesting, setIsSuggesting] = useState(false);
   const [isDatePickerOpen, setDatePickerOpen] = useState(false);
@@ -47,6 +48,29 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
     },
   });
 
+  useEffect(() => {
+    if (eventToEdit) {
+      const eventDate = parseISO(eventToEdit.date);
+      form.reset({
+        title: eventToEdit.title,
+        description: eventToEdit.description,
+        date: eventDate,
+        time: format(eventDate, 'HH:mm'),
+        repeat: eventToEdit.repeat,
+        repeatAbout: eventToEdit.repeatAbout,
+      });
+    } else {
+      form.reset({
+        title: '',
+        description: '',
+        repeat: 'none',
+        repeatAbout: '',
+        date: undefined,
+        time: undefined,
+      });
+    }
+  }, [eventToEdit, form]);
+
   const repeatValue = useWatch({
     control: form.control,
     name: 'repeat',
@@ -58,9 +82,11 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
       const combinedDateTime = new Date(values.date);
       combinedDateTime.setHours(hours, minutes);
 
-      onEventAdded({
+      onEventSubmit({
         ...values,
         date: combinedDateTime.toISOString(),
+        // Keep existing notification value if editing, default to false for new events
+        notifications: eventToEdit ? eventToEdit.notifications : false,
       });
       form.reset();
     });
@@ -229,7 +255,7 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
         
         <Button type="submit" className="w-full" disabled={isPending}>
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Add Event
+          {eventToEdit ? 'Update Event' : 'Add Event'}
         </Button>
       </form>
     </Form>
