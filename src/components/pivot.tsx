@@ -29,7 +29,7 @@ export default function Pivot({ titles, children }: PivotProps) {
 
     if (headerRef.current) {
       // Parallax effect
-      headerRef.current.style.transform = `translateX(-${scrollLeft * 0.5}px)`;
+      headerRef.current.style.transform = `translateX(-${scrollLeft * 0.3}px)`;
     }
   }, [activeIndex]);
 
@@ -63,7 +63,7 @@ export default function Pivot({ titles, children }: PivotProps) {
     <div className="flex flex-col h-full w-full overflow-hidden">
       {/* Pivot Header */}
       <div className="overflow-x-auto whitespace-nowrap no-scrollbar pl-4">
-        <div ref={headerRef} className="inline-block transition-transform duration-100 ease-out">
+        <div ref={headerRef} className="inline-block transition-transform duration-300 ease-out">
           {titles.map((title, index) => (
             <button
               key={title}

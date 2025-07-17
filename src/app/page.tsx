@@ -51,21 +51,6 @@ export default function MetroSchedulePage() {
     <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
       <header className="flex items-center justify-between p-4 pt-8">
         <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-        <Sheet open={isSheetOpen} onOpenChange={setSheetOpen}>
-          <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className="w-12 h-12">
-              <Plus className="w-8 h-8" />
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="bottom" className="h-[90vh] flex flex-col">
-            <SheetHeader className="p-4">
-              <SheetTitle className="text-4xl font-light lowercase">add event</SheetTitle>
-            </SheetHeader>
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
-              <AddEventForm onEventAdded={handleEventAdded} />
-            </div>
-          </SheetContent>
-        </Sheet>
       </header>
       <div className="flex-1 min-h-0">
         {loading ? (
@@ -81,6 +66,22 @@ export default function MetroSchedulePage() {
             </Pivot>
         )}
       </div>
+
+       <Sheet open={isSheetOpen} onOpenChange={setSheetOpen}>
+          <SheetTrigger asChild>
+            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-primary hover:bg-primary/90">
+              <Plus className="w-8 h-8" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="bottom" className="h-[90vh] flex flex-col">
+            <SheetHeader className="p-4">
+              <SheetTitle className="text-4xl font-light lowercase">add event</SheetTitle>
+            </SheetHeader>
+            <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <AddEventForm onEventAdded={handleEventAdded} />
+            </div>
+          </SheetContent>
+        </Sheet>
     </main>
   );
 }
