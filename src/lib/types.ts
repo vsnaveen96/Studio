@@ -3,6 +3,6 @@ export interface Event {
   title: string;
   description: string;
   date: string; // ISO string
-  repeat: 'none' | 'daily' | 'weekly' | 'monthly';
+  repeat: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'about';
   notifications: boolean;
 }

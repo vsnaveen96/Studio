@@ -11,7 +11,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectSeparator } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -22,7 +22,7 @@ const formSchema = z.object({
   title: z.string().min(1, 'Title is required.'),
   description: z.string().optional(),
   date: z.date({ required_error: 'A date is required.' }),
-  repeat: z.enum(['none', 'daily', 'weekly', 'monthly']),
+  repeat: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'about']),
 });
 
 type AddEventFormProps = {
@@ -32,6 +32,7 @@ type AddEventFormProps = {
 export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
   const [isSuggesting, setIsSuggesting] = useState(false);
+  const [isDatePickerOpen, setDatePickerOpen] = useState(false);
   const { toast } = useToast();
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -128,7 +129,7 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
             render={({ field }) => (
               <FormItem className="flex flex-col">
                 <FormLabel>Date</FormLabel>
-                <Popover>
+                <Popover open={isDatePickerOpen} onOpenChange={setDatePickerOpen}>
                   <PopoverTrigger asChild>
                     <FormControl>
                       <Button
@@ -141,7 +142,15 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
                     </FormControl>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus />
+                    <Calendar
+                      mode="single"
+                      selected={field.value}
+                      onSelect={(date) => {
+                        field.onChange(date);
+                        setDatePickerOpen(false);
+                      }}
+                      initialFocus
+                    />
                   </PopoverContent>
                 </Popover>
                 <FormMessage />
@@ -165,6 +174,9 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
                     <SelectItem value="daily">Daily</SelectItem>
                     <SelectItem value="weekly">Weekly</SelectItem>
                     <SelectItem value="monthly">Monthly</SelectItem>
+                    <SelectItem value="yearly">Yearly</SelectItem>
+                    <SelectSeparator />
+                    <SelectItem value="about">repeat about...</SelectItem>
                   </SelectContent>
                 </Select>
                 <FormMessage />

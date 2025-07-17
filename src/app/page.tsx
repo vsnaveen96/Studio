@@ -15,12 +15,14 @@ export default function MetroSchedulePage() {
   const { events, addEvent, deleteEvent, updateEvent, loading } = useEvents();
   const [isSheetOpen, setSheetOpen] = useState(false);
 
-  const pivotTitles = ['all', 'daily', 'weekly', 'monthly'];
+  const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly'];
 
   const filteredEvents = useMemo(() => {
     const daily = events.filter((e) => e.repeat === 'daily').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const weekly = events.filter((e) => e.repeat === 'weekly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const monthly = events.filter((e) => e.repeat === 'monthly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const yearly = events.filter((e) => e.repeat === 'yearly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+
 
     const now = new Date();
     const coming = events
@@ -39,7 +41,7 @@ export default function MetroSchedulePage() {
       { title: 'Later', events: later },
     ].filter(g => g.events.length > 0);
 
-    return { all: allGrouped, daily, weekly, monthly };
+    return { all: allGrouped, daily, weekly, monthly, yearly };
   }, [events]);
 
   const handleEventAdded = (event: Event) => {
@@ -63,13 +65,14 @@ export default function MetroSchedulePage() {
                 <EventList events={filteredEvents.daily} onDelete={deleteEvent} onUpdate={updateEvent} />
                 <EventList events={filteredEvents.weekly} onDelete={deleteEvent} onUpdate={updateEvent} />
                 <EventList events={filteredEvents.monthly} onDelete={deleteEvent} onUpdate={updateEvent} />
+                <EventList events={filteredEvents.yearly} onDelete={deleteEvent} onUpdate={updateEvent} />
             </Pivot>
         )}
       </div>
 
        <Sheet open={isSheetOpen} onOpenChange={setSheetOpen}>
           <SheetTrigger asChild>
-            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-primary hover:bg-primary/90">
+            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-foreground text-background hover:bg-foreground/90">
               <Plus className="w-8 h-8" />
             </Button>
           </SheetTrigger>
