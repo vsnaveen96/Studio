@@ -1,9 +1,8 @@
 'use client';
 
 import { format, parseISO, isPast } from 'date-fns';
-import { Bell, BellOff, Trash2, Edit } from 'lucide-react';
+import { Trash2, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
 import type { Event } from '@/lib/types';
 import { useCountdown } from '@/hooks/use-countdown';
 
@@ -15,10 +14,6 @@ type EventItemProps = {
 };
 
 export default function EventItem({ event, onDelete, onUpdate, onEdit }: EventItemProps) {
-  const handleToggleNotifications = (checked: boolean) => {
-    onUpdate({ ...event, notifications: checked });
-  };
-  
   const targetDate = parseISO(event.date);
   const { days, hours, minutes, seconds } = useCountdown(targetDate);
   const hasHappened = isPast(targetDate);
@@ -41,15 +36,6 @@ export default function EventItem({ event, onDelete, onUpdate, onEdit }: EventIt
         <p className="text-xs text-primary font-mono mt-1">{countdownText}</p>
       </div>
       <div className="flex items-center space-x-2">
-        <div className="flex items-center">
-            {event.notifications ? <Bell className="w-4 h-4 text-primary" /> : <BellOff className="w-4 h-4 text-muted-foreground"/>}
-            <Switch
-                id={`notifications-${event.id}`}
-                checked={event.notifications}
-                onCheckedChange={handleToggleNotifications}
-                className="ml-2"
-            />
-        </div>
         <Button variant="ghost" size="icon" onClick={() => onEdit(event)}>
           <Edit className="h-5 w-5 text-muted-foreground hover:text-primary" />
           <span className="sr-only">Edit event</span>
