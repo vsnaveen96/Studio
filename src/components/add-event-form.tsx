@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useTransition, useEffect } from 'react';
@@ -45,6 +46,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       description: '',
       repeat: 'none',
       repeatAbout: '',
+      date: undefined,
+      time: undefined,
     },
   });
 
@@ -57,7 +60,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         date: eventDate,
         time: format(eventDate, 'HH:mm'),
         repeat: eventToEdit.repeat,
-        repeatAbout: eventToEdit.repeatAbout,
+        repeatAbout: eventToEdit.repeatAbout ?? '',
       });
     } else {
       form.reset({
