@@ -208,8 +208,8 @@ export default function MetroSchedulePage() {
   }
 
   return (
-    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden animate-slide-in-from-right">
-      <header className="flex items-center justify-between p-4 pt-8">
+    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
+      <header className="flex items-center justify-between p-4 pt-8 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
         <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
         <Link href="/settings" onClick={() => setIsNavigating(true)}>
           <Button variant="ghost" size="icon">
@@ -218,7 +218,7 @@ export default function MetroSchedulePage() {
           </Button>
         </Link>
       </header>
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
           <Pivot titles={pivotTitles}>
               <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>
               <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
@@ -230,7 +230,7 @@ export default function MetroSchedulePage() {
 
        <Sheet open={isSheetOpen} onOpenChange={handleSheetOpenChange}>
           <SheetTrigger asChild>
-            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-primary text-primary-foreground hover:bg-primary/80" onClick={handleAddClick}>
+            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-primary text-primary-foreground hover:bg-primary/80 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.3s' }} onClick={handleAddClick}>
               <Plus className="w-10 h-10" />
             </Button>
           </SheetTrigger>
