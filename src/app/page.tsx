@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useMemo } from 'react';
@@ -88,7 +89,7 @@ export default function MetroSchedulePage() {
     const inDay = events
       .filter((e) => {
         const eventDate = parseISO(e.date);
-        return isToday(eventDate) || isTomorrow(eventDate)
+        return isToday(eventDate) || isTomorrow(eventDate);
       })
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
@@ -102,7 +103,7 @@ export default function MetroSchedulePage() {
     const later = events
       .filter((e) => {
         const eventDate = parseISO(e.date);
-        return !isToday(eventDate) && !isTomorrow(eventDate) && !isThisWeek(eventDate, { weekStartsOn });
+        return !isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
       })
        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
@@ -219,6 +220,8 @@ export default function MetroSchedulePage() {
             </div>
           </SheetContent>
         </Sheet>
+        
+        <EventDetailsDialog event={viewingEvent} />
 
         <AlertDialog open={!!deletingEventId} onOpenChange={(open) => !open && cancelDelete()}>
           <AlertDialogContent>
