@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
-import { Plus, Loader2, Edit } from 'lucide-react';
+import { Plus, Loader2, Edit, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -58,6 +58,7 @@ export default function MetroSchedulePage() {
   }
 
   const handleDeleteRequest = (eventId: string) => {
+    setViewingEvent(null);
     setDeletingEventId(eventId);
   };
   
@@ -128,39 +129,53 @@ export default function MetroSchedulePage() {
     const targetDate = event ? parseISO(event.date) : new Date();
     const { days, hours, minutes, seconds } = useCountdown(targetDate);
     const countdownText = `${days}d ${hours}h ${minutes}m ${seconds}s`;
-
+  
     if (!event) return null;
-
-    const repeatText = event.repeat === 'about' 
+  
+    const repeatText = event.repeat === 'about'
       ? `Repeats every ${event.repeatAbout} minutes`
       : event.repeat !== 'none'
       ? `Repeats ${event.repeat}`
       : 'Does not repeat';
-
+  
     return (
       <Dialog open={!!event} onOpenChange={(open) => !open && setViewingEvent(null)}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-bold">{event.title}</DialogTitle>
-            <DialogDescription className="text-muted-foreground pt-2">
-              {format(parseISO(event.date), 'PPP p')}
-            </DialogDescription>
-             <DialogDescription className="text-muted-foreground capitalize pt-1">
-              {repeatText}
-            </DialogDescription>
-          </DialogHeader>
-          {event.description && (
-            <div className="py-4">
-              <p className="text-sm">{event.description}</p>
+            <DialogTitle className="text-3xl font-bold">{event.title}</DialogTitle>
+            <div className="text-muted-foreground pt-2 space-y-1">
+              <DialogDescription>
+                {format(parseISO(event.date), 'EEEE, MMMM do, yyyy')} at {format(parseISO(event.date), 'p')}
+              </DialogDescription>
+              <DialogDescription className="capitalize">
+                {repeatText}
+              </DialogDescription>
             </div>
-          )}
-          <div className="text-center text-primary font-mono bg-muted p-2 rounded-md">
-            {countdownText}
+          </DialogHeader>
+          
+          <div className="py-4 space-y-4">
+            {event.description && (
+              <div>
+                <h3 className="text-sm font-semibold text-muted-foreground mb-2">DESCRIPTION</h3>
+                <p className="text-sm bg-muted/50 p-3 rounded-md">{event.description}</p>
+              </div>
+            )}
+             <div>
+                <h3 className="text-sm font-semibold text-muted-foreground mb-2">COUNTDOWN</h3>
+                <div className="text-center text-lg text-primary font-mono bg-muted p-3 rounded-md">
+                    {countdownText}
+                </div>
+            </div>
           </div>
-          <DialogFooter>
-             <Button variant="ghost" onClick={() => handleEditClick(event)}>
+  
+          <DialogFooter className="sm:justify-between">
+            <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => handleDeleteRequest(event.id)}>
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </Button>
+            <Button variant="outline" onClick={() => handleEditClick(event)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              Edit Event
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -215,12 +230,10 @@ export default function MetroSchedulePage() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel onClick={cancelDelete}>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={confirmDelete}>Continue</AlertDialogAction>
+              <AlertDialogAction onClick={confirmDelete}>Delete</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-
-        <EventDetailsDialog event={viewingEvent} />
     </main>
   );
 }
