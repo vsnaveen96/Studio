@@ -19,10 +19,10 @@ export default function EventItem({ event, onDelete, onUpdate }: EventItemProps)
 
   return (
     <div className="flex items-center space-x-4 py-4">
-      <div className="flex flex-col items-center justify-center w-16">
+      <div className="flex flex-col items-center justify-center w-20">
         <div className="text-sm font-bold uppercase text-primary">{format(parseISO(event.date), 'MMM')}</div>
         <div className="text-3xl font-bold">{format(parseISO(event.date), 'dd')}</div>
-        <div className="text-xs text-muted-foreground">{format(parseISO(event.date), 'p')}</div>
+        <div className="text-sm text-muted-foreground font-semibold">{format(parseISO(event.date), 'p')}</div>
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-lg font-semibold truncate">{event.title}</p>

@@ -22,6 +22,7 @@ const formSchema = z.object({
   title: z.string().min(1, 'Title is required.'),
   description: z.string().optional(),
   date: z.date({ required_error: 'A date is required.' }),
+  time: z.string({ required_error: 'A time is required.' }).regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format.'),
   repeat: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'about']),
   repeatAbout: z.string().optional(),
 });
@@ -53,9 +54,13 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     startTransition(() => {
+      const [hours, minutes] = values.time.split(':').map(Number);
+      const combinedDateTime = new Date(values.date);
+      combinedDateTime.setHours(hours, minutes);
+
       onEventAdded({
         ...values,
-        date: values.date.toISOString(),
+        date: combinedDateTime.toISOString(),
       });
       form.reset();
     });
@@ -130,7 +135,7 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
           )}
         />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <FormField
+           <FormField
             control={form.control}
             name="date"
             render={({ field }) => (
@@ -164,6 +169,21 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
               </FormItem>
             )}
           />
+           <FormField
+            control={form.control}
+            name="time"
+            render={({ field }) => (
+              <FormItem className="flex flex-col">
+                <FormLabel>Time</FormLabel>
+                <FormControl>
+                  <Input type="time" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </div>
+         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <FormField
             control={form.control}
             name="repeat"
@@ -190,22 +210,23 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
               </FormItem>
             )}
           />
+           {repeatValue === 'about' && (
+            <FormField
+              control={form.control}
+              name="repeatAbout"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Repeat every (minutes)</FormLabel>
+                  <FormControl>
+                    <Input type="number" placeholder="e.g., 30" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
         </div>
-        {repeatValue === 'about' && (
-          <FormField
-            control={form.control}
-            name="repeatAbout"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Repeat every (minutes)</FormLabel>
-                <FormControl>
-                  <Input type="number" placeholder="e.g., 30" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        )}
+        
         <Button type="submit" className="w-full" disabled={isPending}>
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Add Event
