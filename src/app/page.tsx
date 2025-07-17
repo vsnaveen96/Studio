@@ -41,7 +41,7 @@ export default function MetroSchedulePage() {
   const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly'];
 
   const handleEditClick = (event: Event) => {
-    setViewingEvent(null); // Close details dialog if open
+    setViewingEvent(null);
     setEditingEvent(event);
     setSheetOpen(true);
   };
@@ -86,6 +86,8 @@ export default function MetroSchedulePage() {
     const monthly = events.filter((e) => e.repeat === 'monthly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const yearly = events.filter((e) => e.repeat === 'yearly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
+    const now = new Date();
+    
     const inDay = events
       .filter((e) => {
         const eventDate = parseISO(e.date);
@@ -115,6 +117,7 @@ export default function MetroSchedulePage() {
 
     return { all: allGrouped, daily, weekly, monthly, yearly };
   }, [events]);
+
 
   const handleEventSubmit = (eventData: Omit<Event, 'id'>) => {
     if (editingEvent) {
