@@ -15,24 +15,6 @@ export default function Pivot({ titles, children }: PivotProps) {
   const isClicking = useRef(false);
   const scrollTimeout = useRef<NodeJS.Timeout | null>(null);
 
-  const handleScroll = useCallback(() => {
-    if (isClicking.current) return;
-    const scrollLeft = contentRef.current?.scrollLeft || 0;
-    const width = contentRef.current?.clientWidth || 0;
-
-    if (width > 0) {
-      const newIndex = Math.round(scrollLeft / width);
-      if (newIndex !== activeIndex) {
-        setActiveIndex(newIndex);
-      }
-    }
-
-    if (headerRef.current) {
-      // Parallax effect - increased multiplier for a more pronounced effect
-      headerRef.current.style.transform = `translateX(-${scrollLeft * 0.5}px)`;
-    }
-  }, [activeIndex]);
-
   const handleTitleClick = (index: number) => {
     isClicking.current = true;
     setActiveIndex(index);
@@ -44,14 +26,24 @@ export default function Pivot({ titles, children }: PivotProps) {
       });
     }
 
-    if (scrollTimeout.current) {
-        clearTimeout(scrollTimeout.current);
-    }
     // A bit longer than typical smooth scroll to prevent scroll jank
+    if (scrollTimeout.current) clearTimeout(scrollTimeout.current);
     scrollTimeout.current = setTimeout(() => {
         isClicking.current = false;
     }, 600); 
   };
+
+  const handleScroll = useCallback(() => {
+    if (isClicking.current || !contentRef.current) return;
+    
+    const { scrollLeft, clientWidth } = contentRef.current;
+    if (clientWidth > 0) {
+      const newIndex = Math.round(scrollLeft / clientWidth);
+      if (newIndex !== activeIndex) {
+        setActiveIndex(newIndex);
+      }
+    }
+  }, [activeIndex]);
 
   useEffect(() => {
     const activeTitleEl = headerRef.current?.querySelector(`[data-index="${activeIndex}"]`) as HTMLElement;
@@ -64,7 +56,7 @@ export default function Pivot({ titles, children }: PivotProps) {
     <div className="flex flex-col h-full w-full overflow-hidden">
       {/* Pivot Header */}
       <div className="overflow-x-auto whitespace-nowrap no-scrollbar pl-4">
-        <div ref={headerRef} className="inline-block transition-transform duration-500 ease-out">
+        <div ref={headerRef} className="inline-block">
           {titles.map((title, index) => (
             <button
               key={title}
