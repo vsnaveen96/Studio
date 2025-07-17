@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { add, format, isThisWeek, isToday, isTomorrow, parseISO, startOfWeek, endOfWeek, endOfMonth, endOfYear } from 'date-fns';
+import { isThisWeek, isToday, isTomorrow, parseISO } from 'date-fns';
 import { Plus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -38,12 +38,16 @@ export default function MetroSchedulePage() {
     const yearly = events.filter((e) => e.repeat === 'yearly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
     const inDay = events
-      .filter((e) => isToday(parseISO(e.date)) || isTomorrow(parseISO(e.date)))
+      .filter((e) => {
+        const eventDate = parseISO(e.date);
+        return isToday(eventDate) || isTomorrow(eventDate)
+      })
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
     const thisWeek = events
       .filter((e) => {
         const eventDate = parseISO(e.date);
+        // Event is this week, but not today or tomorrow
         return isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
        })
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
@@ -51,7 +55,8 @@ export default function MetroSchedulePage() {
     const later = events
       .filter((e) => {
         const eventDate = parseISO(e.date);
-        return !isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate)
+        // Event is not today, not tomorrow, and not this week
+        return !isToday(eventDate) && !isTomorrow(eventDate) && !isThisWeek(eventDate, { weekStartsOn });
       })
        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 

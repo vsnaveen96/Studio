@@ -13,31 +13,28 @@ type EventListProps = {
 
 export default function EventList({ events, groupedEvents, onDelete, onUpdate, onEdit, isCollapsible }: EventListProps) {
   if (groupedEvents) {
-    const hasEvents = groupedEvents.some(group => group.events.length > 0);
-    if (!hasEvents) {
-        return <p className="text-center text-muted-foreground p-8">No events scheduled.</p>;
-    }
-
     if (isCollapsible) {
-      const defaultOpenValue = groupedEvents.length > 0 ? groupedEvents[0].title : "";
+      const defaultOpenValue = groupedEvents.find(group => group.events.length > 0)?.title || "";
       return (
         <Accordion type="single" collapsible className="w-full px-4" defaultValue={defaultOpenValue}>
-          {groupedEvents.map((group) =>
-            group.events.length > 0 ? (
-              <AccordionItem value={group.title} key={group.title}>
-                <AccordionTrigger className="text-xl font-semibold text-muted-foreground mb-2 hover:no-underline">
-                  {group.title}
-                </AccordionTrigger>
-                <AccordionContent>
+          {groupedEvents.map((group) => (
+            <AccordionItem value={group.title} key={group.title}>
+              <AccordionTrigger className="text-xl font-semibold text-muted-foreground mb-2 hover:no-underline" disabled={group.events.length === 0}>
+                {group.title}
+              </AccordionTrigger>
+              <AccordionContent>
+                {group.events.length > 0 ? (
                   <div className="divide-y divide-border">
                     {group.events.map((event) => (
                       <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} onEdit={onEdit} />
                     ))}
                   </div>
-                </AccordionContent>
-              </AccordionItem>
-            ) : null
-          )}
+                ) : (
+                  <p className="text-center text-muted-foreground py-4">No events in this category.</p>
+                )}
+              </AccordionContent>
+            </AccordionItem>
+          ))}
         </Accordion>
       );
     }
