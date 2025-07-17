@@ -35,25 +35,25 @@ body {
     --radius: 0.5rem;
   }
   .dark {
-    --background: 0 0% 96.1%; /* very light gray */
-    --foreground: 0 0% 9%;
-    --card: 0 0% 96.1%;
-    --card-foreground: 0 0% 9%;
-    --popover: 0 0% 96.1%;
-    --popover-foreground: 0 0% 9%;
-    --primary: 0 0% 9%; /* black */
-    --primary-foreground: 0 0% 98%;
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 90%;
-    --muted-foreground: 0 0% 40%;
-    --accent: 265 89% 65%; /* purple */
-    --accent-foreground: 0 0% 98%;
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
     --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 85%;
-    --input: 0 0% 85%;
-    --ring: 0 0% 9%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;
@@ -121,16 +121,16 @@ body {
 
 @keyframes loading {
   0% {
-    transform: translateX(-350px);
-    opacity: 0;
+    transform:translateX(-350px);
+    opacity:0;
   }
   35%,
   65% {
-    transform: translateX(0px);
-    opacity: 1;
+    transform:translateX(0px);
+    opacity:1;
   }
   100% {
-    transform: translateX(350px);
-    opacity: 0;
+    transform:translateX(350px);
+    opacity:0;
   }
 }

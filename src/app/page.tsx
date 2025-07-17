@@ -30,6 +30,7 @@ import Pivot from '@/components/pivot';
 import { useEvents } from '@/hooks/use-events';
 import { useCountdown } from '@/hooks/use-countdown';
 import type { Event } from '@/lib/types';
+import { ThemeSwitcher } from '@/components/theme-switcher';
 
 export default function MetroSchedulePage() {
   const { events, addEvent, deleteEvent, updateEvent, loading } = useEvents();
@@ -191,6 +192,7 @@ export default function MetroSchedulePage() {
     <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
       <header className="flex items-center justify-between p-4 pt-8">
         <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
+        <ThemeSwitcher />
       </header>
       <div className="flex-1 min-h-0">
         {loading ? (
@@ -218,7 +220,7 @@ export default function MetroSchedulePage() {
 
        <Sheet open={isSheetOpen} onOpenChange={handleSheetOpenChange}>
           <SheetTrigger asChild>
-            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-black text-white hover:bg-black/80" onClick={handleAddClick}>
+            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-primary text-primary-foreground hover:bg-primary/80" onClick={handleAddClick}>
               <Plus className="w-10 h-10" />
             </Button>
           </SheetTrigger>
