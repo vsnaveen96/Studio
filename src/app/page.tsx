@@ -40,6 +40,7 @@ export default function MetroSchedulePage() {
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const [viewingEvent, setViewingEvent] = useState<Event | null>(null);
+  const [isNavigating, setIsNavigating] = useState(false);
 
   const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly'];
 
@@ -190,11 +191,27 @@ export default function MetroSchedulePage() {
     );
   };
 
+  if (loading || isNavigating) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-background">
+        <div className="windows-loader">
+          <div className="wrapper">
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
       <header className="flex items-center justify-between p-4 pt-8">
         <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-        <Link href="/settings">
+        <Link href="/settings" onClick={() => setIsNavigating(true)}>
           <Button variant="ghost" size="icon">
             <Settings />
             <span className="sr-only">Settings</span>
@@ -202,27 +219,13 @@ export default function MetroSchedulePage() {
         </Link>
       </header>
       <div className="flex-1 min-h-0">
-        {loading ? (
-            <div className="flex items-center justify-center h-full">
-              <div className="windows-loader">
-                <div className="wrapper">
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                </div>
-              </div>
-            </div>
-        ) : (
-            <Pivot titles={pivotTitles}>
-                <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>
-                <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
-            </Pivot>
-        )}
+          <Pivot titles={pivotTitles}>
+              <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>
+              <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
+              <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
+              <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
+              <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
+          </Pivot>
       </div>
 
        <Sheet open={isSheetOpen} onOpenChange={handleSheetOpenChange}>
