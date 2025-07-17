@@ -208,7 +208,7 @@ export default function MetroSchedulePage() {
   }
 
   return (
-    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
+    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden animate-slide-in-from-right">
       <header className="flex items-center justify-between p-4 pt-8">
         <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
         <Link href="/settings" onClick={() => setIsNavigating(true)}>

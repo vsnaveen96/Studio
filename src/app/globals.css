@@ -79,6 +79,9 @@ body {
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+  .animate-slide-in-from-right {
+    animation: slide-in-from-right 0.5s ease-out forwards;
+  }
 }
 
 @layer components {
@@ -132,5 +135,16 @@ body {
   100% {
     transform:translateX(350px);
     opacity:0;
+  }
+}
+
+@keyframes slide-in-from-right {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
   }
 }
