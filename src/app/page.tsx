@@ -1,20 +1,40 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { isThisWeek, isToday, isTomorrow, parseISO } from 'date-fns';
+import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
 import { Plus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
 import AddEventForm from '@/components/add-event-form';
 import EventList from '@/components/event-list';
 import Pivot from '@/components/pivot';
 import { useEvents } from '@/hooks/use-events';
+import { useCountdown } from '@/hooks/use-countdown';
 import type { Event } from '@/lib/types';
 
 export default function MetroSchedulePage() {
   const { events, addEvent, deleteEvent, updateEvent, loading } = useEvents();
   const [isSheetOpen, setSheetOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+  const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
+  const [viewingEvent, setViewingEvent] = useState<Event | null>(null);
 
   const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly'];
 
@@ -35,8 +55,26 @@ export default function MetroSchedulePage() {
     setSheetOpen(open);
   }
 
+  const handleDeleteRequest = (eventId: string) => {
+    setDeletingEventId(eventId);
+  };
+  
+  const confirmDelete = () => {
+    if (deletingEventId) {
+      deleteEvent(deletingEventId);
+      setDeletingEventId(null);
+    }
+  };
+
+  const cancelDelete = () => {
+    setDeletingEventId(null);
+  };
+
+  const handleViewDetails = (event: Event) => {
+    setViewingEvent(event);
+  };
+
   const filteredEvents = useMemo(() => {
-    const now = new Date();
     const weekStartsOn = 1; // Monday
 
     const daily = events.filter((e) => e.repeat === 'daily').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
@@ -84,6 +122,33 @@ export default function MetroSchedulePage() {
     setEditingEvent(null);
   };
 
+  const EventDetailsDialog = ({ event }: { event: Event | null }) => {
+    const targetDate = event ? parseISO(event.date) : new Date();
+    const { days, hours, minutes, seconds } = useCountdown(targetDate);
+    const countdownText = `${days}d ${hours}h ${minutes}m ${seconds}s`;
+
+    if (!event) return null;
+
+    return (
+      <Dialog open={!!event} onOpenChange={(open) => !open && setViewingEvent(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold">{event.title}</DialogTitle>
+            <DialogDescription className="text-muted-foreground pt-2">
+              {format(parseISO(event.date), 'PPP p')}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm">{event.description}</p>
+          </div>
+          <div className="text-center text-primary font-mono bg-muted p-2 rounded-md">
+            {countdownText}
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  };
+
   return (
     <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
       <header className="flex items-center justify-between p-4 pt-8">
@@ -96,11 +161,11 @@ export default function MetroSchedulePage() {
             </div>
         ) : (
             <Pivot titles={pivotTitles}>
-                <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} isCollapsible /></div>
-                <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} /></div>
-                <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={deleteEvent} onUpdate={updateEvent} onEdit={handleEditClick} /></div>
+                <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>
+                <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
+                <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
             </Pivot>
         )}
       </div>
@@ -120,6 +185,23 @@ export default function MetroSchedulePage() {
             </div>
           </SheetContent>
         </Sheet>
+
+        <AlertDialog open={!!deletingEventId} onOpenChange={(open) => !open && cancelDelete()}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This action cannot be undone. This will permanently delete your event.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={cancelDelete}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmDelete}>Continue</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <EventDetailsDialog event={viewingEvent} />
     </main>
   );
 }

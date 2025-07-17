@@ -9,11 +9,11 @@ import { useCountdown } from '@/hooks/use-countdown';
 type EventItemProps = {
   event: Event;
   onDelete: (id: string) => void;
-  onUpdate: (event: Event) => void;
   onEdit: (event: Event) => void;
+  onView: (event: Event) => void;
 };
 
-export default function EventItem({ event, onDelete, onUpdate, onEdit }: EventItemProps) {
+export default function EventItem({ event, onDelete, onEdit, onView }: EventItemProps) {
   const targetDate = parseISO(event.date);
   const { days, hours, minutes, seconds } = useCountdown(targetDate);
   const hasHappened = isPast(targetDate);
@@ -22,18 +22,21 @@ export default function EventItem({ event, onDelete, onUpdate, onEdit }: EventIt
     ? 'Event has passed'
     : `${days}d ${hours}h ${minutes}m ${seconds}s`;
 
-
   return (
-    <div className="flex items-center space-x-4 py-4">
-      <div className="flex flex-col items-center justify-center w-20">
-        <div className="text-sm font-bold uppercase text-primary">{format(parseISO(event.date), 'MMM')}</div>
-        <div className="text-3xl font-bold">{format(parseISO(event.date), 'dd')}</div>
-        <div className="text-sm text-muted-foreground font-semibold">{format(parseISO(event.date), 'p')}</div>
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-lg font-semibold truncate">{event.title}</p>
-        <p className="text-sm text-muted-foreground truncate">{event.description}</p>
-        <p className="text-xs text-primary font-mono mt-1">{countdownText}</p>
+    <div className="flex items-center space-x-4 py-4 group">
+       <div 
+        className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer"
+        onClick={() => onView(event)}
+      >
+        <div className="flex flex-col items-center justify-center w-20">
+          <div className="text-sm font-bold uppercase text-primary">{format(parseISO(event.date), 'MMM')}</div>
+          <div className="text-3xl font-bold">{format(parseISO(event.date), 'dd')}</div>
+          <div className="text-sm text-muted-foreground font-semibold">{format(parseISO(event.date), 'p')}</div>
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-lg font-semibold truncate">{event.title}</p>
+          <p className="text-xs text-primary font-mono mt-1">{countdownText}</p>
+        </div>
       </div>
       <div className="flex items-center space-x-2">
         <Button variant="ghost" size="icon" onClick={() => onEdit(event)}>
