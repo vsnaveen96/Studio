@@ -3,7 +3,7 @@
 
 import { useState, useMemo } from 'react';
 import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
-import { Plus, Loader2, Edit, Trash2 } from 'lucide-react';
+import { Plus, Edit, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -195,7 +195,15 @@ export default function MetroSchedulePage() {
       <div className="flex-1 min-h-0">
         {loading ? (
             <div className="flex items-center justify-center h-full">
-                <Loader2 className="w-12 h-12 animate-spin text-accent" />
+              <div className="windows-loader">
+                <div className="wrapper">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+              </div>
             </div>
         ) : (
             <Pivot titles={pivotTitles}>
