@@ -1,19 +1,46 @@
 import EventItem from './event-item';
 import type { Event } from '@/lib/types';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 type EventListProps = {
   events?: Event[];
   groupedEvents?: { title: string; events: Event[] }[];
   onDelete: (id: string) => void;
   onUpdate: (event: Event) => void;
+  isCollapsible?: boolean;
 };
 
-export default function EventList({ events, groupedEvents, onDelete, onUpdate }: EventListProps) {
+export default function EventList({ events, groupedEvents, onDelete, onUpdate, isCollapsible }: EventListProps) {
   if (groupedEvents) {
     const hasEvents = groupedEvents.some(group => group.events.length > 0);
     if (!hasEvents) {
         return <p className="text-center text-muted-foreground p-8">No events scheduled.</p>;
     }
+
+    if (isCollapsible) {
+      const defaultOpenValue = groupedEvents.length > 0 ? groupedEvents[0].title : "";
+      return (
+        <Accordion type="single" collapsible className="w-full px-4" defaultValue={defaultOpenValue}>
+          {groupedEvents.map((group) =>
+            group.events.length > 0 ? (
+              <AccordionItem value={group.title} key={group.title}>
+                <AccordionTrigger className="text-xl font-semibold text-muted-foreground mb-2 hover:no-underline">
+                  {group.title}
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="divide-y divide-border">
+                    {group.events.map((event) => (
+                      <EventItem key={event.id} event={event} onDelete={onDelete} onUpdate={onUpdate} />
+                    ))}
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            ) : null
+          )}
+        </Accordion>
+      );
+    }
+    
     return (
       <div className="divide-y divide-border px-4">
         {groupedEvents.map((group) =>

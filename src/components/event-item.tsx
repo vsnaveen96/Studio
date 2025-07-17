@@ -1,7 +1,7 @@
 'use client';
 
 import { format, parseISO, isPast } from 'date-fns';
-import { Bell, BellOff, Trash2 } from 'lucide-react';
+import { Bell, BellOff, Trash2, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import type { Event } from '@/lib/types';
@@ -49,6 +49,10 @@ export default function EventItem({ event, onDelete, onUpdate }: EventItemProps)
                 className="ml-2"
             />
         </div>
+        <Button variant="ghost" size="icon" onClick={() => { /* TODO: Implement edit functionality */ }}>
+          <Edit className="h-5 w-5 text-muted-foreground hover:text-primary" />
+          <span className="sr-only">Edit event</span>
+        </Button>
         <Button variant="ghost" size="icon" onClick={() => onDelete(event.id)}>
           <Trash2 className="h-5 w-5 text-muted-foreground hover:text-destructive" />
           <span className="sr-only">Delete event</span>

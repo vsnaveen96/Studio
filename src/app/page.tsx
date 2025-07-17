@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { add, format, isThisWeek, isToday, isTomorrow, parseISO } from 'date-fns';
+import { add, format, isThisWeek, isToday, isTomorrow, parseISO, startOfWeek, endOfWeek, endOfMonth, endOfYear } from 'date-fns';
 import { Plus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -18,21 +18,30 @@ export default function MetroSchedulePage() {
   const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly'];
 
   const filteredEvents = useMemo(() => {
+    const now = new Date();
+    const weekStartsOn = 1; // Monday
+
     const daily = events.filter((e) => e.repeat === 'daily').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const weekly = events.filter((e) => e.repeat === 'weekly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const monthly = events.filter((e) => e.repeat === 'monthly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const yearly = events.filter((e) => e.repeat === 'yearly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
-
-    const now = new Date();
     const inDay = events
       .filter((e) => isToday(parseISO(e.date)) || isTomorrow(parseISO(e.date)))
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+
     const thisWeek = events
-      .filter((e) => isThisWeek(parseISO(e.date), { weekStartsOn: 1 }) && !isToday(parseISO(e.date)) && !isTomorrow(parseISO(e.date)))
+      .filter((e) => {
+        const eventDate = parseISO(e.date);
+        return isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
+       })
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+
     const later = events
-      .filter((e) => !isThisWeek(parseISO(e.date), { weekStartsOn: 1 }) && !isToday(parseISO(e.date)) && !isTomorrow(parseISO(e.date)))
+      .filter((e) => {
+        const eventDate = parseISO(e.date);
+        return !isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate)
+      })
        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
     const allGrouped = [
@@ -61,7 +70,7 @@ export default function MetroSchedulePage() {
             </div>
         ) : (
             <Pivot titles={pivotTitles}>
-                <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
+                <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={deleteEvent} onUpdate={updateEvent} isCollapsible /></div>
                 <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
                 <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
                 <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={deleteEvent} onUpdate={updateEvent} /></div>
