@@ -218,7 +218,7 @@ export default function AddEventForm({ onEventAdded }: AddEventFormProps) {
                 <FormItem>
                   <FormLabel>Repeat every (minutes)</FormLabel>
                   <FormControl>
-                    <Input type="number" placeholder="e.g., 30" {...field} />
+                    <Input type="number" placeholder="e.g., 30" {...field} value={field.value ?? ''} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
