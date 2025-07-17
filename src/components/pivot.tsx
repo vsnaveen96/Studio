@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import useEmblaCarousel from 'embla-carousel-react';
 import { cn } from '@/lib/utils';
 
 type PivotProps = {
@@ -9,41 +10,34 @@ type PivotProps = {
 };
 
 export default function Pivot({ titles, children }: PivotProps) {
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    loop: false,
+    align: 'start',
+    containScroll: 'trimSnaps',
+  });
   const [activeIndex, setActiveIndex] = useState(0);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLDivElement>(null);
-  const isClicking = useRef(false);
-  const scrollTimeout = useRef<NodeJS.Timeout | null>(null);
+  const headerRef = React.useRef<HTMLDivElement>(null);
 
-  const handleTitleClick = (index: number) => {
-    isClicking.current = true;
-    setActiveIndex(index);
-    const contentEl = contentRef.current;
-    if (contentEl) {
-      contentEl.scrollTo({
-        left: contentEl.clientWidth * index,
-        behavior: 'smooth',
-      });
+  const handleTitleClick = useCallback((index: number) => {
+    if (emblaApi) {
+      emblaApi.scrollTo(index);
     }
+  }, [emblaApi]);
 
-    // A bit longer than typical smooth scroll to prevent scroll jank
-    if (scrollTimeout.current) clearTimeout(scrollTimeout.current);
-    scrollTimeout.current = setTimeout(() => {
-        isClicking.current = false;
-    }, 600); 
-  };
-
-  const handleScroll = useCallback(() => {
-    if (isClicking.current || !contentRef.current) return;
-    
-    const { scrollLeft, clientWidth } = contentRef.current;
-    if (clientWidth > 0) {
-      const newIndex = Math.round(scrollLeft / clientWidth);
-      if (newIndex !== activeIndex) {
-        setActiveIndex(newIndex);
-      }
+  const onSelect = useCallback(() => {
+    if (emblaApi) {
+      setActiveIndex(emblaApi.selectedScrollSnap());
     }
-  }, [activeIndex]);
+  }, [emblaApi]);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    onSelect();
+    emblaApi.on('select', onSelect);
+    return () => {
+      emblaApi.off('select', onSelect);
+    };
+  }, [emblaApi, onSelect]);
 
   useEffect(() => {
     const activeTitleEl = headerRef.current?.querySelector(`[data-index="${activeIndex}"]`) as HTMLElement;
@@ -63,7 +57,7 @@ export default function Pivot({ titles, children }: PivotProps) {
               data-index={index}
               onClick={() => handleTitleClick(index)}
               className={cn(
-                'text-4xl font-light lowercase mr-6 pb-2 transition-all duration-300',
+                'text-4xl font-light lowercase mr-6 pb-2 transition-all duration-300 ease-in-out',
                 activeIndex === index ? 'text-foreground font-semibold scale-110' : 'text-muted-foreground/60'
               )}
             >
@@ -74,16 +68,14 @@ export default function Pivot({ titles, children }: PivotProps) {
       </div>
 
       {/* Pivot Content */}
-      <div
-        ref={contentRef}
-        onScroll={handleScroll}
-        className="flex-1 flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar"
-      >
-        {React.Children.map(children, (child, index) => (
-          <div key={index} className="w-full flex-shrink-0 snap-start overflow-y-auto no-scrollbar">
-            {child}
-          </div>
-        ))}
+      <div className="flex-1 w-full overflow-hidden" ref={emblaRef}>
+        <div className="flex h-full">
+          {React.Children.map(children, (child, index) => (
+            <div key={index} className="w-full flex-shrink-0 min-w-0 overflow-y-auto no-scrollbar">
+              {child}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
