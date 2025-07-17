@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
-import { Plus, Loader2 } from 'lucide-react';
+import { Plus, Loader2, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog"
 import AddEventForm from '@/components/add-event-form';
 import EventList from '@/components/event-list';
@@ -39,6 +40,7 @@ export default function MetroSchedulePage() {
   const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly'];
 
   const handleEditClick = (event: Event) => {
+    setViewingEvent(null); // Close details dialog if open
     setEditingEvent(event);
     setSheetOpen(true);
   };
@@ -129,6 +131,12 @@ export default function MetroSchedulePage() {
 
     if (!event) return null;
 
+    const repeatText = event.repeat === 'about' 
+      ? `Repeats every ${event.repeatAbout} minutes`
+      : event.repeat !== 'none'
+      ? `Repeats ${event.repeat}`
+      : 'Does not repeat';
+
     return (
       <Dialog open={!!event} onOpenChange={(open) => !open && setViewingEvent(null)}>
         <DialogContent>
@@ -137,13 +145,24 @@ export default function MetroSchedulePage() {
             <DialogDescription className="text-muted-foreground pt-2">
               {format(parseISO(event.date), 'PPP p')}
             </DialogDescription>
+             <DialogDescription className="text-muted-foreground capitalize pt-1">
+              {repeatText}
+            </DialogDescription>
           </DialogHeader>
-          <div className="py-4">
-            <p className="text-sm">{event.description}</p>
-          </div>
+          {event.description && (
+            <div className="py-4">
+              <p className="text-sm">{event.description}</p>
+            </div>
+          )}
           <div className="text-center text-primary font-mono bg-muted p-2 rounded-md">
             {countdownText}
           </div>
+          <DialogFooter>
+             <Button variant="ghost" onClick={() => handleEditClick(event)}>
+              <Edit className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     );

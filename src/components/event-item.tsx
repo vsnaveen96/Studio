@@ -22,6 +22,10 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
     ? 'Event has passed'
     : `${days}d ${hours}h ${minutes}m ${seconds}s`;
 
+  const repeatText = event.repeat === 'about'
+    ? `Every ${event.repeatAbout} min`
+    : event.repeat
+
   return (
     <div className="flex items-center space-x-4 py-4 group">
        <div 
@@ -35,6 +39,9 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-lg font-semibold truncate">{event.title}</p>
+          {event.repeat !== 'none' && (
+            <p className="text-sm text-muted-foreground capitalize">{repeatText}</p>
+          )}
           <p className="text-xs text-primary font-mono mt-1">{countdownText}</p>
         </div>
       </div>
