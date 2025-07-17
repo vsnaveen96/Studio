@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 
 export default function SettingsPage() {
   return (
-    <div className="flex flex-col h-screen bg-background text-foreground page-transition">
+    <div className="flex flex-col h-screen bg-background text-foreground">
       <header className="flex items-center p-4 pt-8 border-b">
         <Link href="/">
           <Button variant="ghost" size="icon" className="mr-2">

@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState, useMemo } from 'react';
@@ -190,7 +191,7 @@ export default function MetroSchedulePage() {
   };
 
   return (
-    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden page-transition">
+    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
       <header className="flex items-center justify-between p-4 pt-8">
         <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
         <Link href="/settings">
