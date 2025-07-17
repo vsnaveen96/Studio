@@ -29,7 +29,7 @@ const formSchema = z.object({
 });
 
 type AddEventFormProps = {
-  onEventSubmit: (event: Omit<Event, 'id' | 'notifications'>) => void;
+  onEventSubmit: (event: Omit<Event, 'id'>) => void;
   eventToEdit: Event | null;
 };
 
@@ -46,8 +46,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       description: '',
       repeat: 'none',
       repeatAbout: '',
-      date: undefined,
-      time: undefined,
+      date: new Date(),
+      time: format(new Date(), 'HH:mm'),
     },
   });
 
