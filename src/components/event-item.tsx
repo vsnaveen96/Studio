@@ -1,10 +1,11 @@
 'use client';
 
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, isPast } from 'date-fns';
 import { Bell, BellOff, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import type { Event } from '@/lib/types';
+import { useCountdown } from '@/hooks/use-countdown';
 
 type EventItemProps = {
   event: Event;
@@ -16,6 +17,15 @@ export default function EventItem({ event, onDelete, onUpdate }: EventItemProps)
   const handleToggleNotifications = (checked: boolean) => {
     onUpdate({ ...event, notifications: checked });
   };
+  
+  const targetDate = parseISO(event.date);
+  const { days, hours, minutes, seconds } = useCountdown(targetDate);
+  const hasHappened = isPast(targetDate);
+
+  const countdownText = hasHappened
+    ? 'Event has passed'
+    : `${days}d ${hours}h ${minutes}m ${seconds}s`;
+
 
   return (
     <div className="flex items-center space-x-4 py-4">
@@ -27,6 +37,7 @@ export default function EventItem({ event, onDelete, onUpdate }: EventItemProps)
       <div className="flex-1 min-w-0">
         <p className="text-lg font-semibold truncate">{event.title}</p>
         <p className="text-sm text-muted-foreground truncate">{event.description}</p>
+        <p className="text-xs text-primary font-mono mt-1">{countdownText}</p>
       </div>
       <div className="flex items-center space-x-2">
         <div className="flex items-center">

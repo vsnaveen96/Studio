@@ -25,7 +25,7 @@ export default function MetroSchedulePage() {
 
 
     const now = new Date();
-    const coming = events
+    const inDay = events
       .filter((e) => isToday(parseISO(e.date)) || isTomorrow(parseISO(e.date)))
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const thisWeek = events
@@ -36,7 +36,7 @@ export default function MetroSchedulePage() {
        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
     const allGrouped = [
-      { title: 'Coming', events: coming },
+      { title: 'In Day', events: inDay },
       { title: 'This Week', events: thisWeek },
       { title: 'Later', events: later },
     ].filter(g => g.events.length > 0);
