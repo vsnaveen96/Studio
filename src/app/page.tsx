@@ -2,8 +2,9 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import Link from 'next/link';
 import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
-import { Plus, Edit, Trash2 } from 'lucide-react';
+import { Plus, Edit, Trash2, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -30,7 +31,7 @@ import Pivot from '@/components/pivot';
 import { useEvents } from '@/hooks/use-events';
 import { useCountdown } from '@/hooks/use-countdown';
 import type { Event } from '@/lib/types';
-import { ThemeSwitcher } from '@/components/theme-switcher';
+
 
 export default function MetroSchedulePage() {
   const { events, addEvent, deleteEvent, updateEvent, loading } = useEvents();
@@ -189,10 +190,15 @@ export default function MetroSchedulePage() {
   };
 
   return (
-    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
+    <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden page-transition">
       <header className="flex items-center justify-between p-4 pt-8">
         <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-        <ThemeSwitcher />
+        <Link href="/settings">
+          <Button variant="ghost" size="icon">
+            <Settings />
+            <span className="sr-only">Settings</span>
+          </Button>
+        </Link>
       </header>
       <div className="flex-1 min-h-0">
         {loading ? (

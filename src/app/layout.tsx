@@ -27,7 +27,9 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
-          {children}
+          <div className="relative flex flex-col min-h-screen">
+            {children}
+          </div>
           <Toaster />
         </ThemeProvider>
       </body>
