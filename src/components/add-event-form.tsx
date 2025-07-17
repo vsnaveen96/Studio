@@ -68,8 +68,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         description: '',
         repeat: 'none',
         repeatAbout: '',
-        date: undefined,
-        time: undefined,
+        date: new Date(),
+        time: format(new Date(), 'HH:mm'),
       });
     }
   }, [eventToEdit, form]);
