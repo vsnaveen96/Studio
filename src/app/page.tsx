@@ -214,7 +214,13 @@ export default function MetroSchedulePage() {
               <Plus className="w-10 h-10" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="bottom" className="h-[90vh] flex flex-col">
+          <SheetContent 
+            side="bottom" 
+            className="h-[90vh] flex flex-col"
+            onInteractOutside={(e) => {
+              e.preventDefault();
+            }}
+          >
             <SheetHeader className="p-4">
               <SheetTitle className="text-4xl font-light lowercase">{editingEvent ? 'edit event' : 'add event'}</SheetTitle>
             </SheetHeader>
