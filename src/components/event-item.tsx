@@ -1,3 +1,4 @@
+
 'use client';
 
 import { format, parseISO, isPast } from 'date-fns';
@@ -27,7 +28,7 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
     : event.repeat
 
   return (
-    <div className="flex items-center space-x-4 py-4 group">
+    <div className="flex items-center space-x-4 py-3 group">
        <div 
         className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer"
         onClick={() => onView(event)}
