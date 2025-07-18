@@ -5,7 +5,7 @@
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
-import { Plus, Edit, Trash2, Settings } from 'lucide-react';
+import { Plus, Edit, Trash2, Settings, Bell, AlarmClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -150,7 +150,11 @@ export default function MetroSchedulePage() {
       <Dialog open={!!event} onOpenChange={(open) => !open && setViewingEvent(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-3xl font-bold">{event.title}</DialogTitle>
+            <div className="flex items-center gap-2">
+              <DialogTitle className="text-3xl font-bold">{event.title}</DialogTitle>
+              {event.notification && <Bell className="h-5 w-5 text-muted-foreground" />}
+              {event.alarm && <AlarmClock className="h-5 w-5 text-muted-foreground" />}
+            </div>
             <div className="text-muted-foreground pt-2 space-y-1">
               <DialogDescription>
                 {format(parseISO(event.date), 'EEEE, MMMM do, yyyy')} at {format(parseISO(event.date), 'p')}
