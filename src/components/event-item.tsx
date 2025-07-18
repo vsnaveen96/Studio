@@ -2,7 +2,7 @@
 'use client';
 
 import { format, parseISO, isPast } from 'date-fns';
-import { Trash2, Edit, Bell, AlarmClock } from 'lucide-react';
+import { Trash2, Edit, Bell, AlarmClock, Cake } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Event } from '@/lib/types';
 import { useCountdown } from '@/hooks/use-countdown';
@@ -41,6 +41,7 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
         <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
                 <p className="text-lg font-semibold truncate">{event.title}</p>
+                {event.isBirthday && <Cake className="h-4 w-4 text-muted-foreground" />}
                 {event.notification && <Bell className="h-4 w-4 text-muted-foreground" />}
                 {event.alarm && <AlarmClock className="h-4 w-4 text-muted-foreground" />}
             </div>

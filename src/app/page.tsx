@@ -5,7 +5,7 @@
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
-import { Plus, Edit, Trash2, Settings, Bell, AlarmClock } from 'lucide-react';
+import { Plus, Edit, Trash2, Settings, Bell, AlarmClock, Cake } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -152,6 +152,7 @@ export default function MetroSchedulePage() {
           <DialogHeader>
             <div className="flex items-center gap-2">
               <DialogTitle className="text-3xl font-bold">{event.title}</DialogTitle>
+              {event.isBirthday && <Cake className="h-5 w-5 text-muted-foreground" />}
               {event.notification && <Bell className="h-5 w-5 text-muted-foreground" />}
               {event.alarm && <AlarmClock className="h-5 w-5 text-muted-foreground" />}
             </div>

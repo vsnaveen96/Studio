@@ -7,4 +7,5 @@ export interface Event {
   repeatAbout?: string;
   notification: boolean;
   alarm: boolean;
+  isBirthday?: boolean;
 }

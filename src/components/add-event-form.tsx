@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState, useTransition, useEffect } from 'react';
@@ -6,7 +7,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Calendar as CalendarIcon, Sparkles, Loader2, Bell, AlarmClock } from 'lucide-react';
+import { Calendar as CalendarIcon, Cake, Loader2, Bell, AlarmClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -15,9 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectSeparator } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from "@/components/ui/switch";
-import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { suggestTitleAction } from '@/lib/actions';
 import type { Event } from '@/lib/types';
 
 const formSchema = z.object({
@@ -29,6 +28,7 @@ const formSchema = z.object({
   repeatAbout: z.string().optional(),
   notification: z.boolean().default(false),
   alarm: z.boolean().default(false),
+  isBirthday: z.boolean().default(false),
 });
 
 type AddEventFormProps = {
@@ -38,9 +38,7 @@ type AddEventFormProps = {
 
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
-  const [isSuggesting, setIsSuggesting] = useState(false);
   const [isDatePickerOpen, setDatePickerOpen] = useState(false);
-  const { toast } = useToast();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -53,6 +51,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       time: format(new Date(), 'HH:mm'),
       notification: false,
       alarm: false,
+      isBirthday: false,
     },
   });
 
@@ -68,6 +67,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         repeatAbout: eventToEdit.repeatAbout ?? '',
         notification: eventToEdit.notification,
         alarm: eventToEdit.alarm,
+        isBirthday: eventToEdit.isBirthday,
       });
     } else {
       form.reset({
@@ -79,6 +79,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         time: format(new Date(), 'HH:mm'),
         notification: false,
         alarm: false,
+        isBirthday: false,
       });
     }
   }, [eventToEdit, form]);
@@ -86,6 +87,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const repeatValue = useWatch({
     control: form.control,
     name: 'repeat',
+  });
+  
+  const isBirthdayValue = useWatch({
+    control: form.control,
+    name: 'isBirthday',
   });
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
@@ -102,35 +108,10 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     });
   };
 
-  const handleSuggestTitle = async () => {
-    const { date, description } = form.getValues();
-    if (!date && !description) {
-      toast({
-        title: 'Suggestion Failed',
-        description: 'Please provide a date or description to suggest a title.',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    setIsSuggesting(true);
-    const result = await suggestTitleAction({
-      eventDate: date ? format(date, 'PPP') : undefined,
-      contentDescription: description,
-    });
-    setIsSuggesting(false);
-
-    if (result.suggestion) {
-      form.setValue('title', result.suggestion);
-      toast({ title: 'Title suggested successfully!' });
-    } else {
-      toast({
-        title: 'Error',
-        description: result.error,
-        variant: 'destructive',
-      });
-    }
+  const handleBirthdayToggle = () => {
+    form.setValue('isBirthday', !form.getValues('isBirthday'));
   };
+
 
   return (
     <Form {...form}>
@@ -144,12 +125,13 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormControl>
                 <div className="flex items-center gap-2">
                   <Input placeholder="Event title" {...field} />
-                  <Button type="button" size="icon" variant="outline" onClick={handleSuggestTitle} disabled={isSuggesting}>
-                    {isSuggesting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-4 w-4" />
-                    )}
+                   <Button 
+                    type="button" 
+                    size="icon" 
+                    variant={isBirthdayValue ? 'secondary' : 'outline'}
+                    onClick={handleBirthdayToggle}
+                  >
+                    <Cake className="h-4 w-4" />
                   </Button>
                 </div>
               </FormControl>
