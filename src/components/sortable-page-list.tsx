@@ -1,0 +1,60 @@
+
+'use client';
+
+import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
+import { GripVertical } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+type SortablePageListProps = {
+  items: string[];
+  onReorder: (items: string[]) => void;
+};
+
+export default function SortablePageList({ items, onReorder }: SortablePageListProps) {
+
+  const handleDragEnd = (result: DropResult) => {
+    if (!result.destination) {
+      return;
+    }
+
+    const newItems = Array.from(items);
+    const [reorderedItem] = newItems.splice(result.source.index, 1);
+    newItems.splice(result.destination.index, 0, reorderedItem);
+
+    onReorder(newItems);
+  };
+
+  return (
+    <DragDropContext onDragEnd={handleDragEnd}>
+      <Droppable droppableId="pages">
+        {(provided) => (
+          <ul
+            {...provided.droppableProps}
+            ref={provided.innerRef}
+            className="divide-y divide-border"
+          >
+            {items.map((item, index) => (
+              <Draggable key={item} draggableId={item} index={index}>
+                {(provided, snapshot) => (
+                  <li
+                    ref={provided.innerRef}
+                    {...provided.draggableProps}
+                    {...provided.dragHandleProps}
+                    className={cn(
+                      'flex items-center p-4 bg-card',
+                      snapshot.isDragging && 'bg-accent shadow-md rounded-lg'
+                    )}
+                  >
+                    <GripVertical className="h-5 w-5 mr-4 text-muted-foreground" />
+                    <span className="text-lg font-medium capitalize">{item}</span>
+                  </li>
+                )}
+              </Draggable>
+            ))}
+            {provided.placeholder}
+          </ul>
+        )}
+      </Droppable>
+    </DragDropContext>
+  );
+}

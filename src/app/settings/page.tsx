@@ -3,16 +3,20 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ArrowUp, ArrowDown } from 'lucide-react';
+import { ChevronLeft, ChevronsUpDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeSwitcher } from '@/components/theme-switcher';
 import { FontSwitcher } from '@/components/font-switcher';
 import { usePageOrder } from '@/hooks/use-page-order';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import SortablePageList from '@/components/sortable-page-list';
+
 
 export default function SettingsPage() {
   const [isNavigating, setIsNavigating] = useState(false);
-  const { pageOrder, movePageUp, movePageDown, loading } = usePageOrder();
+  const { pageOrder, setPageOrder, loading } = usePageOrder();
+  const [isPageOrderOpen, setPageOrderOpen] = useState(false);
 
   if (isNavigating || loading) {
     return (
@@ -50,40 +54,24 @@ export default function SettingsPage() {
               <FontSwitcher />
             </div>
           </div>
-          <div>
-            <h2 className="text-xl font-semibold text-muted-foreground mb-4">Page Order</h2>
-            <Card>
-              <CardContent className="p-0">
-                <ul className="divide-y divide-border">
-                  {pageOrder.map((page, index) => (
-                    <li key={page} className="flex items-center justify-between p-4">
-                      <span className="text-lg font-medium capitalize">{page}</span>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => movePageUp(index)}
-                          disabled={index === 0}
-                        >
-                          <ArrowUp className="h-5 w-5" />
-                          <span className="sr-only">Move up</span>
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => movePageDown(index)}
-                          disabled={index === pageOrder.length - 1}
-                        >
-                          <ArrowDown className="h-5 w-5" />
-                          <span className="sr-only">Move down</span>
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
+          <Collapsible open={isPageOrderOpen} onOpenChange={setPageOrderOpen}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold text-muted-foreground">Page Order</h2>
+               <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="w-9 p-0">
+                  <ChevronsUpDown className="h-4 w-4" />
+                  <span className="sr-only">Toggle</span>
+                </Button>
+              </CollapsibleTrigger>
+            </div>
+             <CollapsibleContent className="space-y-2 mt-4">
+              <Card>
+                <CardContent className="p-0">
+                  <SortablePageList items={pageOrder} onReorder={setPageOrder} />
+                </CardContent>
+              </Card>
+            </CollapsibleContent>
+          </Collapsible>
         </div>
       </main>
     </div>
