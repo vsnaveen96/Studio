@@ -5,5 +5,6 @@ export interface Event {
   date: string; // ISO string
   repeat: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'about';
   repeatAbout?: string;
-  notifications: boolean;
+  notification: boolean;
+  alarm: boolean;
 }

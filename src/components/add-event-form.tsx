@@ -6,7 +6,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Calendar as CalendarIcon, Sparkles, Loader2 } from 'lucide-react';
+import { Calendar as CalendarIcon, Sparkles, Loader2, Bell, AlarmClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectSeparator } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from "@/components/ui/switch";
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { suggestTitleAction } from '@/lib/actions';
@@ -26,6 +27,8 @@ const formSchema = z.object({
   time: z.string({ required_error: 'A time is required.' }).regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format.'),
   repeat: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'about']),
   repeatAbout: z.string().optional(),
+  notification: z.boolean().default(false),
+  alarm: z.boolean().default(false),
 });
 
 type AddEventFormProps = {
@@ -48,6 +51,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       repeatAbout: '',
       date: new Date(),
       time: format(new Date(), 'HH:mm'),
+      notification: false,
+      alarm: false,
     },
   });
 
@@ -61,6 +66,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         time: format(eventDate, 'HH:mm'),
         repeat: eventToEdit.repeat,
         repeatAbout: eventToEdit.repeatAbout ?? '',
+        notification: eventToEdit.notification,
+        alarm: eventToEdit.alarm,
       });
     } else {
       form.reset({
@@ -70,6 +77,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         repeatAbout: '',
         date: new Date(),
         time: format(new Date(), 'HH:mm'),
+        notification: false,
+        alarm: false,
       });
     }
   }, [eventToEdit, form]);
@@ -88,8 +97,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       onEventSubmit({
         ...values,
         date: combinedDateTime.toISOString(),
-        // Keep existing notification value if editing, default to false for new events
-        notifications: eventToEdit ? eventToEdit.notifications : false,
       });
       form.reset();
     });
@@ -254,6 +261,49 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               )}
             />
           )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <FormField
+            control={form.control}
+            name="notification"
+            render={({ field }) => (
+              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                <div className="space-y-0.5">
+                  <FormLabel className="text-base flex items-center">
+                    <Bell className="mr-2 h-4 w-4" />
+                    Notification
+                  </FormLabel>
+                </div>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="alarm"
+            render={({ field }) => (
+              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                <div className="space-y-0.5">
+                  <FormLabel className="text-base flex items-center">
+                    <AlarmClock className="mr-2 h-4 w-4" />
+                    Alarm
+                  </FormLabel>
+                </div>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
         </div>
         
         <Button type="submit" className="w-full" disabled={isPending}>
