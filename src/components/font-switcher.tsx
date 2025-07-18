@@ -18,10 +18,10 @@ export function FontSwitcher() {
   const { font, setFont } = useFont()
 
   const fonts: { name: string; value: Font; family: string }[] = [
-    { name: "PT Sans", value: "pt-sans", family: "'PT Sans', sans-serif" },
-    { name: "Open Sans", value: "open-sans", family: "'Open Sans', sans-serif" },
-    { name: "Roboto", value: "roboto", family: "'Roboto', sans-serif" },
-    { name: "Lato", value: "lato", family: "'Lato', sans-serif" },
+    { name: "PT Sans", value: "pt-sans", family: "var(--font-pt-sans)" },
+    { name: "Merriweather", value: "merriweather", family: "var(--font-merriweather)" },
+    { name: "Dancing Script", value: "dancing-script", family: "var(--font-dancing-script)" },
+    { name: "Roboto Mono", value: "roboto-mono", family: "var(--font-roboto-mono)" },
   ]
   
   const selectedFont = fonts.find(f => f.value === font)
@@ -34,7 +34,7 @@ export function FontSwitcher() {
         <DropdownMenuTrigger asChild>
           <Button variant="outline">
              <Text className="h-5 w-5 mr-2" />
-             <span>{selectedFont?.name}</span>
+             <span style={{ fontFamily: selectedFont?.family }}>{selectedFont?.name}</span>
             <span className="sr-only">Toggle font</span>
           </Button>
         </DropdownMenuTrigger>

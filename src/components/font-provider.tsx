@@ -4,7 +4,7 @@ import * as React from "react"
 
 const FONT_STORAGE_KEY = "metro-schedule-font"
 
-export type Font = "pt-sans" | "open-sans" | "roboto" | "lato"
+export type Font = "pt-sans" | "merriweather" | "dancing-script" | "roboto-mono"
 
 type FontProviderProps = {
   children: React.ReactNode

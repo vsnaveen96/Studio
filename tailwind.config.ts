@@ -18,10 +18,10 @@ export default {
     extend: {
       fontFamily: {
         body: ['var(--font-body)', 'sans-serif'],
-        'pt-sans': ['PT Sans', 'sans-serif'],
-        'open-sans': ['Open Sans', 'sans-serif'],
-        'roboto': ['Roboto', 'sans-serif'],
-        'lato': ['Lato', 'sans-serif'],
+        'pt-sans': ['var(--font-pt-sans)'],
+        'merriweather': ['var(--font-merriweather)'],
+        'dancing-script': ['var(--font-dancing-script)'],
+        'roboto-mono': ['var(--font-roboto-mono)'],
         code: ['monospace'],
       },
       colors: {
