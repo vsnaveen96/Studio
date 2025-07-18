@@ -2,7 +2,7 @@
 'use client';
 
 import { format, parseISO, isPast } from 'date-fns';
-import { Trash2, Edit } from 'lucide-react';
+import { Trash2, Edit, Bell, AlarmClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Event } from '@/lib/types';
 import { useCountdown } from '@/hooks/use-countdown';
@@ -39,7 +39,11 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
           <div className="text-sm text-muted-foreground font-semibold">{format(parseISO(event.date), 'p')}</div>
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-lg font-semibold truncate">{event.title}</p>
+            <div className="flex items-center gap-2">
+                <p className="text-lg font-semibold truncate">{event.title}</p>
+                {event.notification && <Bell className="h-4 w-4 text-muted-foreground" />}
+                {event.alarm && <AlarmClock className="h-4 w-4 text-muted-foreground" />}
+            </div>
           {event.repeat !== 'none' && (
             <p className="text-sm text-muted-foreground capitalize">{repeatText}</p>
           )}
