@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeSwitcher } from '@/components/theme-switcher';
+import { FontSwitcher } from '@/components/font-switcher';
 
 export default function SettingsPage() {
   const [isNavigating, setIsNavigating] = useState(false);
@@ -40,7 +41,10 @@ export default function SettingsPage() {
       <main className="flex-1 p-4 overflow-y-auto animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
         <div className="max-w-2xl mx-auto space-y-8">
           <h2 className="text-xl font-semibold text-muted-foreground">Appearance</h2>
-          <ThemeSwitcher />
+          <div className="space-y-4">
+            <ThemeSwitcher />
+            <FontSwitcher />
+          </div>
         </div>
       </main>
     </div>
