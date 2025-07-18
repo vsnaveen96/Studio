@@ -263,20 +263,19 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="flex rounded-lg border">
           <FormField
             control={form.control}
             name="notification"
             render={({ field }) => (
-              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                <div className="space-y-0.5">
-                  <FormLabel className="text-base flex items-center">
-                    <Bell className="mr-2 h-4 w-4" />
-                    Notification
-                  </FormLabel>
-                </div>
+              <FormItem className="flex flex-1 flex-row items-center justify-between p-4">
+                <FormLabel htmlFor="notification-switch">
+                  <Bell className="h-5 w-5" />
+                  <span className="sr-only">Notification</span>
+                </FormLabel>
                 <FormControl>
                   <Switch
+                    id="notification-switch"
                     checked={field.value}
                     onCheckedChange={field.onChange}
                   />
@@ -284,19 +283,19 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               </FormItem>
             )}
           />
+          <div className="w-px bg-border" />
           <FormField
             control={form.control}
             name="alarm"
             render={({ field }) => (
-              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                <div className="space-y-0.5">
-                  <FormLabel className="text-base flex items-center">
-                    <AlarmClock className="mr-2 h-4 w-4" />
-                    Alarm
-                  </FormLabel>
-                </div>
+              <FormItem className="flex flex-1 flex-row items-center justify-between p-4">
+                <FormLabel htmlFor="alarm-switch">
+                  <AlarmClock className="h-5 w-5" />
+                  <span className="sr-only">Alarm</span>
+                </FormLabel>
                 <FormControl>
                   <Switch
+                    id="alarm-switch"
                     checked={field.value}
                     onCheckedChange={field.onChange}
                   />
