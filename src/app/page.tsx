@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, Fragment } from 'react';
 import Link from 'next/link';
 import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
 import { Plus, Edit, Trash2, Settings, Bell, AlarmClock, Cake } from 'lucide-react';
@@ -30,18 +30,20 @@ import EventList from '@/components/event-list';
 import Pivot from '@/components/pivot';
 import { useEvents } from '@/hooks/use-events';
 import { useCountdown } from '@/hooks/use-countdown';
+import { usePageOrder } from '@/hooks/use-page-order';
 import type { Event } from '@/lib/types';
 
 
 export default function MetroSchedulePage() {
-  const { events, addEvent, deleteEvent, updateEvent, loading } = useEvents();
+  const { events, addEvent, deleteEvent, updateEvent, loading: eventsLoading } = useEvents();
+  const { pageOrder, loading: orderLoading } = usePageOrder();
   const [isSheetOpen, setSheetOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const [viewingEvent, setViewingEvent] = useState<Event | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
 
-  const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly', 'birthdays'];
+  const pivotTitles = useMemo(() => pageOrder.map(p => p === "b'day / Anniversary" ? "b'day / Anniversary" : p), [pageOrder]);
 
   const handleEditClick = (event: Event) => {
     setViewingEvent(null);
@@ -123,9 +125,17 @@ export default function MetroSchedulePage() {
     const allGrouped = groupEvents(events);
     const birthdaysGrouped = groupEvents(birthdayEvents);
 
-    return { all: allGrouped, daily, weekly, monthly, yearly, birthdays: birthdaysGrouped };
+    return { all: allGrouped, daily, weekly, monthly, yearly, "b'day / Anniversary": birthdaysGrouped };
   }, [events]);
 
+  const pageComponents: { [key: string]: React.ReactNode } = {
+    all: <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>,
+    daily: <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
+    weekly: <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
+    monthly: <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
+    yearly: <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
+    "b'day / Anniversary": <div className="pb-24"><EventList groupedEvents={filteredEvents["b'day / Anniversary"]} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>,
+  };
 
   const handleEventSubmit = (eventData: Omit<Event, 'id'>) => {
     if (editingEvent) {
@@ -200,7 +210,7 @@ export default function MetroSchedulePage() {
     );
   };
 
-  if (loading || isNavigating) {
+  if (eventsLoading || orderLoading || isNavigating) {
     return (
       <div className="flex items-center justify-center h-screen bg-background">
         <div className="windows-loader">
@@ -229,12 +239,11 @@ export default function MetroSchedulePage() {
       </header>
       <div className="flex-1 min-h-0 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
           <Pivot titles={pivotTitles}>
-              <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>
-              <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
-              <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
-              <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
-              <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
-              <div className="pb-24"><EventList groupedEvents={filteredEvents.birthdays} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>
+             {pageOrder.map((pageKey) => (
+                <Fragment key={pageKey}>
+                  {pageComponents[pageKey]}
+                </Fragment>
+              ))}
           </Pivot>
       </div>
 
@@ -279,5 +288,3 @@ export default function MetroSchedulePage() {
     </main>
   );
 }
-
-    
