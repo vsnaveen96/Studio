@@ -71,7 +71,13 @@ export default function Pivot({ titles, children }: PivotProps) {
       <div className="flex-1 w-full overflow-hidden" ref={emblaRef}>
         <div className="flex h-full">
           {React.Children.map(children, (child, index) => (
-            <div key={index} className="w-full flex-shrink-0 min-w-0 overflow-y-auto no-scrollbar">
+            <div
+              key={index}
+              className={cn(
+                'w-full flex-shrink-0 min-w-0 overflow-y-auto no-scrollbar',
+                index === activeIndex && 'animate-content-slide-in'
+              )}
+            >
               {child}
             </div>
           ))}
