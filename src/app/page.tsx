@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import { useState, useMemo } from 'react';
@@ -42,7 +41,7 @@ export default function MetroSchedulePage() {
   const [viewingEvent, setViewingEvent] = useState<Event | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
 
-  const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly'];
+  const pivotTitles = ['all', 'daily', 'weekly', 'monthly', 'yearly', 'birthdays'];
 
   const handleEditClick = (event: Event) => {
     setViewingEvent(null);
@@ -89,37 +88,42 @@ export default function MetroSchedulePage() {
     const weekly = events.filter((e) => e.repeat === 'weekly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const monthly = events.filter((e) => e.repeat === 'monthly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const yearly = events.filter((e) => e.repeat === 'yearly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
-
-    const now = new Date();
     
-    const inDay = events
-      .filter((e) => {
-        const eventDate = parseISO(e.date);
-        return isToday(eventDate) || isTomorrow(eventDate);
-      })
-      .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const birthdayEvents = events.filter(e => e.isBirthday);
 
-    const thisWeek = events
-      .filter((e) => {
-        const eventDate = parseISO(e.date);
-        return isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
-       })
-      .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const groupEvents = (eventList: Event[]) => {
+      const inDay = eventList
+        .filter((e) => {
+          const eventDate = parseISO(e.date);
+          return isToday(eventDate) || isTomorrow(eventDate);
+        })
+        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
-    const later = events
-      .filter((e) => {
-        const eventDate = parseISO(e.date);
-        return !isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
-      })
-       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+      const thisWeek = eventList
+        .filter((e) => {
+          const eventDate = parseISO(e.date);
+          return isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
+        })
+        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
-    const allGrouped = [
-      { title: `In Day (${inDay.length})`, events: inDay },
-      { title: `This Week (${thisWeek.length})`, events: thisWeek },
-      { title: `Later (${later.length})`, events: later },
-    ];
+      const later = eventList
+        .filter((e) => {
+          const eventDate = parseISO(e.date);
+          return !isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
+        })
+        .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+        
+      return [
+        { title: `In Day (${inDay.length})`, events: inDay },
+        { title: `This Week (${thisWeek.length})`, events: thisWeek },
+        { title: `Later (${later.length})`, events: later },
+      ];
+    }
+    
+    const allGrouped = groupEvents(events);
+    const birthdaysGrouped = groupEvents(birthdayEvents);
 
-    return { all: allGrouped, daily, weekly, monthly, yearly };
+    return { all: allGrouped, daily, weekly, monthly, yearly, birthdays: birthdaysGrouped };
   }, [events]);
 
 
@@ -230,6 +234,7 @@ export default function MetroSchedulePage() {
               <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
               <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
               <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>
+              <div className="pb-24"><EventList groupedEvents={filteredEvents.birthdays} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>
           </Pivot>
       </div>
 
@@ -274,3 +279,5 @@ export default function MetroSchedulePage() {
     </main>
   );
 }
+
+    
