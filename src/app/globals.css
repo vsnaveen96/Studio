@@ -33,10 +33,16 @@ body {
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
     --radius: 0.5rem;
-    --font-pt-sans: 'PT Sans', sans-serif;
-    --font-merriweather: 'Merriweather', serif;
-    --font-dancing-script: 'Dancing Script', cursive;
-    --font-roboto-mono: 'Roboto Mono', monospace;
+    --font-pt-sans: 'PT Sans';
+    --font-lato: 'Lato';
+    --font-open-sans: 'Open Sans';
+    --font-montserrat: 'Montserrat';
+    --font-merienda: 'Merienda';
+    --font-bad-script: 'Bad Script';
+    --font-caveat: 'Caveat';
+    --font-playfair-display: 'Playfair Display';
+    --font-lobster: 'Lobster';
+    --font-pacifico: 'Pacifico';
   }
   .dark {
     --background: 222.2 84% 4.9%;
