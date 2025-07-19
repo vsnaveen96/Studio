@@ -32,19 +32,19 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
   const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[] || [];
 
   return (
-    <div className="flex items-center space-x-4 py-3 group">
+    <div className="flex items-center space-x-4 py-2 group">
        <div 
         className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer"
         onClick={() => onView(event)}
       >
-        <div className="flex flex-col items-center justify-center w-20">
-          <div className="text-sm font-bold uppercase text-primary">{format(parseISO(event.date), 'MMM')}</div>
-          <div className="text-3xl font-bold">{format(parseISO(event.date), 'dd')}</div>
-          <div className="text-sm text-muted-foreground font-semibold">{format(parseISO(event.date), 'p')}</div>
+        <div className="flex flex-col items-center justify-center w-16">
+          <div className="text-xs font-bold uppercase text-primary">{format(parseISO(event.date), 'MMM')}</div>
+          <div className="text-2xl font-bold">{format(parseISO(event.date), 'dd')}</div>
+          <div className="text-xs text-muted-foreground font-semibold">{format(parseISO(event.date), 'p')}</div>
         </div>
         <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-                <p className="text-lg font-semibold truncate">{event.title}</p>
+                <p className="text-md font-semibold truncate">{event.title}</p>
                 {event.isBirthday && <Cake className="h-4 w-4 text-muted-foreground" />}
                 {event.reminderEnabled && <Bell className="h-4 w-4 text-muted-foreground" />}
                 {event.alarm && <AlarmClock className="h-4 w-4 text-muted-foreground" />}
@@ -59,9 +59,9 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
             </div>
           )}
           {event.repeat !== 'none' && (
-            <p className="text-sm text-muted-foreground capitalize mt-1">{repeatText}</p>
+            <p className="text-xs text-muted-foreground capitalize mt-0.5">{repeatText}</p>
           )}
-          <p className="text-xs text-primary font-mono mt-1">{countdownText}</p>
+          <p className="text-xs text-primary font-mono mt-0.5">{countdownText}</p>
         </div>
       </div>
       <div className="flex flex-col items-center space-y-1">
