@@ -1,9 +1,9 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronsUpDown, LogOut, Loader2, Eye, EyeOff } from 'lucide-react';
+import { ChevronLeft, ChevronsUpDown, LogOut, Loader2, Eye, EyeOff, Download, Upload } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -30,6 +30,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '@/components/ui/separator';
+import { useEvents } from '@/hooks/use-events';
+import { exportEventsToCSV, importEventsFromCSV } from '@/lib/csv-helper';
 
 const nameSchema = z.object({
   name: z.string().min(2, { message: 'Name must be at least 2 characters.' }),
@@ -47,16 +49,21 @@ export default function SettingsPageContent() {
   const [isNavigating, setIsNavigating] = useState(false);
   const { pageOrder, setPageOrder, loading: orderLoading } = usePageOrder();
   const { user, signOut, updateUserName, updateUserPassword, loading: authLoading } = useAuth();
+  const { events, addEvent, loading: eventsLoading } = useEvents();
   const { toast } = useToast();
   
   const [isAccountOpen, setAccountOpen] = useState(false);
   const [isAppearanceOpen, setAppearanceOpen] = useState(false);
   const [isPageOrderOpen, setPageOrderOpen] = useState(false);
+  const [isDataManagementOpen, setDataManagementOpen] = useState(false);
   
   const [nameUpdateLoading, setNameUpdateLoading] = useState(false);
   const [passwordUpdateLoading, setPasswordUpdateLoading] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const nameForm = useForm<z.infer<typeof nameSchema>>({
     resolver: zodResolver(nameSchema),
@@ -96,8 +103,40 @@ export default function SettingsPageContent() {
       setPasswordUpdateLoading(false);
     }
   };
+  
+  const handleExport = () => {
+    exportEventsToCSV(events);
+    toast({ title: 'Export Successful', description: 'Your events have been downloaded.' });
+  };
 
-  if (isNavigating || orderLoading || authLoading) {
+  const handleImportClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      setImporting(true);
+      try {
+        const newEvents = await importEventsFromCSV(file);
+        // Here you can add logic to avoid duplicates if needed
+        for (const newEvent of newEvents) {
+          await addEvent(newEvent);
+        }
+        toast({ title: 'Import Successful', description: `${newEvents.length} events have been added.` });
+      } catch (error: any) {
+        toast({ variant: 'destructive', title: 'Import Failed', description: error.message });
+      } finally {
+        setImporting(false);
+        // Reset file input
+        if(fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+      }
+    }
+  };
+
+  if (isNavigating || orderLoading || authLoading || eventsLoading) {
     return (
       <div className="flex items-center justify-center h-screen bg-background">
         <div className="windows-loader">
@@ -272,6 +311,44 @@ export default function SettingsPageContent() {
             </div>
              <CollapsibleContent className="space-y-2 mt-4">
                <SortablePageList items={pageOrder} onReorder={handleReorder} />
+            </CollapsibleContent>
+          </Collapsible>
+
+          <Collapsible open={isDataManagementOpen} onOpenChange={setDataManagementOpen}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold text-muted-foreground">Data Management</h2>
+               <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="w-9 p-0">
+                  <ChevronsUpDown className="h-4 w-4" />
+                  <span className="sr-only">Toggle</span>
+                </Button>
+              </CollapsibleTrigger>
+            </div>
+             <CollapsibleContent className="space-y-4 mt-4 p-4 border rounded-lg">
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <Button onClick={handleExport} disabled={events.length === 0} className="w-full">
+                    <Download className="mr-2 h-4 w-4" />
+                    Export Events
+                  </Button>
+                  <Button onClick={handleImportClick} disabled={importing} className="w-full">
+                    {importing ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="mr-2 h-4 w-4" />
+                    )}
+                    Import Events
+                  </Button>
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    className="hidden"
+                    accept=".csv"
+                    onChange={handleFileChange}
+                  />
+                </div>
+                 <p className="text-xs text-muted-foreground text-center">
+                    You can export your events to a CSV file or import events from a CSV file.
+                 </p>
             </CollapsibleContent>
           </Collapsible>
         </div>
