@@ -26,7 +26,7 @@ interface AuthContextType {
   signIn: (email: string, pass: string) => Promise<any>;
   signOut: () => Promise<void>;
   updateUserName: (displayName: string) => Promise<void>;
-  updateUserPassword: (newPassword: string) => Promise<void>;
+  updateUserPassword: (currentPassword: string, newPassword: string) => Promise<void>;
   reauthenticate: (password: string) => Promise<void>;
   deleteUserAccount: (password: string) => Promise<void>;
 }
@@ -69,14 +69,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (createdUser) {
       await updateProfile(createdUser, { displayName });
       
-      // Save user profile to Realtime Database
       const userProfileRef = ref(database, `users/${createdUser.uid}/profile`);
       await firebaseSet(userProfileRef, {
         name: displayName,
         email: email
       });
 
-      // This is to make sure the user state is updated with the new display name
       setUser({ ...createdUser, displayName });
     }
     return userCredential;
@@ -94,20 +92,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (auth.currentUser) {
       await updateProfile(auth.currentUser, { displayName });
 
-      // Update name in Realtime Database as well
       const userProfileRef = ref(database, `users/${auth.currentUser.uid}/profile/name`);
       await firebaseSet(userProfileRef, displayName);
 
-       // This is to make sure the user state is updated with the new display name
       setUser({ ...auth.currentUser, displayName });
     } else {
       throw new Error("No user is currently signed in.");
     }
   };
 
-  const updateUserPassword = async (newPassword: string) => {
-    if (auth.currentUser) {
-      await updatePassword(auth.currentUser, newPassword);
+  const updateUserPassword = async (currentPassword: string, newPassword: string) => {
+    const currentUser = auth.currentUser;
+    if (currentUser) {
+      try {
+        await reauthenticate(currentPassword);
+        await updatePassword(currentUser, newPassword);
+      } catch (error: any) {
+         if (error.code === 'auth/wrong-password') {
+            throw new Error('Incorrect current password. Please try again.');
+        }
+        throw new Error('Failed to update password. ' + error.message);
+      }
     } else {
       throw new Error("No user is currently signed in.");
     }

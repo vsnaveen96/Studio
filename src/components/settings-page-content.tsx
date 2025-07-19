@@ -44,7 +44,8 @@ const nameSchema = z.object({
 });
 
 const passwordSchema = z.object({
-  newPassword: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
+  currentPassword: z.string().min(1, { message: 'Current password is required.' }),
+  newPassword: z.string().min(6, { message: 'New password must be at least 6 characters.' }),
   confirmPassword: z.string(),
 }).refine(data => data.newPassword === data.confirmPassword, {
   message: "Passwords don't match",
@@ -62,6 +63,7 @@ const UpdateProfileDialog = () => {
     const { user, updateUserName, updateUserPassword } = useAuth();
     const { toast } = useToast();
     const [isUpdating, setIsUpdating] = useState(false);
+    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -73,7 +75,7 @@ const UpdateProfileDialog = () => {
 
     const passwordForm = useForm<z.infer<typeof passwordSchema>>({
         resolver: zodResolver(passwordSchema),
-        defaultValues: { newPassword: '', confirmPassword: '' },
+        defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
     });
 
     const handleNameUpdate = async (values: z.infer<typeof nameSchema>) => {
@@ -92,7 +94,7 @@ const UpdateProfileDialog = () => {
     const handlePasswordUpdate = async (values: z.infer<typeof passwordSchema>) => {
         setIsUpdating(true);
         try {
-            await updateUserPassword(values.newPassword);
+            await updateUserPassword(values.currentPassword, values.newPassword);
             toast({ title: 'Success', description: 'Your password has been updated.' });
             passwordForm.reset();
             setIsDialogOpen(false);
@@ -149,6 +151,24 @@ const UpdateProfileDialog = () => {
                     <TabsContent value="password">
                          <Form {...passwordForm}>
                             <form onSubmit={passwordForm.handleSubmit(handlePasswordUpdate)} className="space-y-4">
+                                <FormField
+                                    control={passwordForm.control}
+                                    name="currentPassword"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                        <FormLabel>Current Password</FormLabel>
+                                        <FormControl>
+                                            <div className="relative">
+                                            <Input type={showCurrentPassword ? 'text' : 'password'} placeholder="Current password" {...field} />
+                                            <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground" onClick={() => setShowCurrentPassword(!showCurrentPassword)}>
+                                                {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                            </Button>
+                                            </div>
+                                        </FormControl>
+                                        <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
                                 <FormField
                                     control={passwordForm.control}
                                     name="newPassword"
