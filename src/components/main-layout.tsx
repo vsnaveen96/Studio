@@ -254,7 +254,7 @@ export default function MainLayout() {
               </AlertDialog>
           </div>
       </header>
-      <main className="overflow-y-auto pb-24">
+      <main className="flex-1 overflow-y-auto pb-24">
         {renderContent()}
       </main>
 
