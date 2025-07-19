@@ -34,12 +34,16 @@ import { useCountdown } from '@/hooks/use-countdown';
 import { usePageOrder } from '@/hooks/use-page-order';
 import { useAuth } from '@/hooks/use-auth';
 import type { Event } from '@/lib/types';
+import { useLabels } from '@/hooks/use-labels';
+import { Badge } from '@/components/ui/badge';
 
 
 export default function MetroSchedulePageContent() {
   const { events, addEvent, deleteEvent, updateEvent, loading: eventsLoading } = useEvents();
   const { pageOrder, loading: orderLoading } = usePageOrder();
   const { signOut } = useAuth();
+  const { getLabelById } = useLabels();
+
   const [isSheetOpen, setSheetOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
@@ -154,8 +158,10 @@ export default function MetroSchedulePageContent() {
     const targetDate = event ? parseISO(event.date) : new Date();
     const { days, hours, minutes, seconds } = useCountdown(targetDate);
     const countdownText = `${days}d ${hours}h ${minutes}m ${seconds}s`;
-  
+    
     if (!event) return null;
+    
+    const eventLabels = event.labelIds?.map(id => getLabelById(id)).filter(Boolean);
   
     const repeatText = event.repeat === 'about'
       ? `Repeats every ${event.repeatAbout} minutes`
@@ -173,11 +179,21 @@ export default function MetroSchedulePageContent() {
       <Dialog open={!!event} onOpenChange={(open) => !open && setViewingEvent(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center flex-wrap gap-2">
               <DialogTitle className="text-3xl font-bold">{event.title}</DialogTitle>
               {event.isBirthday && <Cake className="h-5 w-5 text-muted-foreground" />}
               {event.reminderEnabled && <Bell className="h-5 w-5 text-muted-foreground" />}
               {event.alarm && <AlarmClock className="h-5 w-5 text-muted-foreground" />}
+              {eventLabels?.map(label => label && (
+                <Badge
+                  key={label.id}
+                  variant="secondary"
+                  className="h-5 text-xs"
+                  style={{ backgroundColor: label.color, color: '#fff' }}
+                >
+                  {label.name}
+                </Badge>
+              ))}
             </div>
             <div className="text-muted-foreground pt-2 space-y-1">
               <DialogDescription>

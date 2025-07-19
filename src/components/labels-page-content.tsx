@@ -260,7 +260,7 @@ export default function LabelsPageContent() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel onClick={() => setDeletingLabel(null)}>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleDeleteLabel} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+              <AlertDialogAction onClick={handleDeleteLabel} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
