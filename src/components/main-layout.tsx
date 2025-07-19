@@ -220,6 +220,12 @@ export default function MainLayout() {
        <header className="flex items-center justify-between p-4 pt-8 animate-content-slide-in opacity-0 shrink-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
         <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
         <div className="flex items-center gap-0 md:gap-2">
+            <Link href="/labels" onClick={() => setIsNavigating(true)}>
+              <Button variant="ghost" size="icon">
+                <Tags />
+                <span className="sr-only">Labels</span>
+              </Button>
+            </Link>
             <Link href="/settings" onClick={() => setIsNavigating(true)}>
               <Button variant="ghost" size="icon">
                 <Settings />

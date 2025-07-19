@@ -67,14 +67,6 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
 
     return (
        <div className="flex flex-col h-full bg-background text-foreground overflow-hidden">
-            <div className="flex items-center justify-end p-4 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
-                <Link href="/labels" onClick={() => setIsNavigating(true)}>
-                    <Button variant="outline">
-                        <Tags className="mr-2 h-4 w-4" />
-                        Manage Labels
-                    </Button>
-                </Link>
-            </div>
             <div className="flex-1 min-h-0 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
                 <Pivot titles={pivotTitles}>
                     <div className="pb-24">
