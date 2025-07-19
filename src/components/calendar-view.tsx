@@ -20,6 +20,8 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
     const { events, loading: eventsLoading } = useEvents();
     const { labels, loading: labelsLoading } = useLabels();
     const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+    const [currentMonth, setCurrentMonth] = useState(new Date());
+
 
     const eventsForSelectedDay = useMemo(() => {
         return events
@@ -59,8 +61,10 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                         mode="single"
                         selected={selectedDate}
                         onSelect={(day) => day && setSelectedDate(day)}
+                        month={currentMonth}
+                        onMonthChange={setCurrentMonth}
                         className="p-0"
-                        captionLayout="dropdown-buttons"
+                        captionLayout="buttons"
                         fromYear={new Date().getFullYear() - 70}
                         toYear={new Date().getFullYear() + 10}
                         components={{
