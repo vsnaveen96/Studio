@@ -71,7 +71,7 @@ function DateColumn({
           <div
             key={item}
             className={cn(
-              'flex h-12 min-h-0 shrink-0 basis-full items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
+              'flex h-10 min-h-0 shrink-0 basis-full items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
               {
                 'text-foreground font-semibold': index === activeIndex,
               }
@@ -143,7 +143,7 @@ export default function DatePicker({ value: propDate, onChange, fromYear, toYear
   };
 
   return (
-    <div className="flex items-center justify-between rounded-md border bg-background p-0 h-12">
+    <div className="flex items-center justify-between rounded-md border bg-background p-0 h-10">
       <div className="h-full flex-1 relative flex items-center justify-center overflow-hidden">
         <div className="absolute inset-0 h-full w-full">
           <DateColumn items={daysInMonth} selectedValue={day} onSelect={handleDayChange} />

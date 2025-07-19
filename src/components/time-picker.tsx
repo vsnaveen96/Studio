@@ -73,7 +73,7 @@ function TimeColumn({
           <div
             key={item}
             className={cn(
-              'flex h-12 min-h-0 shrink-0 basis-full items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
+              'flex h-10 min-h-0 shrink-0 basis-full items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
               {
                 'text-foreground font-semibold': index === activeIndex,
               }

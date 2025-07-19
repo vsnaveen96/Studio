@@ -289,7 +289,7 @@ export default function MetroSchedulePageContent() {
           </SheetTrigger>
           <SheetContent 
             side="bottom" 
-            className="h-[90vh] flex flex-col"
+            className="h-screen flex flex-col"
             onInteractOutside={(e) => {
               e.preventDefault();
             }}
