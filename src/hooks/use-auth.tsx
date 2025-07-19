@@ -16,7 +16,7 @@ import {
 } from 'firebase/auth';
 import { useRouter, usePathname } from 'next/navigation';
 import { auth, database } from '@/lib/firebase';
-import { ref, remove as firebaseRemove } from 'firebase/database';
+import { ref, remove as firebaseRemove, set as firebaseSet } from 'firebase/database';
 
 
 interface AuthContextType {
@@ -65,10 +65,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signUp = async (email: string, pass: string, displayName: string) => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
-    if (userCredential.user) {
-      await updateProfile(userCredential.user, { displayName });
+    const createdUser = userCredential.user;
+    if (createdUser) {
+      await updateProfile(createdUser, { displayName });
+      
+      // Save user profile to Realtime Database
+      const userProfileRef = ref(database, `users/${createdUser.uid}/profile`);
+      await firebaseSet(userProfileRef, {
+        name: displayName,
+        email: email
+      });
+
       // This is to make sure the user state is updated with the new display name
-      setUser({ ...userCredential.user, displayName });
+      setUser({ ...createdUser, displayName });
     }
     return userCredential;
   };
@@ -84,6 +93,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateUserName = async (displayName: string) => {
     if (auth.currentUser) {
       await updateProfile(auth.currentUser, { displayName });
+
+      // Update name in Realtime Database as well
+      const userProfileRef = ref(database, `users/${auth.currentUser.uid}/profile/name`);
+      await firebaseSet(userProfileRef, displayName);
+
        // This is to make sure the user state is updated with the new display name
       setUser({ ...auth.currentUser, displayName });
     } else {
@@ -115,7 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         await reauthenticate(password);
         
-        // After successful re-authentication, delete user data from database
+        // After successful re-authentication, delete all user data from database
         const userDbRef = ref(database, `users/${currentUser.uid}`);
         await firebaseRemove(userDbRef);
 
