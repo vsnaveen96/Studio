@@ -6,7 +6,7 @@ import { useState, useTransition, useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { format, parseISO } from 'date-fns';
+import { format, parse, parseISO } from 'date-fns';
 import { Calendar as CalendarIcon, Cake, Loader2, Bell, AlarmClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -113,6 +113,16 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     form.setValue('isBirthday', !form.getValues('isBirthday'));
   };
 
+  const timeValue = form.watch('time');
+
+  useEffect(() => {
+    const date = form.getValues('date') || new Date();
+    const [h, m] = timeValue.split(':').map(Number);
+    const newDate = new Date(date);
+    newDate.setHours(h, m);
+    form.setValue('date', newDate, { shouldValidate: true, shouldDirty: true });
+  }, [timeValue, form]);
+
 
   return (
     <Form {...form}>
@@ -178,6 +188,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                       selected={field.value}
                       onSelect={(date) => {
                         if (date) {
+                          const [h, m] = form.getValues('time').split(':').map(Number);
+                          date.setHours(h,m);
                           field.onChange(date);
                         }
                         setDatePickerOpen(false);
@@ -200,7 +212,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormItem className="flex flex-col">
                 <FormLabel>Time</FormLabel>
                 <FormControl>
-                  <TimePicker value={field.value} onChange={field.onChange} />
+                   <TimePicker 
+                      value={field.value} 
+                      onChange={field.onChange} 
+                      date={form.getValues('date')}
+                    />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -214,7 +230,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Repeat</FormLabel>
-                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value}>
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue placeholder="Select repeat frequency" />
