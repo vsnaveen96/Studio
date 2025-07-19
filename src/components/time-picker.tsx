@@ -34,51 +34,36 @@ function TimeColumn({
     containScroll: 'trimSnaps',
   });
 
-  const [activeIndex, setActiveIndex] = useState(0);
-
   const handleSelect = useCallback(() => {
     if (!emblaApi) return;
     const newIndex = emblaApi.selectedScrollSnap();
     onSelect(items[newIndex]);
   }, [emblaApi, onSelect, items]);
   
-  const updateActiveIndex = useCallback(() => {
-     if (!emblaApi) return;
-     setActiveIndex(emblaApi.selectedScrollSnap());
-  }, [emblaApi]);
 
   useEffect(() => {
     if (emblaApi) {
       const initialIndex = items.findIndex((item) => item === selectedValue);
       if (initialIndex !== -1 && initialIndex !== emblaApi.selectedScrollSnap()) {
-        emblaApi.scrollTo(initialIndex, true); // instant scroll
-        setActiveIndex(initialIndex);
+        emblaApi.scrollTo(initialIndex, true); 
       }
       emblaApi.on('select', handleSelect);
-      emblaApi.on('scroll', updateActiveIndex);
-      emblaApi.on('resize', updateActiveIndex);
-
     }
     return () => {
       emblaApi?.off('select', handleSelect);
-      emblaApi?.off('scroll', updateActiveIndex);
-      emblaApi?.off('resize', updateActiveIndex);
     };
-  }, [emblaApi, selectedValue, items, handleSelect, updateActiveIndex]);
+  }, [emblaApi, selectedValue, items, handleSelect]);
 
   return (
-    <div className="h-full overflow-hidden flex-1" ref={emblaRef}>
-      <div className="flex h-full flex-col touch-none" style={{ transition: 'transform 0.2s ease-out' }}>
-        {items.map((item, index) => (
+     <div className="h-10 overflow-hidden flex-1" ref={emblaRef}>
+      <div className="flex h-full flex-col touch-none">
+        {items.map((item) => (
           <div
             key={item}
             className={cn(
-              'flex h-10 min-h-0 shrink-0 basis-full items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
-              {
-                'text-foreground font-semibold': index === activeIndex,
-              }
+              'flex h-10 min-h-0 shrink-0 grow-0 basis-full items-center justify-center text-lg font-semibold text-foreground'
             )}
-            onClick={() => emblaApi?.scrollTo(index)}
+            onClick={() => emblaApi?.scrollTo(items.indexOf(item))}
           >
             {item}
           </div>
@@ -128,23 +113,11 @@ export default function TimePicker({ value, onChange, date: propDate }: TimePick
 
   return (
     <div className="flex items-center justify-between rounded-md border bg-background p-0 h-10">
-      <div className="h-full flex-1 relative flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 h-full w-full">
-           <TimeColumn items={hours} selectedValue={hour} onSelect={handleHourChange} />
-        </div>
-      </div>
+      <TimeColumn items={hours} selectedValue={hour} onSelect={handleHourChange} />
       <div className="text-xl font-semibold text-foreground self-center h-full flex items-center">:</div>
-       <div className="h-full flex-1 relative flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 h-full w-full">
-            <TimeColumn items={minutes} selectedValue={minute} onSelect={handleMinuteChange} />
-        </div>
-      </div>
-      <div className="w-px bg-border h-full mx-1" />
-      <div className="h-full flex-1 relative flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 h-full w-full">
-          <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} loop={false} />
-        </div>
-      </div>
+      <TimeColumn items={minutes} selectedValue={minute} onSelect={handleMinuteChange} />
+      <div className="w-px bg-border h-full" />
+      <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} loop={false} />
     </div>
   );
 }

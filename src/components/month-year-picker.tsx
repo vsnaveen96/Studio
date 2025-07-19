@@ -33,50 +33,35 @@ function DateColumn({
     containScroll: 'trimSnaps',
   });
 
-  const [activeIndex, setActiveIndex] = useState(0);
-
   const handleSelect = useCallback(() => {
     if (!emblaApi) return;
     const newIndex = emblaApi.selectedScrollSnap();
     onSelect(items[newIndex]);
   }, [emblaApi, onSelect, items]);
 
-  const updateActiveIndex = useCallback(() => {
-    if (!emblaApi) return;
-    setActiveIndex(emblaApi.selectedScrollSnap());
-  }, [emblaApi]);
-
   useEffect(() => {
     if (emblaApi) {
       const initialIndex = items.findIndex((item) => item === selectedValue);
       if (initialIndex !== -1 && initialIndex !== emblaApi.selectedScrollSnap()) {
-        emblaApi.scrollTo(initialIndex, true); // instant scroll
-        setActiveIndex(initialIndex);
+        emblaApi.scrollTo(initialIndex, true); 
       }
       emblaApi.on('select', handleSelect);
-      emblaApi.on('scroll', updateActiveIndex);
-      emblaApi.on('resize', updateActiveIndex);
     }
     return () => {
       emblaApi?.off('select', handleSelect);
-      emblaApi?.off('scroll', updateActiveIndex);
-      emblaApi?.off('resize', updateActiveIndex);
     };
-  }, [emblaApi, selectedValue, items, handleSelect, updateActiveIndex]);
+  }, [emblaApi, selectedValue, items, handleSelect]);
 
   return (
-    <div className="h-40 overflow-hidden flex-1" ref={emblaRef}>
+    <div className="h-10 overflow-hidden flex-1" ref={emblaRef}>
       <div className="flex h-full flex-col touch-none">
-        {items.map((item, index) => (
+        {items.map((item) => (
           <div
             key={item}
             className={cn(
-              'flex h-10 min-h-0 shrink-0 basis-1/4 items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
-              {
-                'text-foreground font-semibold text-xl': index === activeIndex,
-              }
+              'flex h-10 min-h-0 shrink-0 grow-0 basis-full items-center justify-center text-lg font-semibold text-foreground'
             )}
-            onClick={() => emblaApi?.scrollTo(index)}
+            onClick={() => emblaApi?.scrollTo(items.indexOf(item))}
           >
             {item}
           </div>
@@ -121,9 +106,9 @@ export default function MonthYearPicker({ value: propDate, onChange, fromYear, t
   };
 
   return (
-    <div className="flex items-center justify-between bg-background relative h-40">
-       <div className="absolute top-1/2 left-0 w-full h-10 -translate-y-1/2 bg-muted/50 rounded-lg pointer-events-none" />
+    <div className="flex items-center justify-between bg-card rounded-md border h-10">
       <DateColumn items={months} selectedValue={month} onSelect={handleMonthChange} />
+      <div className="w-px bg-border h-full" />
       <DateColumn items={years} selectedValue={year} onSelect={handleYearChange} />
     </div>
   );

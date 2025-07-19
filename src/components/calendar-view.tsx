@@ -10,7 +10,7 @@ export default function CalendarView() {
 
     return (
         <div className="w-full max-w-xs mx-auto py-8 px-4 animate-content-slide-in">
-             <div className="p-4 border rounded-lg space-y-4">
+             <div className="space-y-4">
                 <MonthYearPicker
                     value={date}
                     onChange={setDate}
@@ -23,7 +23,7 @@ export default function CalendarView() {
                     onSelect={(d) => d && setDate(d)}
                     month={date}
                     onMonthChange={setDate}
-                    className="p-0"
+                    className="p-0 border rounded-lg"
                 />
             </div>
         </div>
