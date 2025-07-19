@@ -39,15 +39,16 @@ export default function SortablePageList({ items, onReorder }: SortablePageListP
                   <li
                     ref={provided.innerRef}
                     {...provided.draggableProps}
-                    {...provided.dragHandleProps}
                     style={provided.draggableProps.style}
                     className={cn(
                       'flex items-center justify-between p-4 bg-card border-b last:border-b-0',
-                      snapshot.isDragging ? 'shadow-lg rounded-lg' : ''
+                      snapshot.isDragging && 'shadow-lg rounded-lg'
                     )}
                   >
                     <span className="text-lg font-medium capitalize">{item}</span>
-                    <GripVertical className="h-5 w-5 text-muted-foreground" />
+                    <button {...provided.dragHandleProps} className="p-2 -m-2">
+                       <GripVertical className="h-5 w-5 text-muted-foreground" />
+                    </button>
                   </li>
                 )}
               </Draggable>
