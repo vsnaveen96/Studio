@@ -65,7 +65,10 @@ export default function SettingsPageContent() {
           <div>
             <h2 className="text-xl font-semibold text-muted-foreground mb-4">Account</h2>
             <div className="p-4 border rounded-lg flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">{user?.email}</p>
+              <div className="text-sm text-muted-foreground">
+                <p className="font-semibold text-foreground">{user?.displayName}</p>
+                <p>{user?.email}</p>
+              </div>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button variant="destructive">
