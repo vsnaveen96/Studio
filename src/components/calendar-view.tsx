@@ -105,6 +105,9 @@ export default function CalendarView({ onViewEvent }: CalendarViewProps) {
                         selected={selectedDate}
                         onSelect={setSelectedDate}
                         className="w-full"
+                        captionLayout="dropdown-buttons"
+                        fromYear={new Date().getFullYear() - 70}
+                        toYear={new Date().getFullYear() + 10}
                         modifiers={{ eventDays: eventDays }}
                         modifiersClassNames={{
                             eventDays: 'day-with-event'
