@@ -1,3 +1,5 @@
+export type ReminderUnit = 'minutes' | 'hours' | 'days' | 'weeks';
+
 export interface Event {
   id: string;
   title: string;
@@ -5,7 +7,9 @@ export interface Event {
   date: string; // ISO string
   repeat: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'about';
   repeatAbout?: string;
-  notification: boolean;
+  reminderEnabled: boolean;
+  reminderValue: number;
+  reminderUnit: ReminderUnit;
   alarm: boolean;
   isBirthday?: boolean;
 }

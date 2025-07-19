@@ -162,6 +162,10 @@ export default function MetroSchedulePageContent() {
       : event.repeat !== 'none'
       ? `Repeats ${event.repeat}`
       : 'Does not repeat';
+
+    const reminderText = event.reminderEnabled
+      ? `Remind ${event.reminderValue} ${event.reminderUnit} before.`
+      : 'No reminder set.';
   
     return (
       <Dialog open={!!event} onOpenChange={(open) => !open && setViewingEvent(null)}>
@@ -170,7 +174,7 @@ export default function MetroSchedulePageContent() {
             <div className="flex items-center gap-2">
               <DialogTitle className="text-3xl font-bold">{event.title}</DialogTitle>
               {event.isBirthday && <Cake className="h-5 w-5 text-muted-foreground" />}
-              {event.notification && <Bell className="h-5 w-5 text-muted-foreground" />}
+              {event.reminderEnabled && <Bell className="h-5 w-5 text-muted-foreground" />}
               {event.alarm && <AlarmClock className="h-5 w-5 text-muted-foreground" />}
             </div>
             <div className="text-muted-foreground pt-2 space-y-1">
@@ -179,6 +183,9 @@ export default function MetroSchedulePageContent() {
               </DialogDescription>
               <DialogDescription className="capitalize">
                 {repeatText}
+              </DialogDescription>
+               <DialogDescription className="capitalize">
+                {reminderText}
               </DialogDescription>
             </div>
           </DialogHeader>

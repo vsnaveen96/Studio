@@ -14,9 +14,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectSeparator } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from "@/components/ui/switch";
-import type { Event } from '@/lib/types';
+import type { Event, ReminderUnit } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
+
+const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks'];
 
 const formSchema = z.object({
   title: z.string().min(1, 'Title is required.'),
@@ -25,10 +27,21 @@ const formSchema = z.object({
   time: z.string({ required_error: 'A time is required.' }).regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format.'),
   repeat: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'about']),
   repeatAbout: z.string().optional(),
-  notification: z.boolean().default(false),
+  reminderEnabled: z.boolean().default(false),
+  reminderValue: z.number().min(1).optional(),
+  reminderUnit: z.enum(reminderUnits).optional(),
   alarm: z.boolean().default(false),
   isBirthday: z.boolean().default(false),
+}).refine(data => {
+    if (data.reminderEnabled) {
+        return data.reminderValue !== undefined && data.reminderUnit !== undefined;
+    }
+    return true;
+}, {
+    message: "Reminder details are required when reminder is enabled.",
+    path: ["reminderValue"],
 });
+
 
 type AddEventFormProps = {
   onEventSubmit: (event: Omit<Event, 'id'>) => void;
@@ -47,7 +60,9 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       repeatAbout: '',
       date: new Date(),
       time: format(new Date(), 'HH:mm'),
-      notification: false,
+      reminderEnabled: false,
+      reminderValue: 15,
+      reminderUnit: 'minutes',
       alarm: false,
       isBirthday: false,
     },
@@ -63,7 +78,9 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         time: format(eventDate, 'HH:mm'),
         repeat: eventToEdit.repeat,
         repeatAbout: eventToEdit.repeatAbout ?? '',
-        notification: eventToEdit.notification,
+        reminderEnabled: eventToEdit.reminderEnabled,
+        reminderValue: eventToEdit.reminderValue,
+        reminderUnit: eventToEdit.reminderUnit,
         alarm: eventToEdit.alarm,
         isBirthday: eventToEdit.isBirthday,
       });
@@ -76,7 +93,9 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         repeatAbout: '',
         date: now,
         time: format(now, 'HH:mm'),
-        notification: false,
+        reminderEnabled: false,
+        reminderValue: 15,
+        reminderUnit: 'minutes',
         alarm: false,
         isBirthday: false,
       });
@@ -93,6 +112,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     name: 'isBirthday',
   });
 
+  const reminderEnabledValue = useWatch({
+    control: form.control,
+    name: 'reminderEnabled',
+  });
+
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     startTransition(() => {
       const [hours, minutes] = values.time.split(':').map(Number);
@@ -102,6 +126,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       onEventSubmit({
         ...values,
         date: combinedDateTime.toISOString(),
+        reminderValue: values.reminderValue || 15,
+        reminderUnit: values.reminderUnit || 'minutes',
       });
       const now = new Date();
       form.reset({
@@ -111,7 +137,9 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         repeatAbout: '',
         date: now,
         time: format(now, 'HH:mm'),
-        notification: false,
+        reminderEnabled: false,
+        reminderValue: 15,
+        reminderUnit: 'minutes',
         alarm: false,
         isBirthday: false,
       });
@@ -260,20 +288,66 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             />
           )}
         </div>
+        
+        {reminderEnabledValue && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <FormField
+                control={form.control}
+                name="reminderValue"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Remind Before</FormLabel>
+                    <FormControl>
+                      <Input 
+                        type="number" 
+                        placeholder="e.g., 15"
+                        {...field}
+                        value={field.value || ''}
+                        onChange={e => field.onChange(parseInt(e.target.value, 10))}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="reminderUnit"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Unit</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select unit" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {reminderUnits.map(unit => (
+                            <SelectItem key={unit} value={unit} className="capitalize">{unit}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+          )}
 
         <div className="flex rounded-lg border">
           <FormField
             control={form.control}
-            name="notification"
+            name="reminderEnabled"
             render={({ field }) => (
               <FormItem className="flex flex-1 flex-row items-center justify-between p-4">
-                <FormLabel htmlFor="notification-switch">
+                <FormLabel htmlFor="reminder-switch">
                   <Bell className="h-5 w-5" />
-                  <span className="sr-only">Notification</span>
+                  <span className="sr-only">Reminder</span>
                 </FormLabel>
                 <FormControl>
                   <Switch
-                    id="notification-switch"
+                    id="reminder-switch"
                     checked={field.value}
                     onCheckedChange={field.onChange}
                   />
@@ -311,3 +385,4 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
+

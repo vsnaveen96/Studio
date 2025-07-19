@@ -42,7 +42,7 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
             <div className="flex items-center gap-2">
                 <p className="text-lg font-semibold truncate">{event.title}</p>
                 {event.isBirthday && <Cake className="h-4 w-4 text-muted-foreground" />}
-                {event.notification && <Bell className="h-4 w-4 text-muted-foreground" />}
+                {event.reminderEnabled && <Bell className="h-4 w-4 text-muted-foreground" />}
                 {event.alarm && <AlarmClock className="h-4 w-4 text-muted-foreground" />}
             </div>
           {event.repeat !== 'none' && (
