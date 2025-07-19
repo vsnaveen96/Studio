@@ -7,7 +7,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Cake, Loader2, Bell, AlarmClock } from 'lucide-react';
+import { Cake, Loader2, Bell, AlarmClock, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import type { Event, ReminderUnit } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
+import { suggestEventTitle } from '@/ai/flows/suggest-event-title';
 
 const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks'];
 
@@ -50,6 +51,7 @@ type AddEventFormProps = {
 
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
+  const [isSuggesting, setSuggesting] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -164,6 +166,25 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         }
     }
   }, [timeValue, dateValue, form]);
+  
+  const handleSuggestTitle = async () => {
+    setSuggesting(true);
+    const description = form.getValues("description");
+    const date = form.getValues("date");
+    try {
+      const result = await suggestEventTitle({
+        contentDescription: description,
+        eventDate: date.toISOString(),
+      });
+      if (result.suggestedTitle) {
+        form.setValue("title", result.suggestedTitle, { shouldValidate: true });
+      }
+    } catch (error) {
+      console.error("Failed to suggest title:", error);
+    } finally {
+      setSuggesting(false);
+    }
+  };
 
   return (
     <Form {...form}>
@@ -177,6 +198,15 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormControl>
                 <div className="flex items-center gap-2">
                   <Input placeholder="Event title" {...field} />
+                   <Button 
+                    type="button" 
+                    size="icon" 
+                    variant="outline"
+                    onClick={handleSuggestTitle}
+                    disabled={isSuggesting}
+                  >
+                    {isSuggesting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  </Button>
                    <Button 
                     type="button" 
                     size="icon" 
@@ -385,5 +415,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
+
 
 
