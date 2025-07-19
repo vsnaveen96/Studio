@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -59,12 +59,14 @@ export default function LoginPage() {
     try {
       await signIn(values.email, values.password);
       // Redirect is handled by the auth provider
-    } catch (error: any) {
+    } catch (error: any)
+{
       toast({
         variant: 'destructive',
         title: 'Login Failed',
         description: error.message,
       });
+    } finally {
       setLoading(false);
     }
   };
@@ -80,25 +82,13 @@ export default function LoginPage() {
         title: 'Sign Up Failed',
         description: error.message,
       });
+    } finally {
       setLoading(false);
     }
   };
 
   return (
-    <main className="relative flex items-center justify-center min-h-screen bg-background p-4">
-      {loading && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-          <div className="windows-loader">
-            <div className="wrapper">
-              <span></span>
-              <span></span>
-              <span></span>
-              <span></span>
-              <span></span>
-            </div>
-          </div>
-        </div>
-      )}
+    <main className="flex items-center justify-center min-h-screen bg-background p-4">
       <div className="w-full max-w-md">
         <h1 className="text-6xl font-normal lowercase text-center text-foreground/80 mb-8">
           MetroSchedule
@@ -156,6 +146,7 @@ export default function LoginPage() {
                         )}
                       />
                       <Button type="submit" className="w-full">
+                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         Login
                       </Button>
                     </fieldset>
@@ -249,6 +240,7 @@ export default function LoginPage() {
                         )}
                       />
                       <Button type="submit" className="w-full">
+                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         Sign Up
                       </Button>
                     </fieldset>
