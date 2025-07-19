@@ -6,19 +6,17 @@ import { useState, useTransition, useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { format, parse, parseISO } from 'date-fns';
-import { Calendar as CalendarIcon, Cake, Loader2, Bell, AlarmClock } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+import { Cake, Loader2, Bell, AlarmClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectSeparator } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from "@/components/ui/switch";
-import { cn } from '@/lib/utils';
 import type { Event } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
+import DatePicker from '@/components/date-picker';
 
 const formSchema = z.object({
   title: z.string().min(1, 'Title is required.'),
@@ -39,7 +37,6 @@ type AddEventFormProps = {
 
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
-  const [isDatePickerOpen, setDatePickerOpen] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -187,37 +184,18 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             render={({ field }) => (
               <FormItem className="flex flex-col">
                 <FormLabel>Date</FormLabel>
-                <Popover open={isDatePickerOpen} onOpenChange={setDatePickerOpen}>
-                  <PopoverTrigger asChild>
-                    <FormControl>
-                      <Button
-                        variant={'outline'}
-                        className={cn('w-full pl-3 text-left font-normal', !field.value && 'text-muted-foreground')}
-                      >
-                        {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                      </Button>
-                    </FormControl>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="center">
-                    <Calendar
-                      mode="single"
-                      selected={field.value}
-                      onSelect={(date) => {
-                        if (date) {
+                 <FormControl>
+                   <DatePicker 
+                      value={field.value} 
+                      onChange={(newDate) => {
                           const [h, m] = form.getValues('time').split(':').map(Number);
-                          date.setHours(h,m, 0, 0);
-                          field.onChange(date);
-                        }
-                        setDatePickerOpen(false);
+                          newDate.setHours(h,m, 0, 0);
+                          field.onChange(newDate);
                       }}
-                      initialFocus
-                      captionLayout="dropdown-buttons"
                       fromYear={new Date().getFullYear() - 70}
                       toYear={new Date().getFullYear() + 10}
                     />
-                  </PopoverContent>
-                </Popover>
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}
