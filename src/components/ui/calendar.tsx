@@ -14,12 +14,13 @@ export type CalendarProps = React.ComponentProps<typeof DayPicker> & {
 }
 
 function CustomDayContent(props: DayContentProps) {
-  const { date, activeModifiers, ...rest } = props;
+  const { date } = props;
   const events = (props.appProps as { events?: Map<string, string[]> })?.events;
   const dayEvents = events?.get(format(date, 'yyyy-MM-dd'));
 
   return (
-    <DayContent {...props}>
+    <div className="relative w-full h-full flex items-center justify-center">
+      <DayContent {...props} />
       {dayEvents && dayEvents.length > 0 && (
         <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex space-x-0.5">
           {dayEvents.slice(0, 4).map((color, i) => (
@@ -31,7 +32,7 @@ function CustomDayContent(props: DayContentProps) {
           ))}
         </div>
       )}
-    </DayContent>
+    </div>
   );
 }
 
@@ -82,8 +83,9 @@ function Calendar({
       components={{
         IconLeft: ({ ...props }) => <ChevronLeft className="h-4 w-4" />,
         IconRight: ({ ...props }) => <ChevronRight className="h-4 w-4" />,
-        DayContent: (dayProps) => <CustomDayContent {...dayProps} appProps={{ events }} />
+        DayContent: (dayProps) => <CustomDayContent {...dayProps} />
       }}
+      appProps={{ events }}
       {...props}
     />
   )
