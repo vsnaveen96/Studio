@@ -299,9 +299,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                             <CommandItem
                               key={label.id}
                               value={label.name}
-                              onSelect={() => {
-                                // This is intentionally blank to allow onClick to handle logic without closing the popover
-                              }}
                               onClick={(e) => {
                                 e.preventDefault();
                                 handleLabelSelectToggle(label.id);
@@ -459,29 +456,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         
         {(reminderEnabledValue || alarmValue) && (
           <div className="space-y-4">
-            {reminderEnabledValue && (
-               <FormField
-                  control={form.control}
-                  name="notificationTone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Reminder Tone</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select a tone" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="default">Default Tone</SelectItem>
-                          <SelectItem value="custom">Custom Tone</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-            )}
              {alarmValue && (
                <FormField
                   control={form.control}
