@@ -406,14 +406,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                             <CommandItem
                               key={label.id}
                               value={label.name}
-                              className={cn(
-                                "aria-selected:bg-transparent"
-                              )}
                               onMouseDown={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
                               }}
-                              onClick={() => {
+                              onSelect={() => {
                                 const newSelection = isSelected
                                   ? selectedLabelIds.filter((id) => id !== label.id)
                                   : [...selectedLabelIds, label.id];
@@ -660,3 +657,5 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
+
+    
