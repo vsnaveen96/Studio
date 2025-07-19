@@ -3,7 +3,7 @@
 
 import { useState, useRef } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronsUpDown, LogOut, Loader2, Eye, EyeOff, Download, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronsUpDown, LogOut, Loader2, Eye, EyeOff, Download, Upload, Music, Trash2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -34,6 +34,7 @@ import { useEvents } from '@/hooks/use-events';
 import { exportEventsToCSV, importEventsFromCSV } from '@/lib/csv-helper';
 import { exportEventsToICS, importEventsFromICS } from '@/lib/ics-helper';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useTones } from '@/hooks/use-tones';
 
 const nameSchema = z.object({
   name: z.string().min(2, { message: 'Name must be at least 2 characters.' }),
@@ -52,21 +53,25 @@ export default function SettingsPageContent() {
   const { pageOrder, setPageOrder, loading: orderLoading } = usePageOrder();
   const { user, signOut, updateUserName, updateUserPassword, loading: authLoading } = useAuth();
   const { events, addEvent, loading: eventsLoading } = useEvents();
+  const { tones, uploadTone, deleteTone, loading: tonesLoading } = useTones();
   const { toast } = useToast();
   
   const [isAccountOpen, setAccountOpen] = useState(false);
   const [isAppearanceOpen, setAppearanceOpen] = useState(false);
   const [isPageOrderOpen, setPageOrderOpen] = useState(false);
   const [isDataManagementOpen, setDataManagementOpen] = useState(false);
+  const [isAudioOpen, setAudioOpen] = useState(false);
   
   const [nameUpdateLoading, setNameUpdateLoading] = useState(false);
   const [passwordUpdateLoading, setPasswordUpdateLoading] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [uploadingTone, setUploadingTone] = useState<'notification' | 'alarm' | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importFileTypeRef = useRef<'csv' | 'ics'>('csv');
+  const toneInputRef = useRef<HTMLInputElement>(null);
 
 
   const nameForm = useForm<z.infer<typeof nameSchema>>({
@@ -145,7 +150,29 @@ export default function SettingsPageContent() {
     }
   };
 
-  if (isNavigating || orderLoading || authLoading || eventsLoading) {
+  const handleToneUploadClick = (toneType: 'notification' | 'alarm') => {
+    setUploadingTone(toneType);
+    toneInputRef.current?.click();
+  };
+
+  const handleToneFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file && uploadingTone) {
+      try {
+        await uploadTone(uploadingTone, file);
+        toast({ title: 'Upload Successful', description: `Your custom ${uploadingTone} tone has been saved.` });
+      } catch (error: any) {
+        toast({ variant: 'destructive', title: 'Upload Failed', description: error.message });
+      } finally {
+        if (toneInputRef.current) {
+          toneInputRef.current.value = '';
+        }
+        setUploadingTone(null);
+      }
+    }
+  };
+
+  if (isNavigating || orderLoading || authLoading || eventsLoading || tonesLoading) {
     return (
       <div className="flex items-center justify-center h-screen bg-background">
         <div className="windows-loader">
@@ -305,6 +332,62 @@ export default function SettingsPageContent() {
             <CollapsibleContent className="space-y-4 mt-4">
               <ThemeSwitcher />
               <FontSwitcher />
+            </CollapsibleContent>
+          </Collapsible>
+
+          <Collapsible open={isAudioOpen} onOpenChange={setAudioOpen}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold text-muted-foreground">Audio</h2>
+               <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="w-9 p-0">
+                  <ChevronsUpDown className="h-4 w-4" />
+                  <span className="sr-only">Toggle</span>
+                </Button>
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent className="space-y-4 mt-4 p-4 border rounded-lg">
+                <div className="flex flex-col sm:flex-row items-center justify-between">
+                    <div>
+                        <h3 className="font-medium">Custom Notification Tone</h3>
+                        <p className="text-sm text-muted-foreground">Used for reminders.</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                         {tones.notification && (
+                           <Button variant="ghost" size="icon" onClick={() => deleteTone('notification')}>
+                               <Trash2 className="h-4 w-4 text-destructive" />
+                           </Button>
+                         )}
+                        <Button onClick={() => handleToneUploadClick('notification')} disabled={!!uploadingTone}>
+                            {uploadingTone === 'notification' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                            {tones.notification ? 'Replace' : 'Upload'}
+                        </Button>
+                    </div>
+                </div>
+                <Separator/>
+                 <div className="flex flex-col sm:flex-row items-center justify-between">
+                    <div>
+                        <h3 className="font-medium">Custom Alarm Tone</h3>
+                        <p className="text-sm text-muted-foreground">Used for alarms.</p>
+                    </div>
+                     <div className="flex items-center gap-2">
+                         {tones.alarm && (
+                           <Button variant="ghost" size="icon" onClick={() => deleteTone('alarm')}>
+                               <Trash2 className="h-4 w-4 text-destructive" />
+                           </Button>
+                         )}
+                        <Button onClick={() => handleToneUploadClick('alarm')} disabled={!!uploadingTone}>
+                           {uploadingTone === 'alarm' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                           {tones.alarm ? 'Replace' : 'Upload'}
+                        </Button>
+                    </div>
+                </div>
+                 <input
+                    type="file"
+                    ref={toneInputRef}
+                    className="hidden"
+                    accept="audio/*"
+                    onChange={handleToneFileChange}
+                  />
             </CollapsibleContent>
           </Collapsible>
 

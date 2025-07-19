@@ -33,6 +33,8 @@ const formSchema = z.object({
   alarm: z.boolean().default(false),
   isBirthday: z.boolean().default(false),
   remindBefore: z.boolean().default(false),
+  notificationTone: z.enum(['default', 'custom']).optional(),
+  alarmTone: z.enum(['default', 'custom']).optional(),
 }).refine(data => {
     if (data.remindBefore) {
         return data.reminderValue !== undefined && data.reminderUnit !== undefined;
@@ -68,6 +70,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       reminderUnit: 'minutes',
       alarm: false,
       isBirthday: false,
+      notificationTone: 'default',
+      alarmTone: 'default',
     },
   });
 
@@ -87,6 +91,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         reminderUnit: eventToEdit.reminderUnit,
         alarm: eventToEdit.alarm,
         isBirthday: eventToEdit.isBirthday,
+        notificationTone: eventToEdit.notificationTone || 'default',
+        alarmTone: eventToEdit.alarmTone || 'default',
       });
     } else {
       const now = new Date();
@@ -103,6 +109,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         reminderUnit: 'minutes',
         alarm: false,
         isBirthday: false,
+        notificationTone: 'default',
+        alarmTone: 'default',
       });
     }
   }, [eventToEdit, form]);
@@ -158,6 +166,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         reminderUnit: 'minutes',
         alarm: false,
         isBirthday: false,
+        notificationTone: 'default',
+        alarmTone: 'default',
       });
     });
   };
@@ -368,6 +378,53 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         
         {(reminderEnabledValue || alarmValue) && (
           <div className="space-y-4">
+            {reminderEnabledValue && (
+               <FormField
+                  control={form.control}
+                  name="notificationTone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Reminder Tone</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a tone" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="default">Default Tone</SelectItem>
+                          <SelectItem value="custom">Custom Tone</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+            )}
+             {alarmValue && (
+               <FormField
+                  control={form.control}
+                  name="alarmTone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Alarm Tone</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a tone" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="default">Default Tone</SelectItem>
+                          <SelectItem value="custom">Custom Tone</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+            )}
+
             <FormField
               control={form.control}
               name="remindBefore"
