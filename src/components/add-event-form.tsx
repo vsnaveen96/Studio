@@ -406,20 +406,23 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                             <CommandItem
                               key={label.id}
                               value={label.name}
-                              onSelect={() => {
+                              className={cn(
+                                "aria-selected:bg-transparent"
+                              )}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
+                              onClick={() => {
                                 const newSelection = isSelected
                                   ? selectedLabelIds.filter((id) => id !== label.id)
                                   : [...selectedLabelIds, label.id];
                                 form.setValue("labelIds", newSelection, { shouldDirty: true });
                               }}
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                              }}
                             >
                               <div
                                 className={cn(
-                                  "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                  "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border",
                                   isSelected
                                     ? "bg-primary text-primary-foreground"
                                     : "opacity-50 [&_svg]:invisible"
@@ -428,11 +431,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                               >
                                 <Check className={cn("h-4 w-4")} />
                               </div>
-                              <span
-                                className="w-2 h-2 mr-2 rounded-full"
-                                style={{ backgroundColor: label.color }}
-                              />
-                              <span>{label.name}</span>
+                              <span style={{ color: label.color }}>{label.name}</span>
                             </CommandItem>
                           );
                         })}
