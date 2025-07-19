@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from "@/components/ui/switch";
 import { cn } from '@/lib/utils';
 import type { Event } from '@/lib/types';
+import TimePicker from '@/components/time-picker';
 
 const formSchema = z.object({
   title: z.string().min(1, 'Title is required.'),
@@ -199,7 +200,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormItem className="flex flex-col">
                 <FormLabel>Time</FormLabel>
                 <FormControl>
-                  <Input type="time" {...field} />
+                  <TimePicker value={field.value} onChange={field.onChange} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
