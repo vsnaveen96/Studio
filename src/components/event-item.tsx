@@ -4,17 +4,19 @@
 import { format, parseISO, isPast } from 'date-fns';
 import { Trash2, Edit, Bell, AlarmClock, Cake } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { Event } from '@/lib/types';
+import type { Event, Label } from '@/lib/types';
 import { useCountdown } from '@/hooks/use-countdown';
+import { Badge } from '@/components/ui/badge';
 
 type EventItemProps = {
   event: Event;
+  labels: Label[];
   onDelete: (id: string) => void;
   onEdit: (event: Event) => void;
   onView: (event: Event) => void;
 };
 
-export default function EventItem({ event, onDelete, onEdit, onView }: EventItemProps) {
+export default function EventItem({ event, labels, onDelete, onEdit, onView }: EventItemProps) {
   const targetDate = parseISO(event.date);
   const { days, hours, minutes, seconds } = useCountdown(targetDate);
   const hasHappened = isPast(targetDate);
@@ -26,6 +28,8 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
   const repeatText = event.repeat === 'about'
     ? `Every ${event.repeatAbout} min`
     : event.repeat
+
+  const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[] || [];
 
   return (
     <div className="flex items-center space-x-4 py-3 group">
@@ -45,19 +49,28 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
                 {event.reminderEnabled && <Bell className="h-4 w-4 text-muted-foreground" />}
                 {event.alarm && <AlarmClock className="h-4 w-4 text-muted-foreground" />}
             </div>
+          {eventLabels.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1">
+              {eventLabels.map(label => (
+                <Badge key={label.id} style={{ backgroundColor: label.color, color: '#fff' }} className="text-xs">
+                  {label.name}
+                </Badge>
+              ))}
+            </div>
+          )}
           {event.repeat !== 'none' && (
-            <p className="text-sm text-muted-foreground capitalize">{repeatText}</p>
+            <p className="text-sm text-muted-foreground capitalize mt-1">{repeatText}</p>
           )}
           <p className="text-xs text-primary font-mono mt-1">{countdownText}</p>
         </div>
       </div>
-      <div className="flex items-center space-x-2">
-        <Button variant="ghost" size="icon" onClick={() => onEdit(event)}>
-          <Edit className="h-5 w-5 text-muted-foreground hover:text-primary" />
+      <div className="flex flex-col items-center space-y-1">
+        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(event)}>
+          <Edit className="h-4 w-4 text-muted-foreground hover:text-primary" />
           <span className="sr-only">Edit event</span>
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => onDelete(event.id)}>
-          <Trash2 className="h-5 w-5 text-muted-foreground hover:text-destructive" />
+        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onDelete(event.id)}>
+          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
           <span className="sr-only">Delete event</span>
         </Button>
       </div>

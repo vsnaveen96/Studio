@@ -1,17 +1,18 @@
 import EventItem from './event-item';
-import type { Event } from '@/lib/types';
+import type { Event, Label } from '@/lib/types';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 type EventListProps = {
   events?: Event[];
   groupedEvents?: { title: string; events: Event[] }[];
+  labels: Label[];
   onDelete: (id: string) => void;
   onEdit: (event: Event) => void;
   onView: (event: Event) => void;
   isCollapsible?: boolean;
 };
 
-export default function EventList({ events, groupedEvents, onDelete, onEdit, onView, isCollapsible }: EventListProps) {
+export default function EventList({ events, groupedEvents, labels, onDelete, onEdit, onView, isCollapsible }: EventListProps) {
   if (groupedEvents) {
     if (isCollapsible) {
       const defaultOpenValues = groupedEvents.filter(group => group.events.length > 0).map(group => group.title);
@@ -26,7 +27,7 @@ export default function EventList({ events, groupedEvents, onDelete, onEdit, onV
                 {group.events.length > 0 ? (
                   <div className="divide-y divide-border">
                     {group.events.map((event) => (
-                      <EventItem key={event.id} event={event} onDelete={onDelete} onEdit={onEdit} onView={onView} />
+                      <EventItem key={event.id} event={event} labels={labels} onDelete={onDelete} onEdit={onEdit} onView={onView} />
                     ))}
                   </div>
                 ) : (
@@ -47,7 +48,7 @@ export default function EventList({ events, groupedEvents, onDelete, onEdit, onV
               <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">{group.title}</h2>
               <div className="divide-y divide-border">
                 {group.events.map((event) => (
-                  <EventItem key={event.id} event={event} onDelete={onDelete} onEdit={onEdit} onView={onView}/>
+                  <EventItem key={event.id} event={event} labels={labels} onDelete={onDelete} onEdit={onEdit} onView={onView}/>
                 ))}
               </div>
             </div>
@@ -64,7 +65,7 @@ export default function EventList({ events, groupedEvents, onDelete, onEdit, onV
   return (
     <div className="divide-y divide-border px-4">
       {events.map((event) => (
-        <EventItem key={event.id} event={event} onDelete={onDelete} onEdit={onEdit} onView={onView} />
+        <EventItem key={event.id} event={event} labels={labels} onDelete={onDelete} onEdit={onEdit} onView={onView} />
       ))}
     </div>
   );

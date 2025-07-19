@@ -136,12 +136,12 @@ export default function MetroSchedulePageContent() {
   }, [events]);
 
   const pageComponents: { [key: string]: React.ReactNode } = {
-    all: <div className="pb-24"><EventList groupedEvents={filteredEvents.all} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>,
-    daily: <div className="pb-24"><EventList events={filteredEvents.daily} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
-    weekly: <div className="pb-24"><EventList events={filteredEvents.weekly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
-    monthly: <div className="pb-24"><EventList events={filteredEvents.monthly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
-    yearly: <div className="pb-24"><EventList events={filteredEvents.yearly} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
-    "b'day / Anniversary": <div className="pb-24"><EventList groupedEvents={filteredEvents["b'day / Anniversary"]} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>,
+    all: <div className="pb-24"><EventList groupedEvents={filteredEvents.all} labels={labels} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>,
+    daily: <div className="pb-24"><EventList events={filteredEvents.daily} labels={labels} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
+    weekly: <div className="pb-24"><EventList events={filteredEvents.weekly} labels={labels} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
+    monthly: <div className="pb-24"><EventList events={filteredEvents.monthly} labels={labels} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
+    yearly: <div className="pb-24"><EventList events={filteredEvents.yearly} labels={labels} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} /></div>,
+    "b'day / Anniversary": <div className="pb-24"><EventList groupedEvents={filteredEvents["b'day / Anniversary"]} labels={labels} onDelete={handleDeleteRequest} onEdit={handleEditClick} onView={handleViewDetails} isCollapsible /></div>,
   };
 
   const handleEventSubmit = (eventData: Omit<Event, 'id'>) => {
