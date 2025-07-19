@@ -49,8 +49,8 @@ export default function SettingsPageContent() {
   const { user, signOut, updateUserName, updateUserPassword, loading: authLoading } = useAuth();
   const { toast } = useToast();
   
-  const [isAccountOpen, setAccountOpen] = useState(true);
-  const [isAppearanceOpen, setAppearanceOpen] = useState(true);
+  const [isAccountOpen, setAccountOpen] = useState(false);
+  const [isAppearanceOpen, setAppearanceOpen] = useState(false);
   const [isPageOrderOpen, setPageOrderOpen] = useState(false);
   
   const [nameUpdateLoading, setNameUpdateLoading] = useState(false);
