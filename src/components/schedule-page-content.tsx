@@ -231,8 +231,8 @@ export default function SchedulePageContent() {
             </div>
           </div>
   
-          <DialogFooter className="sm:justify-between flex-row">
-            <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => handleDeleteRequest(event.id)}>
+          <DialogFooter className="sm:justify-between">
+            <Button variant="destructive" onClick={() => handleDeleteRequest(event.id)}>
               <Trash2 className="mr-2 h-4 w-4" />
               Delete
             </Button>
