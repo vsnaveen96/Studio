@@ -20,14 +20,16 @@ function TimeColumn({
   items,
   selectedValue,
   onSelect,
+  loop = true,
 }: {
   items: string[];
   selectedValue: string;
   onSelect: (value: string) => void;
+  loop?: boolean;
 }) {
   const [emblaRef, emblaApi] = useEmblaCarousel({
     axis: 'y',
-    loop: true,
+    loop: loop,
     align: 'center',
     containScroll: 'trimSnaps',
     dragFree: true,
@@ -131,7 +133,7 @@ export default function TimePicker({ value, onChange, date: propDate }: TimePick
       <div className="text-xl font-semibold text-foreground self-center h-full flex items-center">:</div>
       <TimeColumn items={minutes} selectedValue={minute} onSelect={handleMinuteChange} />
       <div className="w-px bg-border h-full mx-1" />
-      <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} />
+      <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} loop={false} />
     </div>
   );
 }
