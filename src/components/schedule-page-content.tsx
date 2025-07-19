@@ -231,7 +231,7 @@ export default function SchedulePageContent() {
             </div>
           </div>
   
-          <DialogFooter className="sm:justify-between">
+          <DialogFooter className="sm:justify-between flex-row">
             <Button variant="destructive" onClick={() => handleDeleteRequest(event.id)}>
               <Trash2 className="mr-2 h-4 w-4" />
               Delete
@@ -319,12 +319,12 @@ export default function SchedulePageContent() {
           </SheetTrigger>
           <SheetContent 
             side="bottom" 
-            className="h-[90vh] flex flex-col p-0"
+            className="h-screen flex flex-col p-0"
             onInteractOutside={(e) => {
               e.preventDefault();
             }}
           >
-            <SheetHeader className="p-4 border-b">
+            <SheetHeader className="p-4 border-b shrink-0">
               <SheetTitle className="text-3xl md:text-4xl font-light lowercase">{editingEvent ? 'edit event' : 'add event'}</SheetTitle>
             </SheetHeader>
             <div className="flex-1 overflow-y-auto p-4">
@@ -352,3 +352,5 @@ export default function SchedulePageContent() {
     </main>
   );
 }
+
+    
