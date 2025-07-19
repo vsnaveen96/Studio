@@ -183,7 +183,6 @@ export default function LabelsPageContent() {
     if (deletingLabel) {
       try {
         await deleteLabel(deletingLabel.id);
-        toast({ title: 'Success', description: `Label "${deletingLabel.name}" deleted.` });
       } catch(error: any) {
           toast({ variant: 'destructive', title: 'Error', description: error.message });
       } finally {
