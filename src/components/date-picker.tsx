@@ -65,15 +65,15 @@ function DateColumn({
   }, [emblaApi, selectedValue, items, handleSelect, updateActiveIndex]);
 
   return (
-    <div className="h-full overflow-hidden flex-1" ref={emblaRef}>
-      <div className="flex h-full flex-col touch-none" style={{ transition: 'transform 0.2s ease-out' }}>
+    <div className="h-40 overflow-hidden flex-1" ref={emblaRef}>
+      <div className="flex h-full flex-col touch-none">
         {items.map((item, index) => (
           <div
             key={item}
             className={cn(
-              'flex h-10 min-h-0 shrink-0 basis-full items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
+              'flex h-10 min-h-0 shrink-0 basis-1/4 items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
               {
-                'text-foreground font-semibold': index === activeIndex,
+                'text-foreground font-semibold text-xl': index === activeIndex,
               }
             )}
             onClick={() => emblaApi?.scrollTo(index)}
@@ -143,24 +143,11 @@ export default function DatePicker({ value: propDate, onChange, fromYear, toYear
   };
 
   return (
-    <div className="flex items-center justify-between rounded-md border bg-background p-0 h-10">
-      <div className="h-full flex-1 relative flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 h-full w-full">
-          <DateColumn items={daysInMonth} selectedValue={day} onSelect={handleDayChange} />
-        </div>
-      </div>
-      <div className="w-px bg-border h-full mx-1" />
-      <div className="h-full flex-[1.5] relative flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 h-full w-full">
-          <DateColumn items={months} selectedValue={month} onSelect={handleMonthChange} />
-        </div>
-      </div>
-      <div className="w-px bg-border h-full mx-1" />
-      <div className="h-full flex-1 relative flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 h-full w-full">
-          <DateColumn items={years} selectedValue={year} onSelect={handleYearChange} />
-        </div>
-      </div>
+    <div className="flex items-center justify-between bg-background relative h-40">
+       <div className="absolute top-1/2 left-0 w-full h-10 -translate-y-1/2 bg-muted/50 rounded-lg pointer-events-none" />
+      <DateColumn items={daysInMonth} selectedValue={day} onSelect={handleDayChange} />
+      <DateColumn items={months} selectedValue={month} onSelect={handleMonthChange} />
+      <DateColumn items={years} selectedValue={year} onSelect={handleYearChange} />
     </div>
   );
 }
