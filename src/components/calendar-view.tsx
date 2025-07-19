@@ -42,12 +42,12 @@ export default function CalendarView({ onViewEvent }: CalendarViewProps) {
     return (
         <div className="flex flex-col gap-4 h-full animate-content-slide-in p-4">
             <Card className="shrink-0">
-                <CardContent className="p-0 flex justify-center">
+                <CardContent className="p-0">
                     <Calendar
                         mode="single"
                         selected={selectedDate}
                         onSelect={setSelectedDate}
-                        className="w-full max-w-sm"
+                        className="p-3 max-w-sm mx-auto"
                         captionLayout="dropdown-buttons"
                         fromYear={new Date().getFullYear() - 70}
                         toYear={new Date().getFullYear() + 10}
