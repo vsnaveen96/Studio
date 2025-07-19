@@ -171,15 +171,20 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                       </Button>
                     </FormControl>
                   </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
+                  <PopoverContent className="w-auto p-0" align="center">
                     <Calendar
                       mode="single"
                       selected={field.value}
                       onSelect={(date) => {
-                        field.onChange(date);
+                        if (date) {
+                          field.onChange(date);
+                        }
                         setDatePickerOpen(false);
                       }}
                       initialFocus
+                      captionLayout="dropdown-buttons"
+                      fromYear={new Date().getFullYear() - 70}
+                      toYear={new Date().getFullYear() + 10}
                     />
                   </PopoverContent>
                 </Popover>
