@@ -2,11 +2,11 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { useForm, useWatch, Controller } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Cake, Loader2, Bell, AlarmClock, Sparkles, Tag, Check } from 'lucide-react';
+import { Cake, Loader2, Bell, AlarmClock, Tag, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -16,7 +16,6 @@ import { Switch } from "@/components/ui/switch";
 import type { Event, ReminderUnit } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
-import { suggestEventTitle } from '@/ai/flows/suggest-event-title';
 import { useLabels } from '@/hooks/use-labels';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -60,8 +59,7 @@ type AddEventFormProps = {
 
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
-  const [isSuggesting, setSuggesting] = useState(false);
-  const { labels, loading: labelsLoading } = useLabels();
+  const { labels } = useLabels();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -126,30 +124,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     }
   }, [eventToEdit, form]);
 
-  const repeatValue = useWatch({
-    control: form.control,
-    name: 'repeat',
-  });
-  
-  const isBirthdayValue = useWatch({
-    control: form.control,
-    name: 'isBirthday',
-  });
-  
-  const reminderEnabledValue = useWatch({
-    control: form.control,
-    name: 'reminderEnabled',
-  });
-  
-  const alarmValue = useWatch({
-    control: form.control,
-    name: 'alarm'
-  });
-
-  const remindBeforeValue = useWatch({
-    control: form.control,
-    name: 'remindBefore'
-  });
+  const repeatValue = form.watch('repeat');
+  const isBirthdayValue = form.watch('isBirthday');
+  const reminderEnabledValue = form.watch('reminderEnabled');
+  const alarmValue = form.watch('alarm');
+  const remindBeforeValue = form.watch('remindBefore');
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     startTransition(() => {
@@ -202,25 +181,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         }
     }
   }, [timeValue, dateValue, form]);
-  
-  const handleSuggestTitle = async () => {
-    setSuggesting(true);
-    const description = form.getValues("description");
-    const date = form.getValues("date");
-    try {
-      const result = await suggestEventTitle({
-        contentDescription: description,
-        eventDate: date.toISOString(),
-      });
-      if (result.suggestedTitle) {
-        form.setValue("title", result.suggestedTitle, { shouldValidate: true });
-      }
-    } catch (error) {
-      console.error("Failed to suggest title:", error);
-    } finally {
-      setSuggesting(false);
-    }
-  };
 
   return (
     <Form {...form}>
@@ -272,81 +232,81 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                 control={form.control}
                 name="labelIds"
                 render={({ field }) => (
-                    <Popover>
-                        <PopoverTrigger asChild>
-                            <FormControl>
-                                <Button
-                                    variant="outline"
-                                    role="combobox"
-                                    className={cn(
-                                        "w-full justify-between h-auto min-h-10",
-                                        !field.value?.length && "text-muted-foreground"
-                                    )}
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <FormControl>
+                        <Button
+                          variant="outline"
+                          role="combobox"
+                          className={cn(
+                            "w-full justify-between h-auto min-h-10",
+                            !field.value?.length && "text-muted-foreground"
+                          )}
+                        >
+                          <div className="flex gap-1 flex-wrap">
+                            {field.value?.map(labelId => {
+                              const label = labels.find(l => l.id === labelId);
+                              return label ? (
+                                <Badge
+                                  key={label.id}
+                                  variant="secondary"
+                                  style={{ backgroundColor: label.color, color: '#fff' }}
                                 >
-                                    <div className="flex gap-1 flex-wrap">
-                                        {field.value?.map(labelId => {
-                                            const label = labels.find(l => l.id === labelId);
-                                            return label ? (
-                                                <Badge
-                                                    key={label.id}
-                                                    variant="secondary"
-                                                    style={{ backgroundColor: label.color, color: '#fff' }}
-                                                >
-                                                    {label.name}
-                                                </Badge>
-                                            ) : null;
-                                        })}
-                                        {field.value?.length === 0 && "Select labels"}
+                                  {label.name}
+                                </Badge>
+                              ) : null;
+                            })}
+                            {field.value?.length === 0 && "Select labels"}
+                          </div>
+                          <Tag className="ml-2 h-4 w-4 shrink-0 opacity-50"/>
+                        </Button>
+                      </FormControl>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                      <Command>
+                        <CommandInput placeholder="Search labels..." />
+                        <CommandList>
+                          <CommandEmpty>No labels found.</CommandEmpty>
+                          <CommandGroup>
+                            {labels.map(label => {
+                              const isSelected = field.value?.includes(label.id);
+                              return (
+                                <CommandItem
+                                  key={label.id}
+                                  value={label.name}
+                                  onSelect={() => {
+                                    // This is intentionally left blank to allow the onClick on the div to work
+                                    // without closing the popover.
+                                  }}
+                                >
+                                  <div 
+                                    className="flex items-center w-full cursor-pointer"
+                                    onClick={() => {
+                                      const newValue = isSelected
+                                        ? field.value?.filter(id => id !== label.id)
+                                        : [...(field.value || []), label.id];
+                                      field.onChange(newValue);
+                                    }}
+                                  >
+                                    <div
+                                      className={cn(
+                                        "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                        isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible"
+                                      )}
+                                    >
+                                      <Check className={cn("h-4 w-4")}/>
                                     </div>
-                                    <Tag className="ml-2 h-4 w-4 shrink-0 opacity-50"/>
-                                </Button>
-                            </FormControl>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
-                            <Command>
-                                <CommandInput placeholder="Search labels..."/>
-                                <CommandList>
-                                    <CommandEmpty>No labels found.</CommandEmpty>
-                                    <CommandGroup>
-                                        {labels.map(label => {
-                                            const isSelected = field.value?.includes(label.id);
-                                            return (
-                                                <CommandItem
-                                                    key={label.id}
-                                                    value={label.name}
-                                                    onSelect={() => {
-                                                        // This onSelect is for search filtering, not selection
-                                                    }}
-                                                >
-                                                    <div 
-                                                        className="flex items-center w-full cursor-pointer"
-                                                        onClick={(e) => {
-                                                            e.preventDefault();
-                                                            const newValue = isSelected
-                                                                ? field.value?.filter(id => id !== label.id)
-                                                                : [...(field.value || []), label.id];
-                                                            field.onChange(newValue);
-                                                        }}
-                                                    >
-                                                        <div
-                                                            className={cn(
-                                                                "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
-                                                                isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible"
-                                                            )}
-                                                        >
-                                                            <Check className={cn("h-4 w-4")}/>
-                                                        </div>
-                                                        <div className="w-4 h-4 rounded-full mr-2" style={{backgroundColor: label.color}}></div>
-                                                        <span>{label.name}</span>
-                                                    </div>
-                                                </CommandItem>
-                                            );
-                                        })}
-                                    </CommandGroup>
-                                </CommandList>
-                            </Command>
-                        </PopoverContent>
-                    </Popover>
+                                    <div className="w-4 h-4 rounded-full mr-2" style={{backgroundColor: label.color}}></div>
+                                    <span>{label.name}</span>
+                                  </div>
+                                </CommandItem>
+                              );
+                            })}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
                 )}
               />
               <FormMessage />
