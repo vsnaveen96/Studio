@@ -35,10 +35,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!auth) {
-        setLoading(false);
-        return;
-    }
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
       setLoading(false);
@@ -53,17 +49,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [router, pathname]);
 
   const signUp = (email: string, pass: string) => {
-    if (!auth) return Promise.reject(new Error("Firebase not initialized"));
     return createUserWithEmailAndPassword(auth, email, pass);
   };
 
   const signIn = (email: string, pass: string) => {
-    if (!auth) return Promise.reject(new Error("Firebase not initialized"));
     return signInWithEmailAndPassword(auth, email, pass);
   };
 
   const signOut = () => {
-    if (!auth) return Promise.reject(new Error("Firebase not initialized"));
     return firebaseSignOut(auth);
   };
 
