@@ -127,22 +127,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const currentUser = auth.currentUser;
     if (currentUser) {
       try {
-        // Re-authenticate first to ensure security
         await reauthenticate(password);
         
-        // Correctly reference the entire user data node
         const userDbRef = ref(database, `users/${currentUser.uid}`);
-        
-        // After successful re-authentication, delete all user data from the database
         await firebaseRemove(userDbRef);
 
-        // Finally, delete the user account from Firebase Authentication
         await deleteUser(currentUser);
       } catch (error: any) {
         if (error.code === 'auth/wrong-password') {
             throw new Error('Incorrect password. Please try again.');
         }
-        // Provide a more generic but helpful error for other cases
         throw new Error('Failed to delete account. ' + error.message);
       }
     } else {
