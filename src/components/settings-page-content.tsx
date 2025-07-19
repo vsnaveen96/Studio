@@ -3,7 +3,11 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronsUpDown, LogOut } from 'lucide-react';
+import { ChevronLeft, ChevronsUpDown, LogOut, Loader2, Eye, EyeOff } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+
 import { Button } from '@/components/ui/button';
 import { ThemeSwitcher } from '@/components/theme-switcher';
 import { FontSwitcher } from '@/components/font-switcher';
@@ -22,18 +26,78 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+import { Separator } from '@/components/ui/separator';
+
+const nameSchema = z.object({
+  name: z.string().min(2, { message: 'Name must be at least 2 characters.' }),
+});
+
+const passwordSchema = z.object({
+  newPassword: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
+  confirmPassword: z.string(),
+}).refine(data => data.newPassword === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ['confirmPassword'],
+});
 
 export default function SettingsPageContent() {
   const [isNavigating, setIsNavigating] = useState(false);
-  const { pageOrder, setPageOrder, loading } = usePageOrder();
+  const { pageOrder, setPageOrder, loading: orderLoading } = usePageOrder();
+  const { user, signOut, updateUserName, updateUserPassword, loading: authLoading } = useAuth();
+  const { toast } = useToast();
+  
+  const [isAccountOpen, setAccountOpen] = useState(true);
+  const [isAppearanceOpen, setAppearanceOpen] = useState(true);
   const [isPageOrderOpen, setPageOrderOpen] = useState(false);
-  const { user, signOut } = useAuth();
+  
+  const [nameUpdateLoading, setNameUpdateLoading] = useState(false);
+  const [passwordUpdateLoading, setPasswordUpdateLoading] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const nameForm = useForm<z.infer<typeof nameSchema>>({
+    resolver: zodResolver(nameSchema),
+    defaultValues: { name: user?.displayName || '' },
+  });
+
+  const passwordForm = useForm<z.infer<typeof passwordSchema>>({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: { newPassword: '', confirmPassword: '' },
+  });
 
   const handleReorder = (newOrder: string[]) => {
     setPageOrder(newOrder);
   };
+  
+  const handleNameUpdate = async (values: z.infer<typeof nameSchema>) => {
+    setNameUpdateLoading(true);
+    try {
+      await updateUserName(values.name);
+      toast({ title: 'Success', description: 'Your name has been updated.' });
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } finally {
+      setNameUpdateLoading(false);
+    }
+  };
 
-  if (isNavigating || loading) {
+  const handlePasswordUpdate = async (values: z.infer<typeof passwordSchema>) => {
+    setPasswordUpdateLoading(true);
+    try {
+      await updateUserPassword(values.newPassword);
+      toast({ title: 'Success', description: 'Your password has been updated.' });
+      passwordForm.reset();
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } finally {
+      setPasswordUpdateLoading(false);
+    }
+  };
+
+  if (isNavigating || orderLoading || authLoading) {
     return (
       <div className="flex items-center justify-center h-screen bg-background">
         <div className="windows-loader">
@@ -62,42 +126,140 @@ export default function SettingsPageContent() {
 
       <main className="flex-1 p-4 overflow-y-auto animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
         <div className="max-w-2xl mx-auto space-y-8">
-          <div>
-            <h2 className="text-xl font-semibold text-muted-foreground mb-4">Account</h2>
-            <div className="p-4 border rounded-lg flex items-center justify-between">
-              <div className="text-sm text-muted-foreground">
-                <p className="font-semibold text-foreground">{user?.displayName}</p>
-                <p>{user?.email}</p>
-              </div>
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="destructive">
-                    <LogOut className="mr-2 h-4 w-4" />
-                    Logout
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      You will be returned to the login page.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+          <Collapsible open={isAccountOpen} onOpenChange={setAccountOpen}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold text-muted-foreground">Account</h2>
+               <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="w-9 p-0">
+                  <ChevronsUpDown className="h-4 w-4" />
+                  <span className="sr-only">Toggle</span>
+                </Button>
+              </CollapsibleTrigger>
             </div>
-          </div>
-          <div>
-            <h2 className="text-xl font-semibold text-muted-foreground mb-4">Appearance</h2>
-            <div className="space-y-4">
+             <CollapsibleContent className="space-y-6 mt-4 p-4 border rounded-lg">
+                <div>
+                    <p className="font-semibold text-foreground">{user?.displayName || 'User'}</p>
+                    <p className="text-sm text-muted-foreground">{user?.email}</p>
+                </div>
+                <Separator />
+                <Form {...nameForm}>
+                  <form onSubmit={nameForm.handleSubmit(handleNameUpdate)} className="space-y-4">
+                    <FormField
+                      control={nameForm.control}
+                      name="name"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Update Name</FormLabel>
+                          <FormControl>
+                            <Input placeholder="Your new name" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <Button type="submit" disabled={nameUpdateLoading}>
+                      {nameUpdateLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      Update Name
+                    </Button>
+                  </form>
+                </Form>
+                 <Separator />
+                 <Form {...passwordForm}>
+                  <form onSubmit={passwordForm.handleSubmit(handlePasswordUpdate)} className="space-y-4">
+                    <FormField
+                        control={passwordForm.control}
+                        name="newPassword"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>New Password</FormLabel>
+                            <FormControl>
+                                <div className="relative">
+                                <Input type={showNewPassword ? 'text' : 'password'} placeholder="New password" {...field} />
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground"
+                                    onClick={() => setShowNewPassword(!showNewPassword)}
+                                >
+                                    {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </Button>
+                                </div>
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                        />
+                    <FormField
+                        control={passwordForm.control}
+                        name="confirmPassword"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>Confirm New Password</FormLabel>
+                            <FormControl>
+                                <div className="relative">
+                                <Input type={showConfirmPassword ? 'text' : 'password'} placeholder="Confirm new password" {...field} />
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground"
+                                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                >
+                                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </Button>
+                                </div>
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                        />
+                    <Button type="submit" variant="secondary" disabled={passwordUpdateLoading}>
+                      {passwordUpdateLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      Update Password
+                    </Button>
+                  </form>
+                </Form>
+                <Separator />
+                <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                    <Button variant="destructive" className="w-full">
+                        <LogOut className="mr-2 h-4 w-4" />
+                        Logout
+                    </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                        You will be returned to the login page.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
+                    </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            </CollapsibleContent>
+          </Collapsible>
+
+          <Collapsible open={isAppearanceOpen} onOpenChange={setAppearanceOpen}>
+            <div className="flex items-center justify-between">
+                <h2 className="text-xl font-semibold text-muted-foreground">Appearance</h2>
+                <CollapsibleTrigger asChild>
+                    <Button variant="ghost" size="sm" className="w-9 p-0">
+                    <ChevronsUpDown className="h-4 w-4" />
+                    <span className="sr-only">Toggle</span>
+                    </Button>
+                </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent className="space-y-4 mt-4">
               <ThemeSwitcher />
               <FontSwitcher />
-            </div>
-          </div>
+            </CollapsibleContent>
+          </Collapsible>
+
           <Collapsible open={isPageOrderOpen} onOpenChange={setPageOrderOpen}>
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-semibold text-muted-foreground">Page Order</h2>
