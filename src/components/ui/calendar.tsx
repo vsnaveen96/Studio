@@ -40,9 +40,9 @@ function Calendar({
     if (currentView === 'days') {
       setCurrentView('years');
     } else if (currentView === 'years') {
-      setCurrentView('months');
-    } else {
       setCurrentView('days');
+    } else {
+      setCurrentView('years');
     }
   }
 
@@ -107,10 +107,6 @@ function Calendar({
                   {new Date(displayMonth).toLocaleString('default', { month: 'long', year: 'numeric' })}
                 </button>
               </h2>
-              <div className="space-x-1 flex items-center absolute right-1">
-                 <button onClick={() => props.onMonthChange?.(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronLeft className="h-4 w-4" /></button>
-                 <button onClick={() => props.onMonthChange?.(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronRight className="h-4 w-4" /></button>
-              </div>
             </div>
           ),
           ...props.components,
@@ -182,5 +178,3 @@ function Calendar({
 Calendar.displayName = "Calendar"
 
 export { Calendar }
-
-    
