@@ -32,8 +32,9 @@ const formSchema = z.object({
   reminderUnit: z.enum(reminderUnits).optional(),
   alarm: z.boolean().default(false),
   isBirthday: z.boolean().default(false),
+  remindBefore: z.boolean().default(false),
 }).refine(data => {
-    if (data.reminderEnabled) {
+    if (data.remindBefore) {
         return data.reminderValue !== undefined && data.reminderUnit !== undefined;
     }
     return true;
@@ -62,6 +63,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       date: new Date(),
       time: format(new Date(), 'HH:mm'),
       reminderEnabled: false,
+      remindBefore: false,
       reminderValue: 15,
       reminderUnit: 'minutes',
       alarm: false,
@@ -80,6 +82,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         repeat: eventToEdit.repeat,
         repeatAbout: eventToEdit.repeatAbout ?? '',
         reminderEnabled: eventToEdit.reminderEnabled,
+        remindBefore: !!eventToEdit.reminderValue,
         reminderValue: eventToEdit.reminderValue,
         reminderUnit: eventToEdit.reminderUnit,
         alarm: eventToEdit.alarm,
@@ -95,6 +98,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         date: now,
         time: format(now, 'HH:mm'),
         reminderEnabled: false,
+        remindBefore: false,
         reminderValue: 15,
         reminderUnit: 'minutes',
         alarm: false,
@@ -112,7 +116,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     control: form.control,
     name: 'isBirthday',
   });
-
+  
   const reminderEnabledValue = useWatch({
     control: form.control,
     name: 'reminderEnabled',
@@ -121,6 +125,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const alarmValue = useWatch({
     control: form.control,
     name: 'alarm'
+  });
+
+  const remindBeforeValue = useWatch({
+    control: form.control,
+    name: 'remindBefore'
   });
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
@@ -132,8 +141,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       onEventSubmit({
         ...values,
         date: combinedDateTime.toISOString(),
-        reminderValue: values.reminderValue || 15,
-        reminderUnit: values.reminderUnit || 'minutes',
+        reminderValue: values.remindBefore ? (values.reminderValue || 15) : undefined,
+        reminderUnit: values.remindBefore ? (values.reminderUnit || 'minutes') : undefined,
       });
       const now = new Date();
       form.reset({
@@ -144,6 +153,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         date: now,
         time: format(now, 'HH:mm'),
         reminderEnabled: false,
+        remindBefore: false,
         reminderValue: 15,
         reminderUnit: 'minutes',
         alarm: false,
@@ -324,6 +334,26 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         </div>
         
         <div className="flex rounded-lg border">
+             <FormField
+                control={form.control}
+                name="reminderEnabled"
+                render={({ field }) => (
+                <FormItem className="flex flex-1 flex-row items-center justify-between p-4">
+                    <FormLabel htmlFor="reminder-switch">
+                    <Bell className="h-5 w-5" />
+                    <span className="sr-only">Reminder</span>
+                    </FormLabel>
+                    <FormControl>
+                    <Switch
+                        id="reminder-switch"
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                    />
+                    </FormControl>
+                </FormItem>
+                )}
+            />
+            <div className="w-px bg-border h-auto" />
             <FormField
                 control={form.control}
                 name="alarm"
@@ -345,11 +375,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             />
         </div>
         
-        {(alarmValue) && (
+        {(reminderEnabledValue || alarmValue) && (
           <div className="space-y-4">
             <FormField
               control={form.control}
-              name="reminderEnabled"
+              name="remindBefore"
               render={({ field }) => (
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                   <div className="space-y-0.5">
@@ -367,7 +397,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               )}
             />
 
-            {reminderEnabledValue && (
+            {remindBeforeValue && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8 p-4 border rounded-lg">
                 <FormField
                   control={form.control}
@@ -423,5 +453,3 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
-
-    

@@ -163,8 +163,10 @@ export default function MetroSchedulePageContent() {
       ? `Repeats ${event.repeat}`
       : 'Does not repeat';
 
-    const reminderText = event.reminderEnabled
+    const reminderText = event.reminderValue && event.reminderUnit
       ? `Remind ${event.reminderValue} ${event.reminderUnit} before.`
+      : event.reminderEnabled || event.alarm
+      ? 'Reminder enabled at time of event.'
       : 'No reminder set.';
   
     return (

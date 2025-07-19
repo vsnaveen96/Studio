@@ -8,8 +8,8 @@ export interface Event {
   repeat: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'about';
   repeatAbout?: string;
   reminderEnabled: boolean;
-  reminderValue: number;
-  reminderUnit: ReminderUnit;
+  reminderValue?: number;
+  reminderUnit?: ReminderUnit;
   alarm: boolean;
   isBirthday?: boolean;
 }
