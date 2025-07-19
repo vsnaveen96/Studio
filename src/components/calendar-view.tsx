@@ -1,39 +1,96 @@
 
 'use client';
 
-import { useState } from 'react';
-import { format, parseISO } from 'date-fns';
+import { useState, useMemo } from 'react';
+import { format, parseISO, isSameDay } from 'date-fns';
 import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
 import { Calendar } from '@/components/ui/calendar';
-import EventItem from '@/components/event-item';
-import type { Event } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { Event, Label } from '@/lib/types';
+import { Card, CardContent } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Badge } from './ui/badge';
 
 type CalendarViewProps = {
-    onEditEvent: (event: Event) => void;
-    onDeleteEvent: (eventId: string) => void;
     onViewEvent: (event: Event) => void;
 }
 
-export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }: CalendarViewProps) {
+const CalendarEventItem = ({ event, labels, onViewEvent }: { event: Event, labels: Label[], onViewEvent: (event: Event) => void }) => {
+    const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[] || [];
+
+    return (
+        <div
+            className="flex items-start gap-3 p-2 hover:bg-muted rounded-md cursor-pointer"
+            onClick={() => onViewEvent(event)}
+        >
+            <div className="text-xs text-muted-foreground w-16 shrink-0 text-right">{format(parseISO(event.date), 'p')}</div>
+            <div className="flex-1">
+                <p className="font-semibold text-sm leading-tight">{event.title}</p>
+                {eventLabels.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                        {eventLabels.map(label => (
+                            <Badge key={label.id} style={{ backgroundColor: label.color, color: '#fff' }} className="text-[10px] h-4 px-1.5">
+                                {label.name}
+                            </Badge>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    )
+}
+
+const DayWithEvents = ({ day, events, labels, onViewEvent }: { day: Date, events: Event[], labels: Label[], onViewEvent: (event: Event) => void }) => {
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <div className="relative h-full w-full flex items-center justify-center">
+                    {day.getDate()}
+                    <div className="absolute bottom-1 h-1 w-1 rounded-full bg-primary" />
+                </div>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 p-2">
+                <div className="space-y-2">
+                    <h3 className="font-semibold px-2">{format(day, 'MMMM d, yyyy')}</h3>
+                    <ScrollArea className="h-[200px]">
+                        <div className="space-y-1">
+                            {events.map(event => (
+                                <CalendarEventItem key={event.id} event={event} labels={labels} onViewEvent={onViewEvent} />
+                            ))}
+                        </div>
+                    </ScrollArea>
+                </div>
+            </PopoverContent>
+        </Popover>
+    )
+}
+
+export default function CalendarView({ onViewEvent }: CalendarViewProps) {
     const { events, loading: eventsLoading } = useEvents();
     const { labels, loading: labelsLoading } = useLabels();
     const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
 
-    const selectedDayEvents = events.filter(event => {
-        if (!selectedDate) return false;
-        const eventDate = parseISO(event.date);
-        return format(eventDate, 'yyyy-MM-dd') === format(selectedDate, 'yyyy-MM-dd');
-    }).sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const eventsByDay = useMemo(() => {
+        return events.reduce((acc, event) => {
+            const dayKey = format(parseISO(event.date), 'yyyy-MM-dd');
+            if (!acc[dayKey]) {
+                acc[dayKey] = [];
+            }
+            acc[dayKey].push(event);
+            acc[dayKey].sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+            return acc;
+        }, {} as Record<string, Event[]>);
+    }, [events]);
 
-    const eventDays = events.map(e => parseISO(e.date));
+    const eventDays = useMemo(() => Object.keys(eventsByDay).map(dayStr => parseISO(dayStr)), [eventsByDay]);
 
     if (eventsLoading || labelsLoading) {
         return (
             <div className="flex items-center justify-center h-full">
                 <div className="windows-loader">
-                <div className="wrapper"><span /><span /><span /><span /><span /></div>
+                    <div className="wrapper"><span /><span /><span /><span /><span /></div>
                 </div>
             </div>
         );
@@ -49,38 +106,39 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                         onSelect={setSelectedDate}
                         className="w-full"
                         modifiers={{ eventDays: eventDays }}
-                        modifiersStyles={{
-                            eventDays: { 
-                                fontWeight: 'bold',
-                                textDecoration: 'underline',
-                                textDecorationColor: 'hsl(var(--accent))',
-                                textUnderlineOffset: '2px',
-                             }
+                        modifiersClassNames={{
+                            eventDays: 'day-with-event'
+                        }}
+                        components={{
+                            Day: ({ date, displayMonth }) => {
+                                const dayKey = format(date, 'yyyy-MM-dd');
+                                const dayHasEvents = eventsByDay[dayKey];
+                                
+                                if (dayHasEvents) {
+                                    return <DayWithEvents day={date} events={eventsByDay[dayKey]} labels={labels} onViewEvent={onViewEvent} />;
+                                }
+                                
+                                return <>{date.getDate()}</>;
+                            }
                         }}
                     />
                 </CardContent>
             </Card>
 
-            <div className="flex-1 overflow-y-auto">
-                <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">
-                    Events for {selectedDate ? format(selectedDate, 'MMMM d, yyyy') : '...'}
-                </h2>
-                {selectedDayEvents.length > 0 ? (
-                    <div className="divide-y divide-border border-t border-b rounded-lg">
-                        {selectedDayEvents.map(event => (
-                            <EventItem 
-                                key={event.id}
-                                event={event} 
-                                labels={labels} 
-                                onDelete={onDeleteEvent} 
-                                onEdit={onEditEvent}
-                                onView={onViewEvent} 
-                            />
-                        ))}
-                    </div>
-                ) : (
-                    <p className="text-center text-muted-foreground p-8">No events for this day.</p>
-                )}
+            <div className="flex-1 flex items-center justify-center">
+                <div className="text-center text-muted-foreground">
+                    <h2 className="text-xl font-semibold">
+                        {selectedDate ? format(selectedDate, 'MMMM d, yyyy') : '...'}
+                    </h2>
+                     <p>
+                        {
+                            selectedDate && eventsByDay[format(selectedDate, 'yyyy-MM-dd')]
+                                ? `You have ${eventsByDay[format(selectedDate, 'yyyy-MM-dd')].length} event(s) today.`
+                                : 'No events scheduled for this day.'
+                        }
+                    </p>
+                    <p className="text-sm mt-2">Click on a day with a dot to see its events.</p>
+                </div>
             </div>
         </div>
     )

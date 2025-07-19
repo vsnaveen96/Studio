@@ -1,3 +1,4 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -92,6 +93,17 @@ body {
   .animate-content-slide-in {
     animation: content-slide-in 0.7s cubic-bezier(0.25, 1, 0.5, 1) forwards;
     animation-delay: 0s !important;
+  }
+  .day-with-event::after {
+    content: '';
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background-color: hsl(var(--primary));
   }
 }
 
