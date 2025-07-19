@@ -53,26 +53,24 @@ export default function CalendarView({ onViewEvent, onEditEvent, onDeleteEvent }
     }
     
     return (
-        <div className="flex flex-col gap-4 h-full animate-content-slide-in p-4">
-            <div className="flex justify-center">
-                <Card className="max-w-md w-full">
-                    <CardContent className="p-0">
-                        <Calendar
-                            mode="single"
-                            selected={selectedDate}
-                            onSelect={setSelectedDate}
-                            className="p-3 mx-auto"
-                            captionLayout="dropdown-buttons"
-                            fromYear={new Date().getFullYear() - 70}
-                            toYear={new Date().getFullYear() + 10}
-                            modifiers={{ eventDays: eventDays }}
-                            modifiersClassNames={{
-                                eventDays: 'day-with-event'
-                            }}
-                        />
-                    </CardContent>
-                </Card>
-            </div>
+        <div className="flex flex-col gap-4 h-full animate-content-slide-in p-4 w-full max-w-md mx-auto">
+            <Card>
+                <CardContent className="p-0">
+                    <Calendar
+                        mode="single"
+                        selected={selectedDate}
+                        onSelect={setSelectedDate}
+                        className="p-3"
+                        captionLayout="dropdown-buttons"
+                        fromYear={new Date().getFullYear() - 70}
+                        toYear={new Date().getFullYear() + 10}
+                        modifiers={{ eventDays: eventDays }}
+                        modifiersClassNames={{
+                            eventDays: 'day-with-event'
+                        }}
+                    />
+                </CardContent>
+            </Card>
             
             <div className="flex-1 overflow-y-auto pb-16">
                  <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">
