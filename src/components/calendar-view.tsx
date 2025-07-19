@@ -33,7 +33,7 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
             }
             
             const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) || [];
-            const colors = eventLabels.map(l => l.color);
+            const colors = eventLabels.map(l => (l as Label).color);
 
             const existingColors = map.get(day)!;
             colors.forEach(color => {
@@ -53,42 +53,45 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
     }, [date, events, eventsLoading]);
 
     return (
-        <div className="w-full max-w-md mx-auto py-8 px-4 animate-content-slide-in flex flex-col gap-8">
-             <div className="space-y-4">
-                <MonthYearPicker
-                    value={date || new Date()}
-                    onChange={setDate}
-                    fromYear={new Date().getFullYear() - 70}
-                    toYear={new Date().getFullYear() + 10}
-                />
-                <Calendar
-                    mode="single"
-                    selected={date}
-                    onSelect={setDate}
-                    month={date}
-                    onMonthChange={setDate}
-                    className="p-0 border rounded-lg"
-                    events={eventsByDate}
-                />
-            </div>
+        <div className="w-full max-w-md mx-auto py-8 px-4 animate-content-slide-in">
+            <div className="flex flex-col gap-8">
+                 <div className="space-y-4">
+                    <MonthYearPicker
+                        value={date || new Date()}
+                        onChange={setDate}
+                        fromYear={new Date().getFullYear() - 70}
+                        toYear={new Date().getFullYear() + 10}
+                    />
+                    <Calendar
+                        mode="single"
+                        selected={date}
+                        onSelect={setDate}
+                        month={date}
+                        onMonthChange={setDate}
+                        className="p-0 border rounded-lg"
+                        events={eventsByDate}
+                        appProps={{ events: eventsByDate }}
+                    />
+                </div>
 
-            {selectedDayEvents.length > 0 && (
-                <>
-                    <Separator />
-                    <div>
-                         <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">
-                            Events on {date ? format(date, 'MMMM do') : ''}
-                        </h2>
-                        <EventList 
-                            events={selectedDayEvents} 
-                            labels={labels} 
-                            onDelete={onDeleteEvent} 
-                            onEdit={onEditEvent} 
-                            onView={onViewEvent} 
-                        />
-                    </div>
-                </>
-            )}
+                {selectedDayEvents.length > 0 && (
+                    <>
+                        <Separator />
+                        <div>
+                             <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">
+                                Events on {date ? format(date, 'MMMM do') : ''}
+                            </h2>
+                            <EventList 
+                                events={selectedDayEvents} 
+                                labels={labels} 
+                                onDelete={onDeleteEvent} 
+                                onEdit={onEditEvent} 
+                                onView={onViewEvent} 
+                            />
+                        </div>
+                    </>
+                )}
+            </div>
         </div>
     )
 }

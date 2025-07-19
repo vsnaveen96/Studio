@@ -41,9 +41,9 @@ function Calendar({
   className,
   classNames,
   showOutsideDays = true,
-  events,
   ...props
 }: CalendarProps) {
+  const { events, ...restProps } = props;
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
@@ -85,8 +85,7 @@ function Calendar({
         IconRight: ({ ...props }) => <ChevronRight className="h-4 w-4" />,
         DayContent: (dayProps) => <CustomDayContent {...dayProps} />
       }}
-      appProps={{ events }}
-      {...props}
+      {...restProps}
     />
   )
 }
