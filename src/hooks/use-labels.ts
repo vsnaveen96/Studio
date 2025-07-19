@@ -35,14 +35,17 @@ export function useLabels() {
       if (data === null) {
         // No labels exist, so create the default ones
         const defaultLabelsWithIds: { [key: string]: Omit<Label, 'id'> } = {};
+        const updates: { [key: string]: Omit<Label, 'id'> } = {};
+        
         DEFAULT_LABELS.forEach(label => {
             const newLabelRef = push(labelsRef);
             if (newLabelRef.key) {
-                defaultLabelsWithIds[newLabelRef.key] = label;
+                updates[newLabelRef.key] = label;
             }
         });
-        set(labelsRef, defaultLabelsWithIds).then(() => {
-            const labelsArray = Object.entries(defaultLabelsWithIds).map(([id, value]) => ({ id, ...value }));
+        
+        set(labelsRef, updates).then(() => {
+            const labelsArray = Object.entries(updates).map(([id, value]) => ({ id, ...value }));
             setLabels(labelsArray);
             setLoading(false);
         });

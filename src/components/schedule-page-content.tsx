@@ -16,7 +16,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import {
   Dialog,
@@ -231,7 +230,7 @@ export default function SchedulePageContent() {
             </div>
           </div>
   
-          <DialogFooter className="sm:justify-between">
+          <DialogFooter className="sm:justify-between flex-row">
             <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => handleDeleteRequest(event.id)}>
               <Trash2 className="mr-2 h-4 w-4" />
               Delete
@@ -265,8 +264,8 @@ export default function SchedulePageContent() {
   return (
     <main className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
       <header className="flex items-center justify-between p-4 pt-8 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
-        <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-        <div className="flex items-center gap-2">
+        <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
+        <div className="flex items-center gap-0 md:gap-2">
             <Link href="/labels" onClick={() => setIsNavigating(true)}>
               <Button variant="ghost" size="icon">
                 <Tags />
@@ -313,21 +312,21 @@ export default function SchedulePageContent() {
 
        <Sheet open={isSheetOpen} onOpenChange={handleSheetOpenChange}>
           <SheetTrigger asChild>
-            <Button size="icon" className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-lg bg-primary text-primary-foreground hover:bg-primary/80 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.3s' }} onClick={handleAddClick}>
-              <Plus className="w-10 h-10" />
+            <Button size="icon" className="fixed bottom-6 right-6 w-14 h-14 md:w-16 md:h-16 rounded-full shadow-lg bg-primary text-primary-foreground hover:bg-primary/80 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.3s' }} onClick={handleAddClick}>
+              <Plus className="w-8 h-8 md:w-10 md:h-10" />
             </Button>
           </SheetTrigger>
           <SheetContent 
             side="bottom" 
-            className="h-screen flex flex-col"
+            className="h-[90vh] flex flex-col p-0"
             onInteractOutside={(e) => {
               e.preventDefault();
             }}
           >
-            <SheetHeader className="p-4">
-              <SheetTitle className="text-4xl font-light lowercase">{editingEvent ? 'edit event' : 'add event'}</SheetTitle>
+            <SheetHeader className="p-4 border-b">
+              <SheetTitle className="text-3xl md:text-4xl font-light lowercase">{editingEvent ? 'edit event' : 'add event'}</SheetTitle>
             </SheetHeader>
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto p-4">
               <AddEventForm onEventSubmit={handleEventSubmit} eventToEdit={editingEvent} />
             </div>
           </SheetContent>

@@ -102,9 +102,9 @@ export default function LoginPage() {
 
 
   return (
-    <main className="flex items-center justify-center min-h-screen bg-background p-4">
+    <main className="flex items-center justify-center min-h-screen bg-background p-4 sm:p-6 md:p-8">
       <div className="w-full max-w-md">
-        <h1 className="text-6xl font-normal lowercase text-center text-foreground/80 mb-8">
+        <h1 className="text-5xl md:text-6xl font-normal lowercase text-center text-foreground/80 mb-8">
           Schedule
         </h1>
         {error && (

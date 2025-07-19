@@ -234,22 +234,25 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const remindBeforeValue = form.watch('remindBefore');
   
   useEffect(() => {
-    if (remindBeforeValue) {
-      if (!form.getValues('reminderValue')) {
-        form.setError('reminderValue', { type: 'manual', message: 'Value is required.' });
-      } else {
-        form.clearErrors('reminderValue');
-      }
-      if (!form.getValues('reminderUnit')) {
-        form.setError('reminderUnit', { type: 'manual', message: 'Unit is required.' });
-      } else {
-        form.clearErrors('reminderUnit');
-      }
-    } else {
-      form.clearErrors('reminderValue');
-      form.clearErrors('reminderUnit');
-    }
-  }, [remindBeforeValue, form.watch('reminderValue'), form.watch('reminderUnit'), form]);
+    const checkReminderFields = () => {
+        if (remindBeforeValue) {
+            if (!form.getValues('reminderValue')) {
+                form.setError('reminderValue', { type: 'manual', message: 'Value is required.' });
+            } else {
+                form.clearErrors('reminderValue');
+            }
+            if (!form.getValues('reminderUnit')) {
+                form.setError('reminderUnit', { type: 'manual', message: 'Unit is required.' });
+            } else {
+                form.clearErrors('reminderUnit');
+            }
+        } else {
+            form.clearErrors('reminderValue');
+            form.clearErrors('reminderUnit');
+        }
+    };
+    checkReminderFields();
+  }, [remindBeforeValue, form]);
 
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
@@ -406,25 +409,24 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                             <CommandItem
                               key={label.id}
                               value={label.name}
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                              }}
                               onSelect={() => {
                                 const newSelection = isSelected
                                   ? selectedLabelIds.filter((id) => id !== label.id)
                                   : [...selectedLabelIds, label.id];
                                 form.setValue("labelIds", newSelection, { shouldDirty: true });
                               }}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
                             >
                               <div
                                 className={cn(
-                                  "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border",
+                                  "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
                                   isSelected
                                     ? "bg-primary text-primary-foreground"
                                     : "opacity-50 [&_svg]:invisible"
                                 )}
-                                style={ isSelected ? { backgroundColor: label.color, borderColor: label.color } : { borderColor: label.color } }
                               >
                                 <Check className={cn("h-4 w-4")} />
                               </div>
@@ -463,7 +465,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                       onChange={(newDate) => {
                           if (form.getValues('time')) {
                             const [h, m] = form.getValues('time').split(':').map(Number);
-                            newDate.setHours(h,m, 0, 0);
+                            if (newDate) newDate.setHours(h,m, 0, 0);
                           }
                           field.onChange(newDate);
                       }}
@@ -657,5 +659,3 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
-
-    
