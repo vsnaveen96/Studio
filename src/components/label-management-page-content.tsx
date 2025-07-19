@@ -210,7 +210,7 @@ export default function LabelManagementPageContent() {
                 <ChevronLeft />
             </Button>
         </Link>
-        <h1 className="flex-1 text-4xl font-normal lowercase text-foreground/80">Manage Labels</h1>
+        <h1 className="flex-1 text-4xl font-normal lowercase text-foreground/80">Labels</h1>
         <LabelForm onFormSubmit={handleAddLabel} />
       </header>
 
