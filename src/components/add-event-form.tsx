@@ -171,7 +171,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     form.setValue('isBirthday', !form.getValues('isBirthday'));
   };
 
-  const handleLabelSelect = (labelId: string) => {
+  const handleLabelSelectToggle = (labelId: string) => {
     const currentLabelIds = form.getValues('labelIds') || [];
     const newLabelIds = currentLabelIds.includes(labelId)
       ? currentLabelIds.filter(id => id !== labelId)
@@ -247,7 +247,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                     variant="outline"
                     role="combobox"
                     aria-expanded={isLabelPopoverOpen}
-                    className="w-full justify-start text-left font-normal"
+                    className="w-full justify-start h-auto min-h-10"
                     >
                     <div className="flex gap-2 flex-wrap items-center">
                         <Tags className="h-4 w-4 shrink-0 opacity-50" />
@@ -255,7 +255,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                             selectedLabelIds.map(id => {
                                 const label = getLabelById(id);
                                 return label ? (
-                                <Badge key={label.id} style={{ backgroundColor: label.color, color: '#fff' }} variant="secondary">
+                                <Badge key={label.id} style={{ backgroundColor: label.color, color: '#fff' }} variant="secondary" className="text-xs font-medium">
                                     {label.name}
                                 </Badge>
                                 ) : null;
@@ -266,7 +266,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                     </div>
                     </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-full p-0" align="start">
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
                     <Command>
                     <CommandInput placeholder="Search labels..." />
                     <CommandList>
@@ -279,9 +279,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                               key={label.id}
                               value={label.name}
                               onSelect={(currentValue) => {
-                                handleLabelSelect(label.id);
-                                // The onSelect event will close the popover. We can blur the input to prevent it from reopening.
-                                (document.activeElement as HTMLElement)?.blur();
+                                setLabelPopoverOpen(true) // Keep popover open
+                              }}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                handleLabelSelectToggle(label.id);
                               }}
                             >
                                 <div
