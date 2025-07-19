@@ -1,15 +1,13 @@
 
 'use client';
 
-import { useState, useMemo } from 'react';
-import Link from 'next/link';
+import { useMemo } from 'react';
 import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
 import type { Event } from '@/lib/types';
 import Pivot from '@/components/pivot';
 import EventList from '@/components/event-list';
-import { Button } from '@/components/ui/button';
-import { Tags } from 'lucide-react';
+import { isToday, isTomorrow, isThisWeek, parseISO } from 'date-fns';
 
 type LabelsPageContentProps = {
     onEditEvent: (event: Event) => void;
@@ -17,29 +15,57 @@ type LabelsPageContentProps = {
     onViewEvent: (event: Event) => void;
 }
 
+const groupEvents = (eventList: Event[]) => {
+    const weekStartsOn = 1; // Monday
+    const inDay = eventList
+      .filter((e) => {
+        const eventDate = parseISO(e.date);
+        return isToday(eventDate) || isTomorrow(eventDate);
+      })
+      .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+
+    const thisWeek = eventList
+      .filter((e) => {
+        const eventDate = parseISO(e.date);
+        return isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
+      })
+      .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+
+    const later = eventList
+      .filter((e) => {
+        const eventDate = parseISO(e.date);
+        return !isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
+      })
+      .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+      
+    return [
+      { title: `In Day (${inDay.length})`, events: inDay },
+      { title: `This Week (${thisWeek.length})`, events: thisWeek },
+      { title: `Later (${later.length})`, events: later },
+    ];
+}
+
 export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEvent }: LabelsPageContentProps) {
     const { events, loading: eventsLoading } = useEvents();
     const { labels, loading: labelsLoading } = useLabels();
-    const [isNavigating, setIsNavigating] = useState(false);
     
     const pivotTitles = useMemo(() => ['All', ...labels.map(l => l.name)], [labels]);
 
     const eventsByLabel = useMemo(() => {
-        const byLabel: { [labelId: string]: Event[] } = {};
+        const byLabel: { [labelId: string]: ReturnType<typeof groupEvents> } = {};
         labels.forEach(label => {
-            byLabel[label.id] = events.filter(event => event.labelIds?.includes(label.id))
-                                      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+            const filtered = events.filter(event => event.labelIds?.includes(label.id));
+            byLabel[label.id] = groupEvents(filtered);
         });
         return byLabel;
     }, [events, labels]);
 
-    const allLabelledEvents = useMemo(() => {
-        return events
-            .filter(event => event.labelIds && event.labelIds.length > 0)
-            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const allLabelledEventsGrouped = useMemo(() => {
+        const allLabelled = events.filter(event => event.labelIds && event.labelIds.length > 0);
+        return groupEvents(allLabelled);
     }, [events]);
 
-    const loading = eventsLoading || labelsLoading || isNavigating;
+    const loading = eventsLoading || labelsLoading;
 
     if (loading) {
         return (
@@ -55,12 +81,6 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
         return (
             <div className="flex flex-col items-center justify-center h-full text-center p-8">
                 <p className="text-lg text-muted-foreground mb-4">You don't have any labels yet.</p>
-                <Link href="/labels" onClick={() => setIsNavigating(true)}>
-                    <Button>
-                        <Tags className="mr-2 h-4 w-4" />
-                        Manage Labels
-                    </Button>
-                </Link>
             </div>
         )
     }
@@ -71,21 +91,23 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
                 <Pivot titles={pivotTitles}>
                     <div className="pb-24">
                         <EventList 
-                            events={allLabelledEvents} 
+                            groupedEvents={allLabelledEventsGrouped} 
                             labels={labels} 
                             onDelete={onDeleteEvent} 
                             onEdit={onEditEvent} 
                             onView={onViewEvent} 
+                            isCollapsible
                         />
                     </div>
                     {labels.map(label => (
                         <div key={label.id} className="pb-24">
                            <EventList 
-                                events={eventsByLabel[label.id]} 
+                                groupedEvents={eventsByLabel[label.id]} 
                                 labels={labels} 
                                 onDelete={onDeleteEvent} 
                                 onEdit={onEditEvent} 
-                                onView={onViewEvent} 
+                                onView={onViewEvent}
+                                isCollapsible
                             />
                         </div>
                     ))}
