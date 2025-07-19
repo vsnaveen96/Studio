@@ -2,11 +2,11 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useForm, useWatch, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Cake, Loader2, Bell, AlarmClock, Sparkles } from 'lucide-react';
+import { Cake, Loader2, Bell, AlarmClock, Sparkles, Tag, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -17,6 +17,12 @@ import type { Event, ReminderUnit } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
 import { suggestEventTitle } from '@/ai/flows/suggest-event-title';
+import { useLabels } from '@/hooks/use-labels';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+
 
 const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks', 'months'];
 
@@ -35,6 +41,7 @@ const formSchema = z.object({
   remindBefore: z.boolean().default(false),
   notificationTone: z.enum(['default', 'custom']).optional(),
   alarmTone: z.enum(['default', 'custom']).optional(),
+  labelIds: z.array(z.string()).optional(),
 }).refine(data => {
     if (data.remindBefore) {
         return data.reminderValue !== undefined && data.reminderUnit !== undefined;
@@ -54,6 +61,7 @@ type AddEventFormProps = {
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
   const [isSuggesting, setSuggesting] = useState(false);
+  const { labels, loading: labelsLoading } = useLabels();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -72,6 +80,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       isBirthday: false,
       notificationTone: 'default',
       alarmTone: 'default',
+      labelIds: [],
     },
   });
 
@@ -93,6 +102,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         isBirthday: eventToEdit.isBirthday,
         notificationTone: eventToEdit.notificationTone || 'default',
         alarmTone: eventToEdit.alarmTone || 'default',
+        labelIds: eventToEdit.labelIds || [],
       });
     } else {
       const now = new Date();
@@ -111,6 +121,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         isBirthday: false,
         notificationTone: 'default',
         alarmTone: 'default',
+        labelIds: [],
       });
     }
   }, [eventToEdit, form]);
@@ -168,6 +179,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         isBirthday: false,
         notificationTone: 'default',
         alarmTone: 'default',
+        labelIds: [],
       });
     });
   };
@@ -249,6 +261,90 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             </FormItem>
           )}
         />
+
+        <FormField
+          control={form.control}
+          name="labelIds"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Labels</FormLabel>
+              <Controller
+                control={form.control}
+                name="labelIds"
+                render={({ field }) => (
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <FormControl>
+                                <Button
+                                    variant="outline"
+                                    role="combobox"
+                                    className={cn(
+                                        "w-full justify-between h-auto min-h-10",
+                                        !field.value?.length && "text-muted-foreground"
+                                    )}
+                                >
+                                    <div className="flex gap-1 flex-wrap">
+                                        {field.value?.map(labelId => {
+                                            const label = labels.find(l => l.id === labelId);
+                                            return label ? (
+                                                <Badge
+                                                    key={label.id}
+                                                    variant="secondary"
+                                                    style={{ backgroundColor: label.color, color: '#fff' }}
+                                                >
+                                                    {label.name}
+                                                </Badge>
+                                            ) : null;
+                                        })}
+                                        {field.value?.length === 0 && "Select labels"}
+                                    </div>
+                                    <Tag className="ml-2 h-4 w-4 shrink-0 opacity-50"/>
+                                </Button>
+                            </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                            <Command>
+                                <CommandInput placeholder="Search labels..."/>
+                                <CommandList>
+                                    <CommandEmpty>No labels found.</CommandEmpty>
+                                    <CommandGroup>
+                                        {labels.map(label => {
+                                            const isSelected = field.value?.includes(label.id);
+                                            return (
+                                                <CommandItem
+                                                    key={label.id}
+                                                    onSelect={() => {
+                                                        const newValue = isSelected
+                                                            ? field.value?.filter(id => id !== label.id)
+                                                            : [...(field.value || []), label.id];
+                                                        field.onChange(newValue);
+                                                    }}
+                                                >
+                                                    <div
+                                                        className={cn(
+                                                            "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                                            isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible"
+                                                        )}
+                                                    >
+                                                        <Check className={cn("h-4 w-4")}/>
+                                                    </div>
+                                                    <div className="w-4 h-4 rounded-full mr-2" style={{backgroundColor: label.color}}></div>
+                                                    <span>{label.name}</span>
+                                                </CommandItem>
+                                            );
+                                        })}
+                                    </CommandGroup>
+                                </CommandList>
+                            </Command>
+                        </PopoverContent>
+                    </Popover>
+                )}
+              />
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
            <FormField
             control={form.control}

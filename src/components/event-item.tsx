@@ -6,6 +6,8 @@ import { Trash2, Edit, Bell, AlarmClock, Cake } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Event } from '@/lib/types';
 import { useCountdown } from '@/hooks/use-countdown';
+import { useLabels } from '@/hooks/use-labels';
+import { Badge } from '@/components/ui/badge';
 
 type EventItemProps = {
   event: Event;
@@ -17,6 +19,7 @@ type EventItemProps = {
 export default function EventItem({ event, onDelete, onEdit, onView }: EventItemProps) {
   const targetDate = parseISO(event.date);
   const { days, hours, minutes, seconds } = useCountdown(targetDate);
+  const { labels, getLabelById } = useLabels();
   const hasHappened = isPast(targetDate);
 
   const countdownText = hasHappened
@@ -26,6 +29,8 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
   const repeatText = event.repeat === 'about'
     ? `Every ${event.repeatAbout} min`
     : event.repeat
+
+  const eventLabels = event.labelIds?.map(id => getLabelById(id)).filter(Boolean);
 
   return (
     <div className="flex items-center space-x-4 py-3 group">
@@ -39,11 +44,21 @@ export default function EventItem({ event, onDelete, onEdit, onView }: EventItem
           <div className="text-sm text-muted-foreground font-semibold">{format(parseISO(event.date), 'p')}</div>
         </div>
         <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
                 <p className="text-lg font-semibold truncate">{event.title}</p>
                 {event.isBirthday && <Cake className="h-4 w-4 text-muted-foreground" />}
                 {event.reminderEnabled && <Bell className="h-4 w-4 text-muted-foreground" />}
                 {event.alarm && <AlarmClock className="h-4 w-4 text-muted-foreground" />}
+                {eventLabels?.map(label => label && (
+                  <Badge
+                    key={label.id}
+                    variant="secondary"
+                    className="h-5 text-xs"
+                    style={{ backgroundColor: label.color, color: '#fff' }}
+                  >
+                    {label.name}
+                  </Badge>
+                ))}
             </div>
           {event.repeat !== 'none' && (
             <p className="text-sm text-muted-foreground capitalize">{repeatText}</p>

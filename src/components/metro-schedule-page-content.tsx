@@ -4,7 +4,7 @@
 import { useState, useMemo, Fragment } from 'react';
 import Link from 'next/link';
 import { isThisWeek, isToday, isTomorrow, parseISO, format } from 'date-fns';
-import { Plus, Edit, Trash2, Settings, Bell, AlarmClock, Cake, LogOut } from 'lucide-react';
+import { Plus, Edit, Trash2, Settings, Bell, AlarmClock, Cake, LogOut, Tags } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -16,7 +16,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import {
   Dialog,
@@ -243,6 +242,12 @@ export default function MetroSchedulePageContent() {
       <header className="flex items-center justify-between p-4 pt-8 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
         <h1 className="text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
         <div className="flex items-center gap-2">
+            <Link href="/labels" onClick={() => setIsNavigating(true)}>
+              <Button variant="ghost" size="icon">
+                <Tags />
+                <span className="sr-only">Labels</span>
+              </Button>
+            </Link>
             <Link href="/settings" onClick={() => setIsNavigating(true)}>
               <Button variant="ghost" size="icon">
                 <Settings />

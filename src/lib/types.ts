@@ -14,4 +14,11 @@ export interface Event {
   isBirthday?: boolean;
   notificationTone?: 'default' | 'custom';
   alarmTone?: 'default' | 'custom';
+  labelIds?: string[];
+}
+
+export interface Label {
+  id: string;
+  name: string;
+  color: string;
 }
