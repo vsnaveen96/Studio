@@ -99,7 +99,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     startTransition(() => {
       const [hours, minutes] = values.time.split(':').map(Number);
       const combinedDateTime = new Date(values.date);
-      combinedDateTime.setHours(hours, minutes);
+      combinedDateTime.setHours(hours, minutes, 0, 0);
 
       onEventSubmit({
         ...values,
@@ -114,14 +114,19 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   };
 
   const timeValue = form.watch('time');
+  const dateValue = form.watch('date');
 
   useEffect(() => {
-    const date = form.getValues('date') || new Date();
-    const [h, m] = timeValue.split(':').map(Number);
-    const newDate = new Date(date);
-    newDate.setHours(h, m);
-    form.setValue('date', newDate, { shouldValidate: true, shouldDirty: true });
-  }, [timeValue, form]);
+    if (timeValue) {
+        const date = dateValue || new Date();
+        const [h, m] = timeValue.split(':').map(Number);
+        const newDate = new Date(date);
+        newDate.setHours(h, m, 0, 0);
+        if (newDate.getTime() !== date.getTime()) {
+             form.setValue('date', newDate, { shouldValidate: true, shouldDirty: true });
+        }
+    }
+  }, [timeValue, dateValue, form]);
 
 
   return (
@@ -189,7 +194,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                       onSelect={(date) => {
                         if (date) {
                           const [h, m] = form.getValues('time').split(':').map(Number);
-                          date.setHours(h,m);
+                          date.setHours(h,m, 0, 0);
                           field.onChange(date);
                         }
                         setDatePickerOpen(false);
