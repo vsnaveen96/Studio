@@ -1,59 +1,44 @@
 
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
-import { format, parseISO, isSameDay, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
+import { useState, useMemo } from 'react';
+import { format, parseISO, isSameDay } from 'date-fns';
 import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
 import { Calendar } from '@/components/ui/calendar';
 import type { Event } from '@/lib/types';
+import { Card, CardContent } from '@/components/ui/card';
 import EventList from './event-list';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 type CalendarViewProps = {
-    onViewEvent: (event: Event) => void;
     onEditEvent: (event: Event) => void;
     onDeleteEvent: (eventId: string) => void;
+    onViewEvent: (event: Event) => void;
 }
 
-export default function CalendarView({ onViewEvent, onEditEvent, onDeleteEvent }: CalendarViewProps) {
+export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }: CalendarViewProps) {
     const { events, loading: eventsLoading } = useEvents();
     const { labels, loading: labelsLoading } = useLabels();
     const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-    const [month, setMonth] = useState(new Date());
-
-    useEffect(() => {
-        setSelectedDate(month);
-    }, [month]);
-
-    const eventsByDay = useMemo(() => {
-        return events.reduce((acc, event) => {
-            const dayKey = format(parseISO(event.date), 'yyyy-MM-dd');
-            if (!acc[dayKey]) {
-                acc[dayKey] = [];
-            }
-            acc[dayKey].push(event);
-            return acc;
-        }, {} as Record<string, Event[]>);
-    }, [events]);
 
     const eventsForSelectedDay = useMemo(() => {
-        return events.filter(event => isSameDay(parseISO(event.date), selectedDate))
-                     .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+        return events
+            .filter(event => isSameDay(parseISO(event.date), selectedDate))
+            .sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     }, [events, selectedDate]);
     
-    const eventsForCurrentMonth = useMemo(() => {
-        const start = startOfMonth(month);
-        const end = endOfMonth(month);
-        return events.filter(event => {
-            const eventDate = parseISO(event.date);
-            return isWithinInterval(eventDate, { start, end });
-        }).sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
-    }, [events, month]);
+    const eventsByDay = useMemo(() => {
+        const map = new Map<string, Event[]>();
+        events.forEach(event => {
+            const day = format(parseISO(event.date), 'yyyy-MM-dd');
+            if (!map.has(day)) {
+                map.set(day, []);
+            }
+            map.get(day)?.push(event);
+        });
+        return map;
+    }, [events]);
 
-
-    const eventDays = useMemo(() => Object.keys(eventsByDay).map(dayStr => parseISO(dayStr)), [eventsByDay]);
-    
     const loading = eventsLoading || labelsLoading;
 
     if (loading) {
@@ -68,53 +53,47 @@ export default function CalendarView({ onViewEvent, onEditEvent, onDeleteEvent }
     
     return (
        <div className="flex flex-col gap-4 h-full animate-content-slide-in p-4 w-full max-w-md mx-auto">
-            <Tabs defaultValue="monthly" className="w-full">
-                <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="monthly">Monthly</TabsTrigger>
-                    <TabsTrigger value="daily">Daily</TabsTrigger>
-                </TabsList>
-                <TabsContent value="monthly">
-                    <div className="flex flex-col gap-4 pt-4">
-                        <Calendar
-                            mode="single"
-                            selected={selectedDate}
-                            onSelect={(day) => day && setSelectedDate(day)}
-                            month={month}
-                            onMonthChange={setMonth}
-                            className="p-3"
-                            captionLayout="dropdown-buttons"
-                            fromYear={new Date().getFullYear() - 70}
-                            toYear={new Date().getFullYear() + 10}
-                            modifiers={{ eventDays: eventDays }}
-                            modifiersClassNames={{
-                                eventDays: 'day-with-event'
-                            }}
-                        />
-                        <div>
-                            <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">This month</h2>
-                             <EventList
-                                events={eventsForCurrentMonth}
-                                labels={labels}
-                                onDelete={onDeleteEvent}
-                                onEdit={onEditEvent}
-                                onView={onViewEvent}
-                             />
-                        </div>
-                    </div>
-                </TabsContent>
-                <TabsContent value="daily">
-                    <div className="flex flex-col gap-4 pt-4">
-                        <h2 className="text-2xl font-bold text-foreground px-4">{format(selectedDate, "do MMMM yyyy")}</h2>
-                        <EventList
-                            events={eventsForSelectedDay}
-                            labels={labels}
-                            onDelete={onDeleteEvent}
-                            onEdit={onEditEvent}
-                            onView={onViewEvent}
-                        />
-                    </div>
-                </TabsContent>
-            </Tabs>
+            <Card>
+                <CardContent className="flex justify-center p-0">
+                    <Calendar
+                        mode="single"
+                        selected={selectedDate}
+                        onSelect={(day) => day && setSelectedDate(day)}
+                        className="p-0"
+                        captionLayout="dropdown-buttons"
+                        fromYear={new Date().getFullYear() - 70}
+                        toYear={new Date().getFullYear() + 10}
+                        components={{
+                            DayContent: ({ date }) => {
+                                const dayKey = format(date, 'yyyy-MM-dd');
+                                const dayEvents = eventsByDay.get(dayKey);
+                                return (
+                                    <div className="relative w-full h-full flex items-center justify-center">
+                                        {date.getDate()}
+                                        {dayEvents && dayEvents.length > 0 && (
+                                            <div className="absolute bottom-1 w-1.5 h-1.5 rounded-full bg-primary" />
+                                        )}
+                                    </div>
+                                );
+                            }
+                        }}
+                    />
+                </CardContent>
+            </Card>
+            
+            <div className="flex-1 overflow-y-auto">
+                 <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">{format(selectedDate, 'MMMM do, yyyy')}</h2>
+                <EventList 
+                    events={eventsForSelectedDay}
+                    labels={labels}
+                    onDelete={onDeleteEvent}
+                    onEdit={onEditEvent}
+                    onView={onViewEvent}
+                />
+                 {eventsForSelectedDay.length === 0 && (
+                     <p className="text-center text-muted-foreground p-8">No events scheduled for this day.</p>
+                 )}
+            </div>
         </div>
     )
 }
