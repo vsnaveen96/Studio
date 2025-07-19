@@ -7,6 +7,12 @@ import type { Label } from '@/lib/types';
 import { database } from '@/lib/firebase';
 import { useAuth } from './use-auth';
 
+const DEFAULT_LABELS: Omit<Label, 'id'>[] = [
+    { name: 'Work', color: '#3B82F6' },
+    { name: 'Personal', color: '#22C55E' },
+    { name: 'Urgent', color: '#EF4444' },
+];
+
 export function useLabels() {
   const { user } = useAuth();
   const [labels, setLabels] = useState<Label[]>([]);
@@ -25,14 +31,29 @@ export function useLabels() {
     
     const unsubscribe = onValue(labelsRef, (snapshot) => {
       const data = snapshot.val();
-      const labelsArray: Label[] = data
-        ? Object.entries(data).map(([id, value]) => ({
+
+      if (data === null) {
+        // No labels exist, so create the default ones
+        const defaultLabelsWithIds: { [key: string]: Omit<Label, 'id'> } = {};
+        DEFAULT_LABELS.forEach(label => {
+            const newLabelRef = push(labelsRef);
+            if (newLabelRef.key) {
+                defaultLabelsWithIds[newLabelRef.key] = label;
+            }
+        });
+        set(labelsRef, defaultLabelsWithIds).then(() => {
+            const labelsArray = Object.entries(defaultLabelsWithIds).map(([id, value]) => ({ id, ...value }));
+            setLabels(labelsArray);
+            setLoading(false);
+        });
+      } else {
+        const labelsArray: Label[] = Object.entries(data).map(([id, value]) => ({
             id,
             ...(value as Omit<Label, 'id'>),
-          }))
-        : [];
-      setLabels(labelsArray);
-      setLoading(false);
+          }));
+        setLabels(labelsArray);
+        setLoading(false);
+      }
     }, (error) => {
       console.error("Firebase read for labels failed: " + error.message);
       setLoading(false);
