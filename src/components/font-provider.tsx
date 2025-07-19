@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-const FONT_STORAGE_KEY = "metro-schedule-font"
+const FONT_STORAGE_KEY = "schedule-font"
 
 export type Font = 
   // Default

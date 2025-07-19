@@ -3,6 +3,8 @@
 
 import Papa from 'papaparse';
 import type { Event } from './types';
+import { format } from 'date-fns';
+
 
 // The fields must match the Event type exactly for reliable import/export.
 const CSV_EXPORT_HEADERS: (keyof Omit<Event, 'id'>)[] = [
@@ -36,8 +38,9 @@ export function exportEventsToCSV(events: Event[]) {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
   const url = URL.createObjectURL(blob);
+  const formattedDate = format(new Date(), 'yyyy-MM-dd');
   link.setAttribute('href', url);
-  link.setAttribute('download', 'MetroSchedule_Events.csv');
+  link.setAttribute('download', `Schedule_Events_${formattedDate}.csv`);
   link.style.visibility = 'hidden';
   document.body.appendChild(link);
   link.click();

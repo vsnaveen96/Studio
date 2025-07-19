@@ -2,12 +2,12 @@
 'use client';
 
 import PrivateRoute from '@/components/private-route';
-import MetroSchedulePageContent from '@/components/metro-schedule-page-content';
+import SchedulePageContent from '@/components/schedule-page-content';
 
-export default function MetroSchedulePage() {
+export default function SchedulePage() {
   return (
     <PrivateRoute>
-      <MetroSchedulePageContent />
+      <SchedulePageContent />
     </PrivateRoute>
   );
 }

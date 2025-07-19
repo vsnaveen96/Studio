@@ -105,7 +105,7 @@ export default function LoginPage() {
     <main className="flex items-center justify-center min-h-screen bg-background p-4">
       <div className="w-full max-w-md">
         <h1 className="text-6xl font-normal lowercase text-center text-foreground/80 mb-8">
-          MetroSchedule
+          Schedule
         </h1>
         {error && (
             <Alert variant="destructive" className="mb-4">

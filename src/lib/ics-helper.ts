@@ -3,7 +3,7 @@
 
 import * as ics from 'ics';
 import ICAL from 'ical.js';
-import { parseISO, add, sub } from 'date-fns';
+import { parseISO, add, sub, format } from 'date-fns';
 import type { Event } from './types';
 import { RRule } from 'rrule';
 
@@ -58,7 +58,7 @@ export function exportEventsToICS(events: Event[]) {
             title: event.title,
             description: event.description,
             duration: { hours: 1 }, // Default duration
-            calName: 'MetroSchedule Events',
+            calName: 'Schedule Events',
             uid: event.id,
         };
 
@@ -106,7 +106,8 @@ export function exportEventsToICS(events: Event[]) {
     }
 
     if (value) {
-        downloadFile('MetroSchedule_Events.ics', value, 'text/calendar;charset=utf-8;');
+        const formattedDate = format(new Date(), 'yyyy-MM-dd');
+        downloadFile(`Schedule_Events_${formattedDate}.ics`, value, 'text/calendar;charset=utf-8;');
     }
 }
 
@@ -146,6 +147,7 @@ export function importEventsFromICS(file: File): Promise<Omit<Event, 'id'>[]> {
             reminderEnabled: false,
             alarm: false,
             isBirthday: vevent.summary?.toLowerCase().includes('birthday'),
+            labelIds: [],
           };
 
           const valarm = vevent.component.getFirstSubcomponent('valarm');
