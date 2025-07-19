@@ -6,7 +6,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Cake, Loader2, Bell, AlarmClock } from 'lucide-react';
+import { Cake, Loader2, Bell, AlarmClock, Tags } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,9 @@ import { Switch } from "@/components/ui/switch";
 import type { Event, ReminderUnit } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
+import { useLabels } from '@/hooks/use-labels';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { Badge } from '@/components/ui/badge';
 
 
 const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks', 'months'];
@@ -54,6 +57,7 @@ type AddEventFormProps = {
 
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
+  const { labels, getLabelById } = useLabels();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -123,6 +127,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const reminderEnabledValue = form.watch('reminderEnabled');
   const alarmValue = form.watch('alarm');
   const remindBeforeValue = form.watch('remindBefore');
+  const selectedLabelIds = form.watch('labelIds') || [];
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     startTransition(() => {
@@ -160,6 +165,14 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const handleBirthdayToggle = () => {
     form.setValue('isBirthday', !form.getValues('isBirthday'));
   };
+
+  const handleLabelSelect = (labelId: string) => {
+    const currentLabelIds = form.getValues('labelIds') || [];
+    const newLabelIds = currentLabelIds.includes(labelId)
+      ? currentLabelIds.filter(id => id !== labelId)
+      : [...currentLabelIds, labelId];
+    form.setValue('labelIds', newLabelIds, { shouldDirty: true, shouldValidate: true });
+  }
 
   const timeValue = form.watch('time');
   const dateValue = form.watch('date');
@@ -202,6 +215,57 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             </FormItem>
           )}
         />
+
+        <FormField
+          control={form.control}
+          name="labelIds"
+          render={({ field }) => (
+            <FormItem>
+               <FormLabel>Labels</FormLabel>
+              <div className="flex items-center gap-2">
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" variant="outline">
+                        <Tags className="mr-2 h-4 w-4" />
+                        Assign Labels
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="w-56">
+                      <DropdownMenuLabel>Available Labels</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                       {labels.length > 0 ? (
+                        labels.map(label => (
+                          <DropdownMenuCheckboxItem
+                            key={label.id}
+                            checked={field.value?.includes(label.id)}
+                            onCheckedChange={() => handleLabelSelect(label.id)}
+                            onSelect={(e) => e.preventDefault()}
+                          >
+                            <span className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: label.color }} />
+                            {label.name}
+                          </DropdownMenuCheckboxItem>
+                        ))
+                      ) : (
+                        <div className="px-2 py-1.5 text-sm text-muted-foreground">No labels created.</div>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+              </div>
+                <div className="flex flex-wrap gap-2 mt-2 min-h-[20px]">
+                  {selectedLabelIds.map(id => {
+                    const label = getLabelById(id);
+                    return label ? (
+                      <Badge key={label.id} style={{ backgroundColor: label.color, color: '#fff' }} variant="secondary">
+                        {label.name}
+                      </Badge>
+                    ) : null;
+                  })}
+                </div>
+               <FormMessage />
+            </FormItem>
+          )}
+        />
+
         <FormField
           control={form.control}
           name="description"
