@@ -165,7 +165,6 @@ export default function LabelsPageContent() {
   const handleAddLabel = async (data: z.infer<typeof labelSchema>) => {
     try {
         await addLabel(data);
-        toast({ title: 'Success', description: 'Label created successfully.' });
     } catch(error: any) {
         toast({ variant: 'destructive', title: 'Error', description: error.message });
     }

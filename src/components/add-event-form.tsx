@@ -310,36 +310,35 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                                     <CommandGroup>
                                         {labels.map(label => {
                                             const isSelected = field.value?.includes(label.id);
-                                            const toggleSelection = () => {
-                                                const newValue = isSelected
-                                                    ? field.value?.filter(id => id !== label.id)
-                                                    : [...(field.value || []), label.id];
-                                                field.onChange(newValue);
-                                            }
                                             return (
                                                 <CommandItem
                                                     key={label.id}
-                                                    onSelect={(e) => {
-                                                        e.preventDefault();
-                                                        toggleSelection();
-                                                    }}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === "Enter" || e.key === " ") {
-                                                            e.preventDefault();
-                                                            toggleSelection();
-                                                        }
+                                                    value={label.name}
+                                                    onSelect={() => {
+                                                        // This onSelect is for search filtering, not selection
                                                     }}
                                                 >
-                                                    <div
-                                                        className={cn(
-                                                            "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
-                                                            isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible"
-                                                        )}
+                                                    <div 
+                                                        className="flex items-center w-full cursor-pointer"
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            const newValue = isSelected
+                                                                ? field.value?.filter(id => id !== label.id)
+                                                                : [...(field.value || []), label.id];
+                                                            field.onChange(newValue);
+                                                        }}
                                                     >
-                                                        <Check className={cn("h-4 w-4")}/>
+                                                        <div
+                                                            className={cn(
+                                                                "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                                                isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible"
+                                                            )}
+                                                        >
+                                                            <Check className={cn("h-4 w-4")}/>
+                                                        </div>
+                                                        <div className="w-4 h-4 rounded-full mr-2" style={{backgroundColor: label.color}}></div>
+                                                        <span>{label.name}</span>
                                                     </div>
-                                                    <div className="w-4 h-4 rounded-full mr-2" style={{backgroundColor: label.color}}></div>
-                                                    <span>{label.name}</span>
                                                 </CommandItem>
                                             );
                                         })}
