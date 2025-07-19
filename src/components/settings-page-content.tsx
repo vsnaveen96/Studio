@@ -346,38 +346,38 @@ export default function SettingsPageContent() {
               </CollapsibleTrigger>
             </div>
             <CollapsibleContent className="space-y-4 mt-4 p-4 border rounded-lg">
-                <div className="flex flex-col sm:flex-row items-center justify-between">
+                <div className="flex items-center justify-between">
                     <div>
-                        <h3 className="font-medium">Custom Notification Tone</h3>
-                        <p className="text-sm text-muted-foreground">Used for reminders.</p>
+                        <h3 className="text-lg font-medium">Notification Tone</h3>
+                        <p className="text-sm text-muted-foreground">Used for event reminders.</p>
                     </div>
                     <div className="flex items-center gap-2">
-                         {tones.notification && (
+                        {tones.notification && (
                            <Button variant="ghost" size="icon" onClick={() => deleteTone('notification')}>
                                <Trash2 className="h-4 w-4 text-destructive" />
                            </Button>
-                         )}
-                        <Button onClick={() => handleToneUploadClick('notification')} disabled={!!uploadingTone}>
-                            {uploadingTone === 'notification' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                            {tones.notification ? 'Replace' : 'Upload'}
+                        )}
+                        <Button onClick={() => handleToneUploadClick('notification')} disabled={!!uploadingTone} variant="outline" size="icon">
+                            {uploadingTone === 'notification' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                            <span className="sr-only">{tones.notification ? 'Replace Tone' : 'Upload Tone'}</span>
                         </Button>
                     </div>
                 </div>
                 <Separator/>
-                 <div className="flex flex-col sm:flex-row items-center justify-between">
+                <div className="flex items-center justify-between">
                     <div>
-                        <h3 className="font-medium">Custom Alarm Tone</h3>
-                        <p className="text-sm text-muted-foreground">Used for alarms.</p>
+                        <h3 className="text-lg font-medium">Alarm Tone</h3>
+                        <p className="text-sm text-muted-foreground">Used for event alarms.</p>
                     </div>
-                     <div className="flex items-center gap-2">
-                         {tones.alarm && (
+                    <div className="flex items-center gap-2">
+                        {tones.alarm && (
                            <Button variant="ghost" size="icon" onClick={() => deleteTone('alarm')}>
                                <Trash2 className="h-4 w-4 text-destructive" />
                            </Button>
-                         )}
-                        <Button onClick={() => handleToneUploadClick('alarm')} disabled={!!uploadingTone}>
-                           {uploadingTone === 'alarm' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                           {tones.alarm ? 'Replace' : 'Upload'}
+                        )}
+                        <Button onClick={() => handleToneUploadClick('alarm')} disabled={!!uploadingTone} variant="outline" size="icon">
+                           {uploadingTone === 'alarm' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                           <span className="sr-only">{tones.alarm ? 'Replace Tone' : 'Upload Tone'}</span>
                         </Button>
                     </div>
                 </div>
@@ -474,3 +474,5 @@ export default function SettingsPageContent() {
     </div>
   );
 }
+
+    
