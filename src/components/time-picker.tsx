@@ -49,7 +49,7 @@ function TimeColumn({
   useEffect(() => {
     if (emblaApi) {
       const initialIndex = items.findIndex((item) => item === selectedValue);
-      if (initialIndex !== -1) {
+      if (initialIndex !== -1 && initialIndex !== emblaApi.selectedScrollSnap()) {
         emblaApi.scrollTo(initialIndex, true);
         setActiveIndex(initialIndex);
       }
@@ -66,7 +66,7 @@ function TimeColumn({
   }, [emblaApi, selectedValue, items, handleSelect, updateActiveIndex]);
 
   return (
-    <div className="h-48 overflow-hidden flex-1" ref={emblaRef}>
+    <div className="h-24 overflow-hidden flex-1" ref={emblaRef}>
       <div className="flex h-full flex-col">
         {items.map((item, index) => (
           <div
@@ -126,9 +126,9 @@ export default function TimePicker({ value, onChange, date: propDate }: TimePick
 
 
   return (
-    <div className="flex items-center justify-between rounded-md border bg-background p-2">
+    <div className="flex items-center justify-between rounded-md border bg-background p-0 h-10">
       <TimeColumn items={hours} selectedValue={hour} onSelect={handleHourChange} />
-      <div className="text-2xl font-semibold text-foreground self-center h-full flex items-center">:</div>
+      <div className="text-xl font-semibold text-foreground self-center h-full flex items-center">:</div>
       <TimeColumn items={minutes} selectedValue={minute} onSelect={handleMinuteChange} />
       <div className="w-px bg-border h-full mx-1" />
       <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} />

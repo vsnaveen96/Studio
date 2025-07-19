@@ -71,13 +71,14 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         isBirthday: eventToEdit.isBirthday,
       });
     } else {
+      const now = new Date();
       form.reset({
         title: '',
         description: '',
         repeat: 'none',
         repeatAbout: '',
-        date: new Date(),
-        time: format(new Date(), 'HH:mm'),
+        date: now,
+        time: format(now, 'HH:mm'),
         notification: false,
         alarm: false,
         isBirthday: false,
@@ -105,7 +106,18 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         ...values,
         date: combinedDateTime.toISOString(),
       });
-      form.reset();
+      const now = new Date();
+      form.reset({
+        title: '',
+        description: '',
+        repeat: 'none',
+        repeatAbout: '',
+        date: now,
+        time: format(now, 'HH:mm'),
+        notification: false,
+        alarm: false,
+        isBirthday: false,
+      });
     });
   };
 
@@ -117,13 +129,13 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const dateValue = form.watch('date');
 
   useEffect(() => {
-    if (timeValue) {
-        const date = dateValue || new Date();
+    if (timeValue && dateValue) {
         const [h, m] = timeValue.split(':').map(Number);
-        const newDate = new Date(date);
-        newDate.setHours(h, m, 0, 0);
-        if (newDate.getTime() !== date.getTime()) {
-             form.setValue('date', newDate, { shouldValidate: true, shouldDirty: true });
+        const newDate = new Date(dateValue);
+        
+        if (newDate.getHours() !== h || newDate.getMinutes() !== m) {
+          newDate.setHours(h, m, 0, 0);
+          form.setValue('date', newDate, { shouldValidate: true, shouldDirty: true });
         }
     }
   }, [timeValue, dateValue, form]);
