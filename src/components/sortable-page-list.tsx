@@ -31,7 +31,7 @@ export default function SortablePageList({ items, onReorder }: SortablePageListP
           <ul
             {...provided.droppableProps}
             ref={provided.innerRef}
-            className="rounded-lg border bg-card"
+            className="rounded-lg border bg-card text-card-foreground"
           >
             {items.map((item, index) => (
               <Draggable key={item} draggableId={item} index={index}>
@@ -42,8 +42,8 @@ export default function SortablePageList({ items, onReorder }: SortablePageListP
                     {...provided.dragHandleProps}
                     style={provided.draggableProps.style}
                     className={cn(
-                      'flex items-center justify-between p-4 bg-card border-b border-border last:border-b-0',
-                      snapshot.isDragging && 'bg-accent shadow-lg rounded-lg'
+                      'flex items-center justify-between p-4 bg-card border-b last:border-b-0',
+                      snapshot.isDragging ? 'shadow-lg rounded-lg' : ''
                     )}
                   >
                     <span className="text-lg font-medium capitalize">{item}</span>
