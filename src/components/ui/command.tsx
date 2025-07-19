@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -113,9 +114,19 @@ CommandSeparator.displayName = CommandPrimitive.Separator.displayName
 const CommandItem = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Item>
->(({ className, ...props }, ref) => (
+>(({ className, onSelect, ...props }, ref) => (
   <CommandPrimitive.Item
     ref={ref}
+    onSelect={(value) => {
+        if (onSelect) {
+            const event = new Event('select', { cancelable: true });
+            (event as any).originalValue = value;
+            onSelect(event as any);
+            if (!event.defaultPrevented) {
+                // Default behavior is to close, but we can prevent it.
+            }
+        }
+    }}
     className={cn(
       "relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none aria-selected:bg-accent aria-selected:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className

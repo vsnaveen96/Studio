@@ -313,11 +313,20 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                                             return (
                                                 <CommandItem
                                                     key={label.id}
-                                                    onSelect={() => {
+                                                    onSelect={(currentValue) => {
                                                         const newValue = isSelected
                                                             ? field.value?.filter(id => id !== label.id)
                                                             : [...(field.value || []), label.id];
                                                         field.onChange(newValue);
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === "Enter" || e.key === " ") {
+                                                            e.preventDefault();
+                                                            const newValue = isSelected
+                                                                ? field.value?.filter(id => id !== label.id)
+                                                                : [...(field.value || []), label.id];
+                                                            field.onChange(newValue);
+                                                        }
                                                     }}
                                                 >
                                                     <div
