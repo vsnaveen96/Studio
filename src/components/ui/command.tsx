@@ -119,12 +119,8 @@ const CommandItem = React.forwardRef<
     ref={ref}
     onSelect={(value) => {
         if (onSelect) {
-            const event = new Event('select', { cancelable: true });
-            (event as any).originalValue = value;
+            const event = new Event('select', { bubbles: true, cancelable: true });
             onSelect(event as any);
-            if (!event.defaultPrevented) {
-                // Default behavior is to close, but we can prevent it.
-            }
         }
     }}
     className={cn(

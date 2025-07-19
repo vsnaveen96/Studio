@@ -313,7 +313,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                                             return (
                                                 <CommandItem
                                                     key={label.id}
-                                                    onSelect={(currentValue) => {
+                                                    onSelect={(e) => {
+                                                        e.preventDefault();
                                                         const newValue = isSelected
                                                             ? field.value?.filter(id => id !== label.id)
                                                             : [...(field.value || []), label.id];
