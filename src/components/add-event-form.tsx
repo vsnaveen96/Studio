@@ -7,7 +7,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Cake, Loader2, Bell, AlarmClock, Sparkles } from 'lucide-react';
+import { Cake, Loader2, Bell, AlarmClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -17,8 +17,6 @@ import { Switch } from "@/components/ui/switch";
 import type { Event } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
-import { suggestEventTitle } from '@/ai/flows/suggest-event-title';
-import { useToast } from '@/hooks/use-toast';
 
 const formSchema = z.object({
   title: z.string().min(1, 'Title is required.'),
@@ -39,8 +37,6 @@ type AddEventFormProps = {
 
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
-  const [isSuggesting, setIsSuggesting] = useState(false);
-  const { toast } = useToast();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -141,27 +137,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     }
   }, [timeValue, dateValue, form]);
 
-  const handleSuggestTitle = async () => {
-    setIsSuggesting(true);
-    try {
-      const { description, date } = form.getValues();
-      const result = await suggestEventTitle({
-        contentDescription: description,
-        eventDate: date ? format(date, 'PPP') : undefined,
-      });
-      if (result.suggestedTitle) {
-        form.setValue('title', result.suggestedTitle, { shouldValidate: true });
-        toast({ title: "Title suggested", description: "The AI has suggested a title for your event." });
-      }
-    } catch (error) {
-      console.error('Failed to suggest title', error);
-      toast({ variant: 'destructive', title: "Suggestion Failed", description: "The AI couldn't suggest a title. Please try again." });
-    } finally {
-      setIsSuggesting(false);
-    }
-  };
-
-
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
@@ -174,15 +149,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormControl>
                 <div className="flex items-center gap-2">
                   <Input placeholder="Event title" {...field} />
-                   <Button 
-                    type="button" 
-                    size="icon" 
-                    variant="outline"
-                    onClick={handleSuggestTitle}
-                    disabled={isSuggesting}
-                  >
-                    {isSuggesting ? <Loader2 className="h-4 w-4 animate-spin" /> :<Sparkles className="h-4 w-4" />}
-                  </Button>
                    <Button 
                     type="button" 
                     size="icon" 
