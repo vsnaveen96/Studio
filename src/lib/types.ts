@@ -1,3 +1,4 @@
+
 export type ReminderUnit = 'minutes' | 'hours' | 'days' | 'weeks' | 'months';
 
 export interface Event {
@@ -14,7 +15,6 @@ export interface Event {
   isBirthday?: boolean;
   notificationTone?: 'default' | 'custom';
   alarmTone?: 'default' | 'custom';
-  labelIds?: string[];
 }
 
 export interface Label {
