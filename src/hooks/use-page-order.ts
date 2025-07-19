@@ -1,46 +1,68 @@
-
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { getDatabase, ref, onValue, set } from 'firebase/database';
+import { database } from '@/lib/firebase';
 
-const STORAGE_KEY = 'metro-schedule-page-order';
 const DEFAULT_ORDER = ['all', 'daily', 'weekly', 'monthly', 'yearly', "b'day / Anniversary"];
 
+const getUserId = () => {
+  if (typeof window === 'undefined') return 'default-user';
+  let userId = localStorage.getItem('metro-schedule-userId');
+  if (!userId) {
+    userId = crypto.randomUUID();
+    localStorage.setItem('metro-schedule-userId', userId);
+  }
+  return userId;
+};
+
+
 export function usePageOrder() {
-  const [pageOrder, setPageOrderState] = useState<string[]>([]);
+  const [pageOrder, setPageOrderState] = useState<string[]>(DEFAULT_ORDER);
   const [loading, setLoading] = useState(true);
+  const userId = getUserId();
 
   useEffect(() => {
-    try {
-      const storedOrder = localStorage.getItem(STORAGE_KEY);
+    if (!userId || !database) {
+      setLoading(false);
+      return;
+    }
+
+    const pageOrderRef = ref(database, `users/${userId}/pageOrder`);
+    
+    const unsubscribe = onValue(pageOrderRef, (snapshot) => {
+      const storedOrder = snapshot.val();
       if (storedOrder) {
-        const parsedOrder = JSON.parse(storedOrder);
-        const storedSet = new Set(parsedOrder);
+        const storedSet = new Set(storedOrder);
         const defaultSet = new Set(DEFAULT_ORDER);
-        if (storedSet.size === defaultSet.size && [...storedSet].every(item => defaultSet.has(item))) {
-          setPageOrderState(parsedOrder);
+         if (storedSet.size === defaultSet.size && [...storedSet].every(item => defaultSet.has(item))) {
+          setPageOrderState(storedOrder);
         } else {
           setPageOrderState(DEFAULT_ORDER);
+          set(pageOrderRef, DEFAULT_ORDER);
         }
       } else {
         setPageOrderState(DEFAULT_ORDER);
       }
-    } catch (error) {
-      console.error('Failed to load page order from localStorage', error);
-      setPageOrderState(DEFAULT_ORDER);
-    } finally {
       setLoading(false);
-    }
-  }, []);
+    }, (error) => {
+      console.error("Firebase read failed: " + error.message);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [userId]);
 
   const setPageOrder = useCallback((newOrder: string[]) => {
+    if (!userId || !database) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(newOrder));
-      setPageOrderState(newOrder);
+      const pageOrderRef = ref(database, `users/${userId}/pageOrder`);
+      set(pageOrderRef, newOrder);
+      // The onValue listener will update the state
     } catch (error) {
-      console.error('Failed to save page order to localStorage', error);
+      console.error('Failed to save page order to Firebase', error);
     }
-  }, []);
+  }, [userId]);
 
   return { pageOrder, setPageOrder, loading };
 }
