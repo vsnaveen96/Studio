@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -29,6 +29,7 @@ const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks', 'mon
 const formSchema = z.object({
   title: z.string().min(1, 'Title is required.'),
   description: z.string().optional(),
+  labelIds: z.array(z.string()).optional(),
   date: z.date({ required_error: 'A date is required.' }),
   time: z.string({ required_error: 'A time is required.' }).regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format.'),
   repeat: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'about']),
@@ -41,7 +42,6 @@ const formSchema = z.object({
   remindBefore: z.boolean().default(false),
   notificationTone: z.enum(['default', 'custom']).optional(),
   alarmTone: z.enum(['default', 'custom']).optional(),
-  labelIds: z.array(z.string()).optional(),
 }).refine(data => {
     if (data.remindBefore) {
         return data.reminderValue !== undefined && data.reminderUnit !== undefined;
@@ -69,6 +69,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     defaultValues: {
       title: '',
       description: '',
+      labelIds: [],
       repeat: 'none',
       repeatAbout: '',
       date: new Date(),
@@ -81,11 +82,10 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       isBirthday: false,
       notificationTone: 'default',
       alarmTone: 'default',
-      labelIds: [],
     },
   });
 
-  useState(() => {
+  useEffect(() => {
     if (eventToEdit) {
       const eventDate = parseISO(eventToEdit.date);
       form.reset({
@@ -182,7 +182,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const timeValue = form.watch('time');
   const dateValue = form.watch('date');
 
-  useState(() => {
+  useEffect(() => {
     if (timeValue && dateValue) {
         const [h, m] = timeValue.split(':').map(Number);
         const newDate = new Date(dateValue);
@@ -247,7 +247,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                     variant="outline"
                     role="combobox"
                     aria-expanded={isLabelPopoverOpen}
-                    className="w-full justify-between"
+                    className="w-full justify-start text-left font-normal"
                     >
                     <div className="flex gap-2 flex-wrap items-center">
                         <Tags className="h-4 w-4 shrink-0 opacity-50" />
@@ -278,21 +278,22 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                             <CommandItem
                               key={label.id}
                               value={label.name}
-                              onSelect={() => handleLabelSelect(label.id)}
+                              onSelect={(currentValue) => {
+                                handleLabelSelect(label.id);
+                                // The onSelect event will close the popover. We can blur the input to prevent it from reopening.
+                                (document.activeElement as HTMLElement)?.blur();
+                              }}
                             >
-                              <div
-                                onClick={() => handleLabelSelect(label.id)}
-                                className="flex items-center w-full"
-                              >
-                                <div className={cn(
-                                    "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
-                                    isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible"
-                                )}>
+                                <div
+                                    className={cn(
+                                        "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                        isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible"
+                                    )}
+                                >
                                   <Check className={cn("h-4 w-4")} />
                                 </div>
-                                <span className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: label.color }} />
+                                <span className="w-3 h-3 rounded-full mr-2 shrink-0" style={{ backgroundColor: label.color }} />
                                 <span>{label.name}</span>
-                              </div>
                             </CommandItem>
                           );
                         })}
@@ -558,5 +559,3 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
-
-    
