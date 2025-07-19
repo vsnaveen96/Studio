@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ScrollArea } from "./scroll-area"
-import { Button } from "./button"
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>
 
@@ -77,10 +76,8 @@ function Calendar({
                 handleChange(value)
               }}
             >
-              <SelectTrigger asChild>
-                <Button variant="ghost" className="h-auto p-1 font-semibold">
-                    <SelectValue>{selected?.props?.children}</SelectValue>
-                </Button>
+              <SelectTrigger className={cn(buttonVariants({ variant: "ghost" }), "h-auto p-1 font-semibold border-0")}>
+                <SelectValue>{selected?.props?.children}</SelectValue>
               </SelectTrigger>
               <SelectContent position="popper">
                 <ScrollArea className="h-80">
