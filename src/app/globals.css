@@ -94,16 +94,22 @@ body {
     animation: content-slide-in 0.7s cubic-bezier(0.25, 1, 0.5, 1) forwards;
     animation-delay: 0s !important;
   }
+  .day-with-event {
+    position: relative;
+  }
   .day-with-event::after {
     content: '';
     position: absolute;
-    bottom: 4px;
+    bottom: 6px;
     left: 50%;
     transform: translateX(-50%);
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background-color: hsl(var(--primary));
+    background-color: hsl(var(--accent));
+  }
+  .dark .day-with-event::after {
+    background-color: hsl(var(--accent-foreground));
   }
 }
 
