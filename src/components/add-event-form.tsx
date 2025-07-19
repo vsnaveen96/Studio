@@ -310,23 +310,23 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                                     <CommandGroup>
                                         {labels.map(label => {
                                             const isSelected = field.value?.includes(label.id);
+                                            const toggleSelection = () => {
+                                                const newValue = isSelected
+                                                    ? field.value?.filter(id => id !== label.id)
+                                                    : [...(field.value || []), label.id];
+                                                field.onChange(newValue);
+                                            }
                                             return (
                                                 <CommandItem
                                                     key={label.id}
                                                     onSelect={(e) => {
                                                         e.preventDefault();
-                                                        const newValue = isSelected
-                                                            ? field.value?.filter(id => id !== label.id)
-                                                            : [...(field.value || []), label.id];
-                                                        field.onChange(newValue);
+                                                        toggleSelection();
                                                     }}
                                                     onKeyDown={(e) => {
                                                         if (e.key === "Enter" || e.key === " ") {
                                                             e.preventDefault();
-                                                            const newValue = isSelected
-                                                                ? field.value?.filter(id => id !== label.id)
-                                                                : [...(field.value || []), label.id];
-                                                            field.onChange(newValue);
+                                                            toggleSelection();
                                                         }
                                                     }}
                                                 >
