@@ -142,7 +142,7 @@ export default function TimePicker({ value, onChange, date: propDate }: TimePick
       <div className="w-px bg-border h-full mx-1" />
       <div className="h-full flex-1 relative flex items-center justify-center overflow-hidden">
         <div className="absolute inset-0 h-full w-full">
-          <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} loop={true} />
+          <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} loop={false} />
         </div>
       </div>
     </div>
