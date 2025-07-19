@@ -3,7 +3,7 @@
 
 import { useState, useRef } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronsUpDown, LogOut, Loader2, Eye, EyeOff, Download, Upload, Music, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronsUpDown, LogOut, Loader2, Eye, EyeOff, Download, Upload, Music, Trash2, Edit } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -24,7 +24,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose, DialogDescription, DialogTrigger } from "@/components/ui/dialog"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -36,6 +35,8 @@ import { exportEventsToCSV, importEventsFromCSV } from '@/lib/csv-helper';
 import { exportEventsToICS, importEventsFromICS } from '@/lib/ics-helper';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useTones } from '@/hooks/use-tones';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
 
 const nameSchema = z.object({
   name: z.string().min(2, { message: 'Name must be at least 2 characters.' }),
@@ -56,6 +57,149 @@ const deleteAccountSchema = z.object({
     password: z.string().min(1, { message: 'Password is required.' }),
 });
 
+const UpdateProfileDialog = () => {
+    const { user, updateUserName, updateUserPassword } = useAuth();
+    const { toast } = useToast();
+    const [isUpdating, setIsUpdating] = useState(false);
+    const [showNewPassword, setShowNewPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [isDialogOpen, setIsDialogOpen] = useState(false);
+
+    const nameForm = useForm<z.infer<typeof nameSchema>>({
+        resolver: zodResolver(nameSchema),
+        defaultValues: { name: user?.displayName || '' },
+    });
+
+    const passwordForm = useForm<z.infer<typeof passwordSchema>>({
+        resolver: zodResolver(passwordSchema),
+        defaultValues: { newPassword: '', confirmPassword: '' },
+    });
+
+    const handleNameUpdate = async (values: z.infer<typeof nameSchema>) => {
+        setIsUpdating(true);
+        try {
+            await updateUserName(values.name);
+            toast({ title: 'Success', description: 'Your name has been updated.' });
+            setIsDialogOpen(false);
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error', description: error.message });
+        } finally {
+            setIsUpdating(false);
+        }
+    };
+
+    const handlePasswordUpdate = async (values: z.infer<typeof passwordSchema>) => {
+        setIsUpdating(true);
+        try {
+            await updateUserPassword(values.newPassword);
+            toast({ title: 'Success', description: 'Your password has been updated.' });
+            passwordForm.reset();
+            setIsDialogOpen(false);
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error', description: error.message });
+        } finally {
+            setIsUpdating(false);
+        }
+    };
+    
+    return (
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+                <Button variant="outline" className="w-full">
+                    <Edit className="mr-2 h-4 w-4" />
+                    Update Profile
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Update Profile</DialogTitle>
+                </DialogHeader>
+                <Tabs defaultValue="name" className="w-full">
+                    <TabsList className="grid w-full grid-cols-2">
+                        <TabsTrigger value="name">Name</TabsTrigger>
+                        <TabsTrigger value="password">Password</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="name" className="pt-4">
+                         <Form {...nameForm}>
+                            <form onSubmit={nameForm.handleSubmit(handleNameUpdate)} className="space-y-4">
+                                <FormField
+                                    control={nameForm.control}
+                                    name="name"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                        <FormLabel>Update Name</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="Your new name" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <DialogFooter>
+                                    <DialogClose asChild><Button type="button" variant="ghost">Cancel</Button></DialogClose>
+                                    <Button type="submit" disabled={isUpdating}>
+                                        {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Update Name
+                                    </Button>
+                                </DialogFooter>
+                            </form>
+                        </Form>
+                    </TabsContent>
+                    <TabsContent value="password">
+                         <Form {...passwordForm}>
+                            <form onSubmit={passwordForm.handleSubmit(handlePasswordUpdate)} className="space-y-4">
+                                <FormField
+                                    control={passwordForm.control}
+                                    name="newPassword"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                        <FormLabel>New Password</FormLabel>
+                                        <FormControl>
+                                            <div className="relative">
+                                            <Input type={showNewPassword ? 'text' : 'password'} placeholder="New password" {...field} />
+                                            <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground" onClick={() => setShowNewPassword(!showNewPassword)}>
+                                                {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                            </Button>
+                                            </div>
+                                        </FormControl>
+                                        <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={passwordForm.control}
+                                    name="confirmPassword"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                        <FormLabel>Confirm New Password</FormLabel>
+                                        <FormControl>
+                                            <div className="relative">
+                                            <Input type={showConfirmPassword ? 'text' : 'password'} placeholder="Confirm new password" {...field} />
+                                            <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
+                                                {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                            </Button>
+                                            </div>
+                                        </FormControl>
+                                        <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <DialogFooter>
+                                    <DialogClose asChild><Button type="button" variant="ghost">Cancel</Button></DialogClose>
+                                    <Button type="submit" variant="secondary" disabled={isUpdating}>
+                                        {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Update Password
+                                    </Button>
+                                </DialogFooter>
+                            </form>
+                        </Form>
+                    </TabsContent>
+                </Tabs>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
 const DeleteAccountDialog = () => {
     const { deleteUserAccount } = useAuth();
     const { toast } = useToast();
@@ -73,7 +217,6 @@ const DeleteAccountDialog = () => {
         try {
             await deleteUserAccount(values.password);
             toast({ title: 'Account Deleted', description: 'Your account has been permanently deleted.' });
-            // The auth hook will handle redirecting the user.
         } catch (error: any) {
              toast({ variant: 'destructive', title: 'Error', description: error.message });
              setIsDeleting(false);
@@ -151,7 +294,7 @@ const DeleteAccountDialog = () => {
 export default function SettingsPageContent() {
   const [isNavigating, setIsNavigating] = useState(false);
   const { pageOrder, setPageOrder, loading: orderLoading } = usePageOrder();
-  const { user, signOut, updateUserName, updateUserPassword, loading: authLoading } = useAuth();
+  const { user, signOut, loading: authLoading } = useAuth();
   const { events, addEvent, loading: eventsLoading } = useEvents();
   const { tones, uploadTone, deleteTone, loading: tonesLoading } = useTones();
   const { toast } = useToast();
@@ -162,10 +305,6 @@ export default function SettingsPageContent() {
   const [isDataManagementOpen, setDataManagementOpen] = useState(false);
   const [isAudioOpen, setAudioOpen] = useState(false);
   
-  const [nameUpdateLoading, setNameUpdateLoading] = useState(false);
-  const [passwordUpdateLoading, setPasswordUpdateLoading] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [importing, setImporting] = useState(false);
   const [uploadingTone, setUploadingTone] = useState<'notification' | 'alarm' | null>(null);
 
@@ -173,44 +312,8 @@ export default function SettingsPageContent() {
   const importFileTypeRef = useRef<'csv' | 'ics'>('csv');
   const toneInputRef = useRef<HTMLInputElement>(null);
 
-
-  const nameForm = useForm<z.infer<typeof nameSchema>>({
-    resolver: zodResolver(nameSchema),
-    defaultValues: { name: user?.displayName || '' },
-  });
-
-  const passwordForm = useForm<z.infer<typeof passwordSchema>>({
-    resolver: zodResolver(passwordSchema),
-    defaultValues: { newPassword: '', confirmPassword: '' },
-  });
-
   const handleReorder = (newOrder: string[]) => {
     setPageOrder(newOrder);
-  };
-  
-  const handleNameUpdate = async (values: z.infer<typeof nameSchema>) => {
-    setNameUpdateLoading(true);
-    try {
-      await updateUserName(values.name);
-      toast({ title: 'Success', description: 'Your name has been updated.' });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
-    } finally {
-      setNameUpdateLoading(false);
-    }
-  };
-
-  const handlePasswordUpdate = async (values: z.infer<typeof passwordSchema>) => {
-    setPasswordUpdateLoading(true);
-    try {
-      await updateUserPassword(values.newPassword);
-      toast({ title: 'Success', description: 'Your password has been updated.' });
-      passwordForm.reset();
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
-    } finally {
-      setPasswordUpdateLoading(false);
-    }
   };
   
   const handleExport = (type: 'csv' | 'ics') => {
@@ -317,86 +420,8 @@ export default function SettingsPageContent() {
                     <p className="text-sm text-muted-foreground">{user?.email}</p>
                 </div>
                 <Separator />
-                <Form {...nameForm}>
-                  <form onSubmit={nameForm.handleSubmit(handleNameUpdate)} className="space-y-4">
-                    <FormField
-                      control={nameForm.control}
-                      name="name"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Update Name</FormLabel>
-                          <FormControl>
-                            <Input placeholder="Your new name" {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <Button type="submit" disabled={nameUpdateLoading}>
-                      {nameUpdateLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      Update Name
-                    </Button>
-                  </form>
-                </Form>
-                 <Separator />
-                 <Form {...passwordForm}>
-                  <form onSubmit={passwordForm.handleSubmit(handlePasswordUpdate)} className="space-y-4">
-                    <FormField
-                        control={passwordForm.control}
-                        name="newPassword"
-                        render={({ field }) => (
-                            <FormItem>
-                            <FormLabel>New Password</FormLabel>
-                            <FormControl>
-                                <div className="relative">
-                                <Input type={showNewPassword ? 'text' : 'password'} placeholder="New password" {...field} />
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground"
-                                    onClick={() => setShowNewPassword(!showNewPassword)}
-                                >
-                                    {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                                </Button>
-                                </div>
-                            </FormControl>
-                            <FormMessage />
-                            </FormItem>
-                        )}
-                        />
-                    <FormField
-                        control={passwordForm.control}
-                        name="confirmPassword"
-                        render={({ field }) => (
-                            <FormItem>
-                            <FormLabel>Confirm New Password</FormLabel>
-                            <FormControl>
-                                <div className="relative">
-                                <Input type={showConfirmPassword ? 'text' : 'password'} placeholder="Confirm new password" {...field} />
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground"
-                                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                >
-                                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                                </Button>
-                                </div>
-                            </FormControl>
-                            <FormMessage />
-                            </FormItem>
-                        )}
-                        />
-                    <Button type="submit" variant="secondary" disabled={passwordUpdateLoading}>
-                      {passwordUpdateLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      Update Password
-                    </Button>
-                  </form>
-                </Form>
-                <Separator />
                 <div className="space-y-2">
+                    <UpdateProfileDialog />
                     <AlertDialog>
                         <AlertDialogTrigger asChild>
                         <Button variant="outline" className="w-full">
@@ -577,3 +602,5 @@ export default function SettingsPageContent() {
     </div>
   );
 }
+
+    
