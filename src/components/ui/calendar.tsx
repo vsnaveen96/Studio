@@ -39,10 +39,8 @@ function Calendar({
   const handleCaptionClick = () => {
     if (currentView === 'days') {
       setCurrentView('years');
-    } else if (currentView === 'years') {
-      setCurrentView('days');
     } else {
-      setCurrentView('years');
+      setCurrentView('days');
     }
   }
 
@@ -55,6 +53,32 @@ function Calendar({
     monthDate.setMonth(i);
     return monthDate;
   });
+  
+  const
+   handlePrevClick = () => {
+    if (!props.onMonthChange) return;
+    if (currentView === 'days') {
+      props.onMonthChange(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)));
+    } else if (currentView === 'months') {
+       props.onMonthChange(new Date(currentMonth.setFullYear(currentMonth.getFullYear() - 1)));
+    } else {
+      const newYear = currentMonth.getFullYear() - 12;
+      props.onMonthChange(new Date(currentMonth.setFullYear(newYear)));
+    }
+  };
+
+  const handleNextClick = () => {
+    if (!props.onMonthChange) return;
+    if (currentView === 'days') {
+      props.onMonthChange(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)));
+    } else if (currentView === 'months') {
+       props.onMonthChange(new Date(currentMonth.setFullYear(currentMonth.getFullYear() + 1)));
+    } else {
+       const newYear = currentMonth.getFullYear() + 12;
+       props.onMonthChange(new Date(currentMonth.setFullYear(newYear)));
+    }
+  };
+
 
   return (
     <>
@@ -72,8 +96,8 @@ function Calendar({
             buttonVariants({ variant: "outline" }),
             "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100"
           ),
-          nav_button_previous: "absolute left-1",
-          nav_button_next: "absolute right-1",
+          nav_button_previous: "hidden",
+          nav_button_next: "hidden",
           table: "w-full border-collapse space-y-1",
           head_row: "flex",
           head_cell:
@@ -98,7 +122,8 @@ function Calendar({
         }}
         components={{
           Caption: ({ displayMonth }) => (
-            <div className="flex justify-center pt-1 relative items-center">
+            <div className="flex justify-between items-center px-2 pt-1 relative">
+              <button onClick={handlePrevClick} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronLeft className="h-4 w-4" /></button>
               <h2 className="text-lg font-medium">
                 <button
                   onClick={handleCaptionClick}
@@ -107,6 +132,7 @@ function Calendar({
                   {new Date(displayMonth).toLocaleString('default', { month: 'long', year: 'numeric' })}
                 </button>
               </h2>
+               <button onClick={handleNextClick} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronRight className="h-4 w-4" /></button>
             </div>
           ),
           ...props.components,
@@ -117,19 +143,17 @@ function Calendar({
 
     {currentView === 'months' && (
       <div className="p-3">
-        <div className="flex justify-center pt-1 relative items-center mb-4">
-          <h2 className="text-lg font-medium">
-             <button
-                onClick={handleCaptionClick}
-                className={cn(buttonVariants({ variant: 'ghost' }), 'h-auto font-semibold text-lg')}
-              >
-                {currentMonth.getFullYear()}
-            </button>
-          </h2>
-          <div className="space-x-1 flex items-center absolute right-1">
-              <button onClick={() => props.onMonthChange?.(new Date(currentMonth.setFullYear(currentMonth.getFullYear() - 1)))} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronLeft className="h-4 w-4" /></button>
-              <button onClick={() => props.onMonthChange?.(new Date(currentMonth.setFullYear(currentMonth.getFullYear() + 1)))} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronRight className="h-4 w-4" /></button>
-          </div>
+        <div className="flex justify-between items-center px-2 pt-1 relative mb-4">
+             <button onClick={handlePrevClick} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronLeft className="h-4 w-4" /></button>
+              <h2 className="text-lg font-medium">
+                 <button
+                    onClick={handleCaptionClick}
+                    className={cn(buttonVariants({ variant: 'ghost' }), 'h-auto font-semibold text-lg')}
+                  >
+                    {currentMonth.getFullYear()}
+                </button>
+              </h2>
+              <button onClick={handleNextClick} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronRight className="h-4 w-4" /></button>
         </div>
         <div className="grid grid-cols-3 gap-2">
           {months.map((month) => (
@@ -147,14 +171,18 @@ function Calendar({
 
     {currentView === 'years' && (
       <div className="p-3">
-        <h2 className="text-lg text-center font-medium mb-4">
-           <button
-              onClick={handleCaptionClick}
-              className={cn(buttonVariants({ variant: 'ghost' }), 'h-auto font-semibold text-lg')}
-            >
-              Select a Year
-          </button>
-        </h2>
+         <div className="flex justify-between items-center px-2 pt-1 relative mb-4">
+             <button onClick={handlePrevClick} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronLeft className="h-4 w-4" /></button>
+              <h2 className="text-lg font-medium">
+                 <button
+                    onClick={handleCaptionClick}
+                    className={cn(buttonVariants({ variant: 'ghost' }), 'h-auto font-semibold text-lg')}
+                  >
+                    Select a Year
+                </button>
+              </h2>
+              <button onClick={handleNextClick} className={cn(buttonVariants({ variant: 'outline' }), 'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100')}><ChevronRight className="h-4 w-4" /></button>
+        </div>
         <ScrollArea className="h-64">
           <div className="grid grid-cols-3 gap-2 pr-4">
             {years.map((year) => (
