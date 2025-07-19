@@ -40,7 +40,7 @@ export default function SortablePageList({ items, onReorder }: SortablePageListP
                     ref={provided.innerRef}
                     {...provided.draggableProps}
                     {...provided.dragHandleProps}
-                    style={provided.draggableProps.style}
+                    style={{ ...provided.draggableProps.style }}
                     className={cn(
                       'flex items-center justify-between p-4 bg-card first:rounded-t-lg last:rounded-b-lg',
                       snapshot.isDragging && 'bg-accent shadow-lg rounded-lg'
