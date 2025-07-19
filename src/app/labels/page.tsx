@@ -7,7 +7,9 @@ import LabelsPageContent from '@/components/labels-page-content';
 export default function LabelsPage() {
   return (
     <PrivateRoute>
-      <LabelsPageContent />
+      <div className="p-4">
+        <LabelsPageContent />
+      </div>
     </PrivateRoute>
   );
 }

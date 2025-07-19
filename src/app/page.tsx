@@ -2,12 +2,12 @@
 'use client';
 
 import PrivateRoute from '@/components/private-route';
-import SchedulePageContent from '@/components/schedule-page-content';
+import MainLayout from '@/components/main-layout';
 
 export default function SchedulePage() {
   return (
     <PrivateRoute>
-      <SchedulePageContent />
+      <MainLayout />
     </PrivateRoute>
   );
 }

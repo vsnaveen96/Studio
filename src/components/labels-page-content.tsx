@@ -157,7 +157,6 @@ const LabelForm = ({ label, onFormSubmit }: { label?: Label | null, onFormSubmit
 };
 
 export default function LabelsPageContent() {
-  const [isNavigating, setIsNavigating] = useState(false);
   const { labels, addLabel, updateLabel, deleteLabel, loading } = useLabels();
   const [deletingLabel, setDeletingLabel] = useState<Label | null>(null);
   const { toast } = useToast();
@@ -191,9 +190,9 @@ export default function LabelsPageContent() {
     }
   };
 
-  if (isNavigating || loading) {
+  if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-background">
+      <div className="flex items-center justify-center h-full bg-background">
         <div className="windows-loader">
           <div className="wrapper"><span /><span /><span /><span /><span /></div>
         </div>
@@ -202,20 +201,13 @@ export default function LabelsPageContent() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-background text-foreground">
-      <header className="flex items-center justify-between p-4 pt-8 border-b animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
-        <div className="flex items-center">
-            <Link href="/" onClick={() => setIsNavigating(true)}>
-            <Button variant="ghost" size="icon" className="mr-2">
-                <ChevronLeft />
-            </Button>
-            </Link>
-            <h1 className="text-4xl font-normal lowercase text-foreground/80">Labels</h1>
-        </div>
+    <div className="flex flex-col h-full bg-background text-foreground animate-content-slide-in">
+      <header className="flex items-center justify-between pb-4 border-b">
+        <h1 className="text-4xl font-normal lowercase text-foreground/80">Labels</h1>
         <LabelForm onFormSubmit={handleAddLabel} />
       </header>
 
-      <main className="flex-1 p-4 overflow-y-auto animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
+      <main className="flex-1 pt-4 overflow-y-auto">
         <div className="max-w-2xl mx-auto space-y-2">
             {labels.length === 0 ? (
                 <div className="text-center text-muted-foreground py-16">
