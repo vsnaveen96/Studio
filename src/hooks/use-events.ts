@@ -43,8 +43,8 @@ export function useEvents() {
   }, [userId]);
 
   const addEvent = useCallback(async (newEvent: Omit<Event, 'id'>) => {
-    if (!userId) {
-      console.error('No user is signed in to add an event.');
+    if (!userId || !database) {
+      console.error('No user is signed in or database is not available to add an event.');
       return;
     }
     try {
@@ -57,8 +57,8 @@ export function useEvents() {
   }, [userId]);
 
   const deleteEvent = useCallback(async (eventId: string) => {
-     if (!userId) {
-      console.error('No user is signed in to delete an event.');
+     if (!userId || !database) {
+      console.error('No user is signed in or database is not available to delete an event.');
       return;
     }
     try {
@@ -70,8 +70,8 @@ export function useEvents() {
   }, [userId]);
 
   const updateEvent = useCallback(async (updatedEvent: Event) => {
-     if (!userId) {
-      console.error('No user is signed in to update an event.');
+     if (!userId || !database) {
+      console.error('No user is signed in or database is not available to update an event.');
       return;
     }
     try {

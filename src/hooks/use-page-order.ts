@@ -50,7 +50,10 @@ export function usePageOrder() {
   }, [userId]);
 
   const setPageOrder = useCallback((newOrder: string[]) => {
-    if (!userId || !database) return;
+    if (!userId || !database) {
+        console.error('No user is signed in or database is not available to set page order.');
+        return;
+    }
     try {
       const pageOrderRef = ref(database, `users/${userId}/pageOrder`);
       set(pageOrderRef, newOrder);
