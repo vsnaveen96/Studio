@@ -42,14 +42,6 @@ const formSchema = z.object({
   remindBefore: z.boolean().default(false),
   notificationTone: z.enum(['default', 'custom']).optional(),
   alarmTone: z.enum(['default', 'custom']).optional(),
-}).refine(data => {
-    if (data.remindBefore) {
-        return data.reminderValue !== undefined && data.reminderUnit !== undefined;
-    }
-    return true;
-}, {
-    message: "Reminder details are required when reminder is enabled.",
-    path: ["reminderValue"],
 });
 
 
@@ -126,15 +118,44 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       });
     }
   }, [eventToEdit, form]);
-
+  
   const repeatValue = form.watch('repeat');
   const isBirthdayValue = form.watch('isBirthday');
   const reminderEnabledValue = form.watch('reminderEnabled');
   const alarmValue = form.watch('alarm');
   const remindBeforeValue = form.watch('remindBefore');
   const selectedLabelIds = form.watch('labelIds') || [];
+  
+  useEffect(() => {
+    if (remindBeforeValue) {
+        if (form.getValues('reminderValue') === undefined) {
+            form.setError('reminderValue', { type: 'manual', message: 'Value is required.' });
+        } else {
+            form.clearErrors('reminderValue');
+        }
+        if (form.getValues('reminderUnit') === undefined) {
+            form.setError('reminderUnit', { type: 'manual', message: 'Unit is required.' });
+        } else {
+            form.clearErrors('reminderUnit');
+        }
+    } else {
+        form.clearErrors('reminderValue');
+        form.clearErrors('reminderUnit');
+    }
+  }, [remindBeforeValue, form]);
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
+    if (values.remindBefore) {
+      if (!values.reminderValue) {
+        form.setError('reminderValue', { type: 'custom', message: 'Value is required.' });
+        return;
+      }
+      if (!values.reminderUnit) {
+        form.setError('reminderUnit', { type: 'custom', message: 'Unit is required.' });
+        return;
+      }
+    }
+    
     startTransition(() => {
       const [hours, minutes] = values.time.split(':').map(Number);
       const combinedDateTime = new Date(values.date);
@@ -278,8 +299,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                             <CommandItem
                               key={label.id}
                               value={label.name}
-                              onSelect={(currentValue) => {
-                                setLabelPopoverOpen(true) // Keep popover open
+                              onSelect={() => {
+                                // This is intentionally blank to allow onClick to handle logic without closing the popover
                               }}
                               onClick={(e) => {
                                 e.preventDefault();
