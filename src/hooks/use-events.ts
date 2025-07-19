@@ -1,31 +1,27 @@
+
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { getDatabase, ref, onValue, set, push, remove as firebaseRemove } from 'firebase/database';
+import { ref, onValue, set, push, remove as firebaseRemove } from 'firebase/database';
 import type { Event } from '@/lib/types';
 import { database } from '@/lib/firebase';
-
-const getUserId = () => {
-  if (typeof window === 'undefined') return 'default-user';
-  let userId = localStorage.getItem('metro-schedule-userId');
-  if (!userId) {
-    userId = crypto.randomUUID();
-    localStorage.setItem('metro-schedule-userId', userId);
-  }
-  return userId;
-};
+import { useAuth } from './use-auth';
 
 export function useEvents() {
+  const { user } = useAuth();
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
-  const userId = getUserId();
+  const userId = user?.uid;
 
   useEffect(() => {
     if (!userId || !database) {
       setLoading(false);
+      // if there's no user, we clear the events
+      if (!userId) setEvents([]);
       return;
     }
     
+    setLoading(true);
     const eventsRef = ref(database, `users/${userId}/events`);
     
     const unsubscribe = onValue(eventsRef, (snapshot) => {
@@ -47,6 +43,10 @@ export function useEvents() {
   }, [userId]);
 
   const addEvent = useCallback(async (newEvent: Omit<Event, 'id'>) => {
+    if (!userId) {
+      console.error('No user is signed in to add an event.');
+      return;
+    }
     try {
       const eventsRef = ref(database, `users/${userId}/events`);
       const newEventRef = push(eventsRef);
@@ -57,6 +57,10 @@ export function useEvents() {
   }, [userId]);
 
   const deleteEvent = useCallback(async (eventId: string) => {
+     if (!userId) {
+      console.error('No user is signed in to delete an event.');
+      return;
+    }
     try {
       const eventRef = ref(database, `users/${userId}/events/${eventId}`);
       await firebaseRemove(eventRef);
@@ -66,6 +70,10 @@ export function useEvents() {
   }, [userId]);
 
   const updateEvent = useCallback(async (updatedEvent: Event) => {
+     if (!userId) {
+      console.error('No user is signed in to update an event.');
+      return;
+    }
     try {
       const { id, ...eventData } = updatedEvent;
       const eventRef = ref(database, `users/${userId}/events/${id}`);

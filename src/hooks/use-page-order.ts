@@ -1,33 +1,28 @@
+
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { getDatabase, ref, onValue, set } from 'firebase/database';
+import { ref, onValue, set } from 'firebase/database';
 import { database } from '@/lib/firebase';
+import { useAuth } from './use-auth';
 
 const DEFAULT_ORDER = ['all', 'daily', 'weekly', 'monthly', 'yearly', "b'day / Anniversary"];
 
-const getUserId = () => {
-  if (typeof window === 'undefined') return 'default-user';
-  let userId = localStorage.getItem('metro-schedule-userId');
-  if (!userId) {
-    userId = crypto.randomUUID();
-    localStorage.setItem('metro-schedule-userId', userId);
-  }
-  return userId;
-};
-
-
 export function usePageOrder() {
+  const { user } = useAuth();
   const [pageOrder, setPageOrderState] = useState<string[]>(DEFAULT_ORDER);
   const [loading, setLoading] = useState(true);
-  const userId = getUserId();
+  const userId = user?.uid;
 
   useEffect(() => {
     if (!userId || !database) {
       setLoading(false);
+      // if there's no user, reset to default
+      if (!userId) setPageOrderState(DEFAULT_ORDER);
       return;
     }
-
+    
+    setLoading(true);
     const pageOrderRef = ref(database, `users/${userId}/pageOrder`);
     
     const unsubscribe = onValue(pageOrderRef, (snapshot) => {
@@ -43,6 +38,7 @@ export function usePageOrder() {
         }
       } else {
         setPageOrderState(DEFAULT_ORDER);
+        set(pageOrderRef, DEFAULT_ORDER); // Set default order if none exists in DB
       }
       setLoading(false);
     }, (error) => {
