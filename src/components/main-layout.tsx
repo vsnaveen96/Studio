@@ -188,14 +188,19 @@ export default function MainLayout() {
 
 
   const renderContent = () => {
+    const commonProps = {
+      onEditEvent: handleEditClick,
+      onDeleteEvent: handleDeleteRequest,
+      onViewEvent: handleViewDetails,
+    }
     switch (activeTab) {
       case 'labels':
-        return <LabelsPageContent />;
+        return <LabelsPageContent {...commonProps} />;
       case 'calendar':
-        return <CalendarView onDeleteEvent={handleDeleteRequest} onEditEvent={handleEditClick} onViewEvent={handleViewDetails} />;
+        return <CalendarView {...commonProps} />;
       case 'home':
       default:
-        return <SchedulePageContent onEditEvent={handleEditClick} onDeleteEvent={handleDeleteRequest} onViewEvent={handleViewDetails} />;
+        return <SchedulePageContent {...commonProps} />;
     }
   };
 
