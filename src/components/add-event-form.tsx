@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Cake, Loader2, Bell, AlarmClock, Tags } from 'lucide-react';
+import { Cake, Loader2, Bell, AlarmClock, Tags, Check } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -22,7 +22,6 @@ import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
-import { Checkbox } from '@/components/ui/checkbox';
 
 const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks', 'months'];
 
@@ -108,7 +107,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       });
     }
   }, [eventToEdit, form]);
-  
+
   const repeatValue = form.watch('repeat');
   const isBirthdayValue = form.watch('isBirthday');
   const reminderEnabledValue = form.watch('reminderEnabled');
@@ -116,19 +115,27 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const remindBeforeValue = form.watch('remindBefore');
   const selectedLabelIds = form.watch('labelIds') || [];
   
+  const reminderValue_watched = form.watch('reminderValue');
+  const reminderUnit_watched = form.watch('reminderUnit');
+
   useEffect(() => {
-    if (remindBeforeValue && !form.getValues('reminderValue')) {
-      form.setError('reminderValue', { type: 'manual', message: 'Value is required.' });
-    } else {
-      form.clearErrors('reminderValue');
-    }
-    
-    if (remindBeforeValue && !form.getValues('reminderUnit')) {
-      form.setError('reminderUnit', { type: 'manual', message: 'Unit is required.' });
-    } else {
-      form.clearErrors('reminderUnit');
-    }
-  }, [remindBeforeValue, form]);
+      if (remindBeforeValue) {
+        if (!reminderValue_watched) {
+          form.setError('reminderValue', { type: 'manual', message: 'Value is required.' });
+        } else {
+          form.clearErrors('reminderValue');
+        }
+        if (!reminderUnit_watched) {
+          form.setError('reminderUnit', { type: 'manual', message: 'Unit is required.' });
+        } else {
+          form.clearErrors('reminderUnit');
+        }
+      } else {
+        form.clearErrors('reminderValue');
+        form.clearErrors('reminderUnit');
+      }
+  }, [remindBeforeValue, reminderValue_watched, reminderUnit_watched, form]);
+
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     if (remindBeforeValue) {
@@ -141,7 +148,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         return;
       }
     }
-    
+
     startTransition(() => {
       const [hours, minutes] = values.time.split(':').map(Number);
       const combinedDateTime = new Date(values.date);
@@ -176,7 +183,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const handleBirthdayToggle = () => {
     form.setValue('isBirthday', !form.getValues('isBirthday'));
   };
-  
+
   const timeValue = form.watch('time');
   const dateValue = form.watch('date');
 
@@ -184,7 +191,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     if (timeValue && dateValue) {
         const [h, m] = timeValue.split(':').map(Number);
         const newDate = new Date(dateValue);
-        
+
         if (newDate.getHours() !== h || newDate.getMinutes() !== m) {
           newDate.setHours(h, m, 0, 0);
           form.setValue('date', newDate, { shouldValidate: true, shouldDirty: true });
@@ -204,9 +211,9 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormControl>
                 <div className="flex items-center gap-2">
                   <Input placeholder="Event title" {...field} />
-                   <Button 
-                    type="button" 
-                    size="icon" 
+                   <Button
+                    type="button"
+                    size="icon"
                     variant={isBirthdayValue ? 'secondary' : 'outline'}
                     onClick={handleBirthdayToggle}
                   >
@@ -232,7 +239,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             </FormItem>
           )}
         />
-        
+
         <FormField
           control={form.control}
           name="labelIds"
@@ -286,6 +293,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                                 key={label.id}
                                 value={label.name}
                                 onSelect={(currentValue) => {
+                                  // This is needed for search to work, but we handle selection in onClick
+                                }}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
                                   const newSelectedIds = isSelected
                                     ? selectedLabelIds.filter((id) => id !== label.id)
                                     : [...selectedLabelIds, label.id];
@@ -293,19 +305,14 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                                 }}
                               >
                                 <div
-                                  className="mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary"
-                                  onClick={(e) => {
-                                      e.preventDefault();
-                                      const newSelectedIds = isSelected
-                                        ? selectedLabelIds.filter((id) => id !== label.id)
-                                        : [...selectedLabelIds, label.id];
-                                      form.setValue('labelIds', newSelectedIds, { shouldDirty: true, shouldValidate: true });
-                                  }}
+                                  className={cn(
+                                    "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                    isSelected
+                                      ? "bg-primary text-primary-foreground"
+                                      : "opacity-50 [&_svg]:invisible"
+                                  )}
                                 >
-                                <Checkbox
-                                    checked={isSelected}
-                                    className={"h-4 w-4"}
-                                />
+                                <Check className={cn("h-4 w-4")} />
                                 </div>
                                 <div
                                     className="w-4 h-4 rounded-full mr-2"
@@ -324,7 +331,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             </FormItem>
           )}
         />
-        
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
            <FormField
             control={form.control}
@@ -333,8 +340,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormItem className="flex flex-col">
                 <FormLabel>Date</FormLabel>
                  <FormControl>
-                   <DatePicker 
-                      value={field.value} 
+                   <DatePicker
+                      value={field.value}
                       onChange={(newDate) => {
                           if (form.getValues('time')) {
                             const [h, m] = form.getValues('time').split(':').map(Number);
@@ -357,9 +364,9 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormItem className="flex flex-col">
                 <FormLabel>Time</FormLabel>
                 <FormControl>
-                   <TimePicker 
-                      value={field.value} 
-                      onChange={field.onChange} 
+                   <TimePicker
+                      value={field.value}
+                      onChange={field.onChange}
                       date={form.getValues('date')}
                     />
                 </FormControl>
@@ -411,7 +418,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             />
           )}
         </div>
-        
+
         <div className="flex rounded-lg border">
              <FormField
                 control={form.control}
@@ -453,7 +460,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                 )}
             />
         </div>
-        
+
         {(reminderEnabledValue || alarmValue) && (
           <div className="space-y-4">
             <FormField
@@ -485,8 +492,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                     <FormItem>
                       <FormLabel>Value</FormLabel>
                       <FormControl>
-                        <Input 
-                          type="number" 
+                        <Input
+                          type="number"
                           placeholder="e.g., 15"
                           {...field}
                           value={field.value || ''}
@@ -507,7 +514,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select unit" />
-                          </Trigger>
+                          </SelectTrigger>
                         </FormControl>
                         <SelectContent>
                           {reminderUnits.map(unit => (
@@ -523,7 +530,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
             )}
           </div>
         )}
-        
+
         <Button type="submit" className="w-full" disabled={isPending}>
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {eventToEdit ? 'Update Event' : 'Add Event'}
@@ -532,3 +539,5 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
+
+    
