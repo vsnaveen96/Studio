@@ -53,14 +53,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [router, pathname]);
 
   const signUp = (email: string, pass: string) => {
+    if (!auth) return Promise.reject(new Error("Firebase not initialized"));
     return createUserWithEmailAndPassword(auth, email, pass);
   };
 
   const signIn = (email: string, pass: string) => {
+    if (!auth) return Promise.reject(new Error("Firebase not initialized"));
     return signInWithEmailAndPassword(auth, email, pass);
   };
 
   const signOut = () => {
+    if (!auth) return Promise.reject(new Error("Firebase not initialized"));
     return firebaseSignOut(auth);
   };
 

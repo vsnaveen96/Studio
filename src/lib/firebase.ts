@@ -17,21 +17,20 @@ let app: FirebaseApp;
 let auth: Auth;
 let database: Database;
 
-if (typeof window !== "undefined" && !getApps().length) {
-    try {
-        app = initializeApp(firebaseConfig);
+if (typeof window !== "undefined") {
+    if (!getApps().length) {
+        if (firebaseConfig.apiKey) {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            database = getDatabase(app);
+        } else {
+            console.error("Firebase config is missing. Make sure to set up your .env.local file.");
+        }
+    } else {
+        app = getApp();
         auth = getAuth(app);
         database = getDatabase(app);
-    } catch(e) {
-        console.error("Failed to initialize firebase", e)
     }
-} else {
-    // On the server or if already initialized, get the existing app
-    // This part is crucial for server-side rendering and to avoid re-initialization
-    // However, since our logic depends on client-side auth, we handle null services gracefully.
-    app = getApp();
-    auth = getAuth(app);
-    database = getDatabase(app);
 }
 
 export { app, database, auth };
