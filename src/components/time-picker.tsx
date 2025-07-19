@@ -32,7 +32,6 @@ function TimeColumn({
     loop: loop,
     align: 'center',
     containScroll: 'trimSnaps',
-    dragFree: true,
   });
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -133,7 +132,7 @@ export default function TimePicker({ value, onChange, date: propDate }: TimePick
       <div className="text-xl font-semibold text-foreground self-center h-full flex items-center">:</div>
       <TimeColumn items={minutes} selectedValue={minute} onSelect={handleMinuteChange} />
       <div className="w-px bg-border h-full mx-1" />
-      <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} loop={false} />
+      <TimeColumn items={ampm} selectedValue={period} onSelect={handlePeriodChange} loop={true} />
     </div>
   );
 }
