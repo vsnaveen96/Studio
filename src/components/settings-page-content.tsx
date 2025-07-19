@@ -32,6 +32,8 @@ import { useToast } from '@/hooks/use-toast';
 import { Separator } from '@/components/ui/separator';
 import { useEvents } from '@/hooks/use-events';
 import { exportEventsToCSV, importEventsFromCSV } from '@/lib/csv-helper';
+import { exportEventsToICS, importEventsFromICS } from '@/lib/ics-helper';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 const nameSchema = z.object({
   name: z.string().min(2, { message: 'Name must be at least 2 characters.' }),
@@ -64,6 +66,8 @@ export default function SettingsPageContent() {
   const [importing, setImporting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importFileTypeRef = useRef<'csv' | 'ics'>('csv');
+
 
   const nameForm = useForm<z.infer<typeof nameSchema>>({
     resolver: zodResolver(nameSchema),
@@ -104,12 +108,18 @@ export default function SettingsPageContent() {
     }
   };
   
-  const handleExport = () => {
-    exportEventsToCSV(events);
-    toast({ title: 'Export Successful', description: 'Your events have been downloaded.' });
+  const handleExport = (type: 'csv' | 'ics') => {
+    if (type === 'csv') {
+      exportEventsToCSV(events);
+      toast({ title: 'Export Successful', description: 'Your events have been downloaded as a CSV file.' });
+    } else {
+      exportEventsToICS(events);
+      toast({ title: 'Export Successful', description: 'Your events have been downloaded as an ICS file.' });
+    }
   };
 
-  const handleImportClick = () => {
+  const handleImportClick = (type: 'csv' | 'ics') => {
+    importFileTypeRef.current = type;
     fileInputRef.current?.click();
   };
 
@@ -118,8 +128,8 @@ export default function SettingsPageContent() {
     if (file) {
       setImporting(true);
       try {
-        const newEvents = await importEventsFromCSV(file);
-        // Here you can add logic to avoid duplicates if needed
+        const importFunction = importFileTypeRef.current === 'csv' ? importEventsFromCSV : importEventsFromICS;
+        const newEvents = await importFunction(file);
         for (const newEvent of newEvents) {
           await addEvent(newEvent);
         }
@@ -128,7 +138,6 @@ export default function SettingsPageContent() {
         toast({ variant: 'destructive', title: 'Import Failed', description: error.message });
       } finally {
         setImporting(false);
-        // Reset file input
         if(fileInputRef.current) {
           fileInputRef.current.value = '';
         }
@@ -326,28 +335,54 @@ export default function SettingsPageContent() {
             </div>
              <CollapsibleContent className="space-y-4 mt-4 p-4 border rounded-lg">
                 <div className="flex flex-col sm:flex-row gap-4">
-                  <Button onClick={handleExport} disabled={events.length === 0} className="w-full">
-                    <Download className="mr-2 h-4 w-4" />
-                    Export Events
-                  </Button>
-                  <Button onClick={handleImportClick} disabled={importing} className="w-full">
-                    {importing ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Upload className="mr-2 h-4 w-4" />
-                    )}
-                    Import Events
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                       <Button disabled={events.length === 0} className="w-full">
+                        <Download className="mr-2 h-4 w-4" />
+                        Export Events
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="w-56">
+                      <DropdownMenuItem onClick={() => handleExport('csv')}>
+                        Export as CSV
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleExport('ics')}>
+                        Export as ICS (iCalendar)
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button disabled={importing} className="w-full">
+                        {importing ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Upload className="mr-2 h-4 w-4" />
+                        )}
+                        Import Events
+                      </Button>
+                    </DropdownMenuTrigger>
+                     <DropdownMenuContent className="w-56">
+                      <DropdownMenuItem onClick={() => handleImportClick('csv')}>
+                        Import from CSV
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleImportClick('ics')}>
+                        Import from ICS (iCalendar)
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+
                   <input
                     type="file"
                     ref={fileInputRef}
                     className="hidden"
-                    accept=".csv"
+                    accept={importFileTypeRef.current === 'csv' ? '.csv' : '.ics'}
                     onChange={handleFileChange}
                   />
                 </div>
                  <p className="text-xs text-muted-foreground text-center">
-                    You can export your events to a CSV file or import events from a CSV file.
+                    You can export your events to a CSV file or import events from a CSV/ICS file.
                  </p>
             </CollapsibleContent>
           </Collapsible>
