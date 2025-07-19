@@ -4,16 +4,21 @@
 import { useState, useMemo } from 'react';
 import { format, parseISO, isSameDay } from 'date-fns';
 import { useEvents } from '@/hooks/use-events';
+import { useLabels } from '@/hooks/use-labels';
 import { Calendar } from '@/components/ui/calendar';
 import type { Event } from '@/lib/types';
 import { Card, CardContent } from '@/components/ui/card';
+import EventList from './event-list';
 
 type CalendarViewProps = {
     onViewEvent: (event: Event) => void;
+    onEditEvent: (event: Event) => void;
+    onDeleteEvent: (eventId: string) => void;
 }
 
-export default function CalendarView({ onViewEvent }: CalendarViewProps) {
+export default function CalendarView({ onViewEvent, onEditEvent, onDeleteEvent }: CalendarViewProps) {
     const { events, loading: eventsLoading } = useEvents();
+    const { labels, loading: labelsLoading } = useLabels();
     const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
 
     const eventsByDay = useMemo(() => {
@@ -27,9 +32,17 @@ export default function CalendarView({ onViewEvent }: CalendarViewProps) {
         }, {} as Record<string, Event[]>);
     }, [events]);
 
-    const eventDays = useMemo(() => Object.keys(eventsByDay).map(dayStr => parseISO(dayStr)), [eventsByDay]);
+    const eventsForSelectedDay = useMemo(() => {
+        if (!selectedDate) return [];
+        return events.filter(event => isSameDay(parseISO(event.date), selectedDate))
+                     .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    }, [events, selectedDate]);
 
-    if (eventsLoading) {
+    const eventDays = useMemo(() => Object.keys(eventsByDay).map(dayStr => parseISO(dayStr)), [eventsByDay]);
+    
+    const loading = eventsLoading || labelsLoading;
+
+    if (loading) {
         return (
             <div className="flex items-center justify-center h-full">
                 <div className="windows-loader">
@@ -41,38 +54,37 @@ export default function CalendarView({ onViewEvent }: CalendarViewProps) {
     
     return (
         <div className="flex flex-col gap-4 h-full animate-content-slide-in p-4">
-            <Card className="shrink-0">
-                <CardContent className="p-0">
-                    <Calendar
-                        mode="single"
-                        selected={selectedDate}
-                        onSelect={setSelectedDate}
-                        className="p-3 max-w-sm mx-auto"
-                        captionLayout="dropdown-buttons"
-                        fromYear={new Date().getFullYear() - 70}
-                        toYear={new Date().getFullYear() + 10}
-                        modifiers={{ eventDays: eventDays }}
-                        modifiersClassNames={{
-                            eventDays: 'day-with-event'
-                        }}
-                    />
-                </CardContent>
-            </Card>
-
-            <div className="flex-1 flex items-center justify-center">
-                <div className="text-center text-muted-foreground">
-                    <h2 className="text-xl font-semibold">
-                        {selectedDate ? format(selectedDate, 'MMMM d, yyyy') : '...'}
-                    </h2>
-                     <p>
-                        {
-                            selectedDate && eventsByDay[format(selectedDate, 'yyyy-MM-dd')]
-                                ? `You have ${eventsByDay[format(selectedDate, 'yyyy-MM-dd')].length} event(s) today.`
-                                : 'No events scheduled for this day.'
-                        }
-                    </p>
-                    <p className="text-sm mt-2">Select a day to see event details.</p>
-                </div>
+            <div className="flex justify-center">
+                <Card className="max-w-md w-full">
+                    <CardContent className="p-0">
+                        <Calendar
+                            mode="single"
+                            selected={selectedDate}
+                            onSelect={setSelectedDate}
+                            className="p-3 mx-auto"
+                            captionLayout="dropdown-buttons"
+                            fromYear={new Date().getFullYear() - 70}
+                            toYear={new Date().getFullYear() + 10}
+                            modifiers={{ eventDays: eventDays }}
+                            modifiersClassNames={{
+                                eventDays: 'day-with-event'
+                            }}
+                        />
+                    </CardContent>
+                </Card>
+            </div>
+            
+            <div className="flex-1 overflow-y-auto pb-16">
+                 <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">
+                    {selectedDate ? format(selectedDate, 'MMMM d, yyyy') : 'Select a date'}
+                </h2>
+                <EventList
+                    events={eventsForSelectedDay}
+                    labels={labels}
+                    onDelete={onDeleteEvent}
+                    onEdit={onEditEvent}
+                    onView={onViewEvent}
+                />
             </div>
         </div>
     )
