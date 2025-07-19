@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose, DialogDescription } from "@/components/ui/dialog"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
@@ -47,6 +48,105 @@ const passwordSchema = z.object({
   message: "Passwords don't match",
   path: ['confirmPassword'],
 });
+
+const deleteAccountSchema = z.object({
+    confirmation: z.string().refine(val => val === 'delete', {
+        message: 'Please type "delete" to confirm.',
+    }),
+    password: z.string().min(1, { message: 'Password is required.' }),
+});
+
+const DeleteAccountDialog = () => {
+    const { deleteUserAccount } = useAuth();
+    const { toast } = useToast();
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [isDialogOpen, setIsDialogOpen] = useState(false);
+
+    const form = useForm<z.infer<typeof deleteAccountSchema>>({
+        resolver: zodResolver(deleteAccountSchema),
+        defaultValues: { confirmation: '', password: '' },
+    });
+
+    const onSubmit = async (values: z.infer<typeof deleteAccountSchema>) => {
+        setIsDeleting(true);
+        try {
+            await deleteUserAccount(values.password);
+            toast({ title: 'Account Deleted', description: 'Your account has been permanently deleted.' });
+            // The auth hook will handle redirecting the user.
+        } catch (error: any) {
+             toast({ variant: 'destructive', title: 'Error', description: error.message });
+             setIsDeleting(false);
+        }
+    };
+
+    return (
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+                <Button variant="destructive-outline" className="w-full">Delete Account</Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Delete Your Account</DialogTitle>
+                    <DialogDescription>
+                        This is a permanent action and cannot be undone. All your data will be erased.
+                        To proceed, please type "delete" below and enter your password.
+                    </DialogDescription>
+                </DialogHeader>
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                         <FormField
+                            control={form.control}
+                            name="confirmation"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Confirmation</FormLabel>
+                                    <FormControl>
+                                        <Input placeholder='Type "delete" to confirm' {...field} />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                         <FormField
+                            control={form.control}
+                            name="password"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>Password</FormLabel>
+                                <FormControl>
+                                    <div className="relative">
+                                    <Input type={showPassword ? 'text' : 'password'} placeholder="Your password" {...field} />
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground"
+                                        onClick={() => setShowPassword(!showPassword)}
+                                    >
+                                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                    </Button>
+                                    </div>
+                                </FormControl>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="ghost">Cancel</Button>
+                            </DialogClose>
+                            <Button type="submit" variant="destructive" disabled={isDeleting}>
+                                {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Delete My Account
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+};
 
 export default function SettingsPageContent() {
   const [isNavigating, setIsNavigating] = useState(false);
@@ -296,26 +396,29 @@ export default function SettingsPageContent() {
                   </form>
                 </Form>
                 <Separator />
-                <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                    <Button variant="destructive" className="w-full">
-                        <LogOut className="mr-2 h-4 w-4" />
-                        Logout
-                    </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                        You will be returned to the login page.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
-                    </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+                <div className="space-y-2">
+                    <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                        <Button variant="outline" className="w-full">
+                            <LogOut className="mr-2 h-4 w-4" />
+                            Logout
+                        </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                            You will be returned to the login page.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
+                        </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                    <DeleteAccountDialog />
+                </div>
             </CollapsibleContent>
           </Collapsible>
 
@@ -474,5 +577,3 @@ export default function SettingsPageContent() {
     </div>
   );
 }
-
-    

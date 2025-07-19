@@ -9,10 +9,15 @@ import {
   signOut as firebaseSignOut,
   updateProfile,
   updatePassword,
+  deleteUser,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
   User 
 } from 'firebase/auth';
 import { useRouter, usePathname } from 'next/navigation';
-import { auth } from '@/lib/firebase';
+import { auth, database } from '@/lib/firebase';
+import { ref, remove as firebaseRemove } from 'firebase/database';
+
 
 interface AuthContextType {
   user: User | null;
@@ -22,6 +27,8 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   updateUserName: (displayName: string) => Promise<void>;
   updateUserPassword: (newPassword: string) => Promise<void>;
+  reauthenticate: (password: string) => Promise<void>;
+  deleteUserAccount: (password: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -32,6 +39,8 @@ const AuthContext = createContext<AuthContextType>({
   signOut: async () => {},
   updateUserName: async () => {},
   updateUserPassword: async () => {},
+  reauthenticate: async () => {},
+  deleteUserAccount: async () => {},
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -90,6 +99,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const reauthenticate = async (password: string) => {
+    const currentUser = auth.currentUser;
+    if (currentUser && currentUser.email) {
+      const credential = EmailAuthProvider.credential(currentUser.email, password);
+      await reauthenticateWithCredential(currentUser, credential);
+    } else {
+      throw new Error("User not found or email not available for re-authentication.");
+    }
+  };
+
+  const deleteUserAccount = async (password: string) => {
+    const currentUser = auth.currentUser;
+    if (currentUser) {
+      try {
+        await reauthenticate(password);
+        
+        // After successful re-authentication, delete user data from database
+        const userDbRef = ref(database, `users/${currentUser.uid}`);
+        await firebaseRemove(userDbRef);
+
+        // Then delete the user account from Auth
+        await deleteUser(currentUser);
+      } catch (error: any) {
+        if (error.code === 'auth/wrong-password') {
+            throw new Error('Incorrect password. Please try again.');
+        }
+        throw new Error('Failed to delete account. ' + error.message);
+      }
+    } else {
+      throw new Error("No user is currently signed in.");
+    }
+  };
+
   const value = {
     user,
     loading,
@@ -98,6 +140,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signOut,
     updateUserName,
     updateUserPassword,
+    reauthenticate,
+    deleteUserAccount,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
