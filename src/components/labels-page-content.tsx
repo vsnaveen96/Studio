@@ -1,11 +1,11 @@
 
 'use client';
 
-import { useState, useMemo, Fragment } from 'react';
+import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
-import type { Event, Label } from '@/lib/types';
+import type { Event } from '@/lib/types';
 import Pivot from '@/components/pivot';
 import EventList from '@/components/event-list';
 import { Button } from '@/components/ui/button';
@@ -67,15 +67,14 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
 
     return (
        <div className="flex flex-col h-full bg-background text-foreground overflow-hidden">
-            <header className="flex items-center justify-between p-4 pt-8 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
-                <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">labels</h1>
+            <div className="flex items-center justify-end p-4 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
                 <Link href="/labels" onClick={() => setIsNavigating(true)}>
                     <Button variant="outline">
                         <Tags className="mr-2 h-4 w-4" />
                         Manage Labels
                     </Button>
                 </Link>
-            </header>
+            </div>
             <div className="flex-1 min-h-0 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
                 <Pivot titles={pivotTitles}>
                     <div className="pb-24">

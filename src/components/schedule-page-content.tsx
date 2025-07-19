@@ -2,26 +2,11 @@
 'use client';
 
 import { useState, useMemo, Fragment } from 'react';
-import Link from 'next/link';
 import { isThisWeek, isToday, isTomorrow, parseISO } from 'date-fns';
-import { Settings, LogOut, Tags } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
 import EventList from '@/components/event-list';
 import Pivot from '@/components/pivot';
 import { useEvents } from '@/hooks/use-events';
 import { usePageOrder } from '@/hooks/use-page-order';
-import { useAuth } from '@/hooks/use-auth';
 import type { Event } from '@/lib/types';
 import { useLabels } from '@/hooks/use-labels';
 
@@ -35,7 +20,6 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
   const { events, loading: eventsLoading } = useEvents();
   const { labels, loading: labelsLoading } = useLabels();
   const { pageOrder, loading: orderLoading } = usePageOrder();
-  const { signOut } = useAuth();
   const [isNavigating, setIsNavigating] = useState(false);
 
   const pivotTitles = useMemo(() => pageOrder.map(p => p === "b'day / Anniversary" ? "b'day / Anniversary" : p), [pageOrder]);
@@ -112,37 +96,6 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
 
   return (
     <div className="flex flex-col h-full bg-background text-foreground overflow-hidden">
-      <header className="flex items-center justify-between p-4 pt-8 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
-        <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-        <div className="flex items-center gap-0 md:gap-2">
-            <Link href="/settings" onClick={() => setIsNavigating(true)}>
-              <Button variant="ghost" size="icon">
-                <Settings />
-                <span className="sr-only">Settings</span>
-              </Button>
-            </Link>
-             <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="ghost" size="icon">
-                    <LogOut />
-                    <span className="sr-only">Logout</span>
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      You will be returned to the login page.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-          </div>
-      </header>
       <div className="flex-1 min-h-0 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
           <Pivot titles={pivotTitles}>
              {pageOrder.map((pageKey) => (

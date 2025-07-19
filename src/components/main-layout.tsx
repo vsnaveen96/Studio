@@ -2,7 +2,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Home, Tags, CalendarDays, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { Home, Tags, CalendarDays, Plus, Settings, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -14,6 +15,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import {
   Dialog,
@@ -25,6 +27,7 @@ import {
 } from "@/components/ui/dialog"
 import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
+import { useAuth } from '@/hooks/use-auth';
 import type { Event, Label } from '@/lib/types';
 import SchedulePageContent from '@/components/schedule-page-content';
 import LabelsPageContent from '@/components/labels-page-content';
@@ -41,11 +44,13 @@ export default function MainLayout() {
   const [activeTab, setActiveTab] = useState('home');
   const { addEvent, deleteEvent, updateEvent } = useEvents();
   const { labels, loading: labelsLoading } = useLabels();
+  const { signOut } = useAuth();
 
   const [isSheetOpen, setSheetOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const [viewingEvent, setViewingEvent] = useState<Event | null>(null);
+  const [isNavigating, setIsNavigating] = useState(false);
 
   const handleEditClick = (event: Event) => {
     setViewingEvent(null);
@@ -212,6 +217,37 @@ export default function MainLayout() {
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
+       <header className="flex items-center justify-between p-4 pt-8 animate-content-slide-in opacity-0 shrink-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
+        <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
+        <div className="flex items-center gap-0 md:gap-2">
+            <Link href="/settings" onClick={() => setIsNavigating(true)}>
+              <Button variant="ghost" size="icon">
+                <Settings />
+                <span className="sr-only">Settings</span>
+              </Button>
+            </Link>
+             <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="ghost" size="icon">
+                    <LogOut />
+                    <span className="sr-only">Logout</span>
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      You will be returned to the login page.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+          </div>
+      </header>
       <main className="flex-1 overflow-y-auto pb-24">
         {renderContent()}
       </main>
@@ -274,7 +310,7 @@ export default function MainLayout() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel onClick={cancelDelete}>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={confirmDelete}>Delete</AlertDialogAction>
+              <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
