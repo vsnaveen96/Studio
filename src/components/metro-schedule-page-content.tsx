@@ -33,11 +33,14 @@ import { useEvents } from '@/hooks/use-events';
 import { useCountdown } from '@/hooks/use-countdown';
 import { usePageOrder } from '@/hooks/use-page-order';
 import { useAuth } from '@/hooks/use-auth';
-import type { Event } from '@/lib/types';
+import type { Event, Label } from '@/lib/types';
+import { useLabels } from '@/hooks/use-labels';
+import { Badge } from '@/components/ui/badge';
 
 
 export default function MetroSchedulePageContent() {
   const { events, addEvent, deleteEvent, updateEvent, loading: eventsLoading } = useEvents();
+  const { labels, loading: labelsLoading } = useLabels();
   const { pageOrder, loading: orderLoading } = usePageOrder();
   const { signOut } = useAuth();
 
@@ -150,6 +153,12 @@ export default function MetroSchedulePageContent() {
     setSheetOpen(false);
     setEditingEvent(null);
   };
+  
+  const getEventLabels = (event: Event): Label[] => {
+    if (!event.labelIds || labelsLoading) return [];
+    return event.labelIds.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[];
+  }
+
 
   const EventDetailsDialog = ({ event }: { event: Event | null }) => {
     const targetDate = event ? parseISO(event.date) : new Date();
@@ -157,6 +166,8 @@ export default function MetroSchedulePageContent() {
     const countdownText = `${days}d ${hours}h ${minutes}m ${seconds}s`;
     
     if (!event) return null;
+
+    const eventLabels = getEventLabels(event);
     
     const repeatText = event.repeat === 'about'
       ? `Repeats every ${event.repeatAbout} minutes`
@@ -194,6 +205,18 @@ export default function MetroSchedulePageContent() {
           </DialogHeader>
           
           <div className="py-4 space-y-4">
+            {eventLabels.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-2">LABELS</h3>
+                  <div className="flex flex-wrap gap-2">
+                      {eventLabels.map(label => (
+                          <Badge key={label.id} style={{ backgroundColor: label.color, color: '#fff' }}>
+                              {label.name}
+                          </Badge>
+                      ))}
+                  </div>
+                </div>
+            )}
             {event.description && (
               <div>
                 <h3 className="text-sm font-semibold text-muted-foreground mb-2">DESCRIPTION</h3>
@@ -223,7 +246,7 @@ export default function MetroSchedulePageContent() {
     );
   };
 
-  if (eventsLoading || orderLoading || isNavigating) {
+  if (eventsLoading || orderLoading || isNavigating || labelsLoading) {
     return (
       <div className="flex items-center justify-center h-screen bg-background">
         <div className="windows-loader">

@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Cake, Loader2, Bell, AlarmClock } from 'lucide-react';
+import { Cake, Loader2, Bell, AlarmClock, Check, ChevronsUpDown, Palette, PlusCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -14,9 +14,16 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectSeparator } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from "@/components/ui/switch";
-import type { Event, ReminderUnit } from '@/lib/types';
+import type { Event, ReminderUnit, Label } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogClose } from '@/components/ui/dialog';
+import { useLabels } from '@/hooks/use-labels';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
 
 const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks', 'months'];
 
@@ -27,6 +34,7 @@ const formSchema = z.object({
   time: z.string({ required_error: 'A time is required.' }).regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format.'),
   repeat: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'about']),
   repeatAbout: z.string().optional(),
+  labelIds: z.array(z.string()).optional(),
   reminderEnabled: z.boolean().default(false),
   reminderValue: z.number().min(1).optional(),
   reminderUnit: z.enum(reminderUnits).optional(),
@@ -40,9 +48,124 @@ type AddEventFormProps = {
   eventToEdit: Event | null;
 };
 
+
+const PRESET_COLORS = [
+    '#3B82F6', '#EF4444', '#22C55E', '#F97316', '#8B5CF6', 
+    '#EC4899', '#14B8A6', '#64748B', '#FACC15', '#6366F1'
+];
+
+const newLabelSchema = z.object({
+  name: z.string().min(1, { message: 'Label name cannot be empty.' }).max(30, { message: 'Label name is too long.' }),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i, { message: 'Invalid color format.' }),
+});
+
+const NewLabelDialog = ({ open, onOpenChange, onLabelCreated }: { open: boolean, onOpenChange: (open: boolean) => void, onLabelCreated: (newLabel: Label) => void }) => {
+    const { addLabel } = useLabels();
+    const { toast } = useToast();
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const form = useForm<z.infer<typeof newLabelSchema>>({
+        resolver: zodResolver(newLabelSchema),
+        defaultValues: { name: '', color: PRESET_COLORS[0] },
+    });
+
+    const onSubmit = async (data: z.infer<typeof newLabelSchema>) => {
+        setIsSubmitting(true);
+        try {
+            const newLabelId = await addLabel(data);
+            if(newLabelId) {
+                onLabelCreated({ id: newLabelId, ...data });
+                toast({ title: 'Success', description: `Label "${data.name}" created.` });
+                onOpenChange(false);
+                form.reset({ name: '', color: PRESET_COLORS[0] });
+            }
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error', description: error.message });
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+    
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Create New Label</DialogTitle>
+                </DialogHeader>
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                        <FormField
+                            control={form.control}
+                            name="name"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Label Name</FormLabel>
+                                    <FormControl>
+                                        <Input placeholder="e.g., Work" {...field} />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={form.control}
+                            name="color"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Color</FormLabel>
+                                    <FormControl>
+                                        <div className="flex items-center gap-2">
+                                            <Input type="color" {...field} className="p-1 h-10 w-14" />
+                                            <Popover>
+                                                <PopoverTrigger asChild>
+                                                    <Button variant="ghost" size="icon" type="button">
+                                                        <Palette className="h-4 w-4" />
+                                                    </Button>
+                                                </PopoverTrigger>
+                                                <PopoverContent className="w-auto p-2">
+                                                    <div className="grid grid-cols-5 gap-2">
+                                                        {PRESET_COLORS.map(color => (
+                                                            <button
+                                                                key={color}
+                                                                type="button"
+                                                                style={{ backgroundColor: color }}
+                                                                className="w-8 h-8 rounded-full border"
+                                                                onClick={() => form.setValue('color', color, { shouldValidate: true })}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                </PopoverContent>
+                                            </Popover>
+                                            <Input {...field} placeholder="#RRGGBB" className="flex-1" />
+                                        </div>
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="ghost">Cancel</Button>
+                            </DialogClose>
+                            <Button type="submit" disabled={isSubmitting}>
+                                {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Create Label
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
-
+  const { labels, loading: labelsLoading } = useLabels();
+  const [isLabelPopoverOpen, setLabelPopoverOpen] = useState(false);
+  const [isNewLabelDialogOpen, setNewLabelDialogOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -52,6 +175,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       repeatAbout: '',
       date: new Date(),
       time: format(new Date(), 'HH:mm'),
+      labelIds: [],
       reminderEnabled: false,
       remindBefore: false,
       reminderValue: 15,
@@ -60,6 +184,25 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       isBirthday: false,
     },
   });
+
+  const resetForm = () => {
+    const now = new Date();
+    form.reset({
+      title: '',
+      description: '',
+      repeat: 'none',
+      repeatAbout: '',
+      date: now,
+      time: format(now, 'HH:mm'),
+      labelIds: [],
+      reminderEnabled: false,
+      remindBefore: false,
+      reminderValue: 15,
+      reminderUnit: 'minutes',
+      alarm: false,
+      isBirthday: false,
+    });
+  }
 
   useEffect(() => {
     if (eventToEdit) {
@@ -71,6 +214,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         time: format(eventDate, 'HH:mm'),
         repeat: eventToEdit.repeat,
         repeatAbout: eventToEdit.repeatAbout ?? '',
+        labelIds: eventToEdit.labelIds ?? [],
         reminderEnabled: eventToEdit.reminderEnabled,
         remindBefore: !!eventToEdit.reminderValue,
         reminderValue: eventToEdit.reminderValue,
@@ -79,21 +223,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         isBirthday: eventToEdit.isBirthday,
       });
     } else {
-      const now = new Date();
-      form.reset({
-        title: '',
-        description: '',
-        repeat: 'none',
-        repeatAbout: '',
-        date: now,
-        time: format(now, 'HH:mm'),
-        reminderEnabled: false,
-        remindBefore: false,
-        reminderValue: 15,
-        reminderUnit: 'minutes',
-        alarm: false,
-        isBirthday: false,
-      });
+      resetForm();
     }
   }, [eventToEdit, form]);
 
@@ -103,26 +233,23 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   const alarmValue = form.watch('alarm');
   const remindBeforeValue = form.watch('remindBefore');
   
-  const reminderValue_watched = form.watch('reminderValue');
-  const reminderUnit_watched = form.watch('reminderUnit');
-
   useEffect(() => {
-      if (remindBeforeValue) {
-        if (!reminderValue_watched) {
-          form.setError('reminderValue', { type: 'manual', message: 'Value is required.' });
-        } else {
-          form.clearErrors('reminderValue');
-        }
-        if (!reminderUnit_watched) {
-          form.setError('reminderUnit', { type: 'manual', message: 'Unit is required.' });
-        } else {
-          form.clearErrors('reminderUnit');
-        }
+    if (remindBeforeValue) {
+      if (!form.getValues('reminderValue')) {
+        form.setError('reminderValue', { type: 'manual', message: 'Value is required.' });
       } else {
         form.clearErrors('reminderValue');
+      }
+      if (!form.getValues('reminderUnit')) {
+        form.setError('reminderUnit', { type: 'manual', message: 'Unit is required.' });
+      } else {
         form.clearErrors('reminderUnit');
       }
-  }, [remindBeforeValue, reminderValue_watched, reminderUnit_watched, form]);
+    } else {
+      form.clearErrors('reminderValue');
+      form.clearErrors('reminderUnit');
+    }
+  }, [remindBeforeValue, form.watch('reminderValue'), form.watch('reminderUnit'), form]);
 
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
@@ -148,21 +275,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         reminderValue: remindBeforeValue ? (values.reminderValue || 15) : undefined,
         reminderUnit: remindBeforeValue ? (values.reminderUnit || 'minutes') : undefined,
       });
-      const now = new Date();
-      form.reset({
-        title: '',
-        description: '',
-        repeat: 'none',
-        repeatAbout: '',
-        date: now,
-        time: format(now, 'HH:mm'),
-        reminderEnabled: false,
-        remindBefore: false,
-        reminderValue: 15,
-        reminderUnit: 'minutes',
-        alarm: false,
-        isBirthday: false,
-      });
+      resetForm();
     });
   };
 
@@ -184,6 +297,11 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         }
     }
   }, [timeValue, dateValue, form]);
+
+  const selectedLabelIds = form.watch('labelIds') || [];
+  const selectedLabels = labels.filter(l => selectedLabelIds.includes(l.id));
+
+  const filteredLabels = labels.filter(label => label.name.toLowerCase().includes(searchQuery.toLowerCase()));
 
   return (
     <Form {...form}>
@@ -224,6 +342,116 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormMessage />
             </FormItem>
           )}
+        />
+        
+        <FormField
+          control={form.control}
+          name="labelIds"
+          render={({ field }) => (
+            <FormItem className="flex flex-col">
+              <FormLabel>Labels</FormLabel>
+              <Popover open={isLabelPopoverOpen} onOpenChange={setLabelPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <FormControl>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      className={cn(
+                        "w-full justify-between h-auto min-h-10",
+                        !field.value?.length && "text-muted-foreground"
+                      )}
+                    >
+                      <div className="flex gap-1 flex-wrap">
+                        {selectedLabels.length > 0 ? (
+                           selectedLabels.map(label => (
+                             <Badge key={label.id} variant="secondary" style={{ backgroundColor: label.color, color: '#fff' }} className="mr-1">
+                               {label.name}
+                             </Badge>
+                           ))
+                        ) : (
+                          "Assign Labels"
+                        )}
+                      </div>
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </FormControl>
+                </PopoverTrigger>
+                <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                  <Command>
+                    <CommandInput 
+                      placeholder="Search labels..."
+                      value={searchQuery}
+                      onValueChange={setSearchQuery}
+                    />
+                    <CommandList>
+                      <CommandEmpty>
+                        {labelsLoading ? "Loading..." : "No labels found."}
+                      </CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem
+                          onSelect={() => {
+                            setLabelPopoverOpen(false);
+                            setNewLabelDialogOpen(true);
+                          }}
+                        >
+                          <PlusCircle className="mr-2 h-4 w-4" />
+                          Create new label
+                        </CommandItem>
+                      </CommandGroup>
+                      <CommandSeparator />
+                      <CommandGroup>
+                        {filteredLabels.map((label) => {
+                          const isSelected = selectedLabelIds.includes(label.id);
+                          return (
+                            <CommandItem
+                              key={label.id}
+                              value={label.name}
+                              onSelect={() => {
+                                const newSelection = isSelected
+                                  ? selectedLabelIds.filter((id) => id !== label.id)
+                                  : [...selectedLabelIds, label.id];
+                                form.setValue("labelIds", newSelection, { shouldDirty: true });
+                              }}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
+                            >
+                              <div
+                                className={cn(
+                                  "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                  isSelected
+                                    ? "bg-primary text-primary-foreground"
+                                    : "opacity-50 [&_svg]:invisible"
+                                )}
+                                style={ isSelected ? { backgroundColor: label.color, borderColor: label.color } : { borderColor: label.color } }
+                              >
+                                <Check className={cn("h-4 w-4")} />
+                              </div>
+                              <span
+                                className="w-2 h-2 mr-2 rounded-full"
+                                style={{ backgroundColor: label.color }}
+                              />
+                              <span>{label.name}</span>
+                            </CommandItem>
+                          );
+                        })}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <NewLabelDialog
+            open={isNewLabelDialogOpen}
+            onOpenChange={setNewLabelDialogOpen}
+            onLabelCreated={(newLabel) => {
+                const newSelection = [...selectedLabelIds, newLabel.id];
+                form.setValue("labelIds", newSelection, { shouldDirty: true });
+            }}
         />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">

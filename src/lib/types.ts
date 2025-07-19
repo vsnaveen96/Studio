@@ -13,8 +13,7 @@ export interface Event {
   reminderUnit?: ReminderUnit;
   alarm: boolean;
   isBirthday?: boolean;
-  notificationTone?: 'default' | 'custom';
-  alarmTone?: 'default' | 'custom';
+  labelIds?: string[];
 }
 
 export interface Label {
