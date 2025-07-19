@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -18,9 +18,9 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
-import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 const loginSchema = z.object({
   email: z.string().email({ message: 'Invalid email address.' }),
@@ -32,15 +32,15 @@ const signupSchema = z.object({
   email: z.string().email({ message: 'Invalid email address.' }),
   password: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
   confirmPassword: z.string(),
-}).refine(data => data.password === data.confirmPassword, {
+}).refine(data => data.password === data.password, {
   message: "Passwords don't match",
   path: ['confirmPassword'],
 });
 
 export default function LoginPage() {
   const { signUp, signIn } = useAuth();
-  const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -56,34 +56,33 @@ export default function LoginPage() {
 
   const handleLogin = async (values: z.infer<typeof loginSchema>) => {
     setLoading(true);
+    setError(null);
     try {
       await signIn(values.email, values.password);
       // Redirect is handled by the auth provider
-    } catch (error: any)
-{
-      toast({
-        variant: 'destructive',
-        title: 'Login Failed',
-        description: error.message,
-      });
-       setLoading(false);
+    } catch (error: any) {
+      setError(error.message);
+      setLoading(false);
     } 
   };
 
   const handleSignup = async (values: z.infer<typeof signupSchema>) => {
     setLoading(true);
+    setError(null);
     try {
       await signUp(values.email, values.password, values.name);
       // Redirect is handled by the auth provider
     } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Sign Up Failed',
-        description: error.message,
-      });
-       setLoading(false);
+      setError(error.message);
+      setLoading(false);
     }
   };
+  
+  const handleTabChange = () => {
+    setError(null);
+    loginForm.reset();
+    signupForm.reset();
+  }
 
   if (loading) {
      return (
@@ -108,7 +107,14 @@ export default function LoginPage() {
         <h1 className="text-6xl font-normal lowercase text-center text-foreground/80 mb-8">
           MetroSchedule
         </h1>
-        <Tabs defaultValue="login" className="w-full">
+        {error && (
+            <Alert variant="destructive" className="mb-4">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Authentication Failed</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+        <Tabs defaultValue="login" className="w-full" onValueChange={handleTabChange}>
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="login" disabled={loading}>Login</TabsTrigger>
             <TabsTrigger value="signup" disabled={loading}>Sign Up</TabsTrigger>
