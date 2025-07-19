@@ -1,4 +1,4 @@
-export type ReminderUnit = 'minutes' | 'hours' | 'days' | 'weeks';
+export type ReminderUnit = 'minutes' | 'hours' | 'days' | 'weeks' | 'months';
 
 export interface Event {
   id: string;

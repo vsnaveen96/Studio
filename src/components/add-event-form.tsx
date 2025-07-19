@@ -18,7 +18,7 @@ import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
 import { suggestEventTitle } from '@/ai/flows/suggest-event-title';
 
-const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks'];
+const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks', 'months'];
 
 const formSchema = z.object({
   title: z.string().min(1, 'Title is required.'),
@@ -212,15 +212,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormControl>
                 <div className="flex items-center gap-2">
                   <Input placeholder="Event title" {...field} />
-                   <Button 
-                    type="button" 
-                    size="icon" 
-                    variant="outline"
-                    onClick={handleSuggestTitle}
-                    disabled={isSuggesting}
-                  >
-                    {isSuggesting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                  </Button>
                    <Button 
                     type="button" 
                     size="icon" 
