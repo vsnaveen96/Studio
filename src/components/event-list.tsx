@@ -17,15 +17,15 @@ export default function EventList({ events, groupedEvents, labels, onDelete, onE
     if (isCollapsible) {
       const defaultOpenValues = groupedEvents.filter(group => group.events.length > 0).map(group => group.title);
       return (
-        <Accordion type="multiple" className="w-full px-4" defaultValue={defaultOpenValues}>
+        <Accordion type="multiple" className="w-full" defaultValue={defaultOpenValues}>
           {groupedEvents.map((group) => (
-            <AccordionItem value={group.title} key={group.title}>
-              <AccordionTrigger className="text-xl font-semibold text-muted-foreground mb-2 hover:no-underline" disabled={group.events.length === 0}>
+            <AccordionItem value={group.title} key={group.title} className="border-b-0">
+              <AccordionTrigger className="text-xl font-semibold text-muted-foreground mb-2 hover:no-underline px-4" disabled={group.events.length === 0}>
                 {group.title}
               </AccordionTrigger>
               <AccordionContent>
                 {group.events.length > 0 ? (
-                  <div className="divide-y divide-border">
+                  <div className="divide-y divide-border border-t border-b">
                     {group.events.map((event) => (
                       <EventItem key={event.id} event={event} labels={labels} onDelete={onDelete} onEdit={onEdit} onView={onView} />
                     ))}
@@ -41,12 +41,12 @@ export default function EventList({ events, groupedEvents, labels, onDelete, onE
     }
     
     return (
-      <div className="divide-y divide-border px-4">
+      <div>
         {groupedEvents.map((group) =>
           group.events.length > 0 ? (
             <div key={group.title} className="py-4">
               <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">{group.title}</h2>
-              <div className="divide-y divide-border">
+              <div className="divide-y divide-border border-t border-b">
                 {group.events.map((event) => (
                   <EventItem key={event.id} event={event} labels={labels} onDelete={onDelete} onEdit={onEdit} onView={onView}/>
                 ))}
@@ -63,7 +63,7 @@ export default function EventList({ events, groupedEvents, labels, onDelete, onE
   }
 
   return (
-    <div className="divide-y divide-border px-4">
+    <div className="divide-y divide-border border-t border-b">
       {events.map((event) => (
         <EventItem key={event.id} event={event} labels={labels} onDelete={onDelete} onEdit={onEdit} onView={onView} />
       ))}

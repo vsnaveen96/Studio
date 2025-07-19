@@ -32,9 +32,9 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
   const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[] || [];
 
   return (
-    <div className="flex items-center space-x-4 py-2 group">
+    <div className="flex items-center space-x-4 group px-4">
        <div 
-        className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer"
+        className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer py-3"
         onClick={() => onView(event)}
       >
         <div className="flex flex-col items-center justify-center w-16">
