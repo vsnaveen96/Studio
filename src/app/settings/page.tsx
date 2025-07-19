@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ThemeSwitcher } from '@/components/theme-switcher';
 import { FontSwitcher } from '@/components/font-switcher';
 import { usePageOrder } from '@/hooks/use-page-order';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import SortablePageList from '@/components/sortable-page-list';
 
@@ -65,11 +65,7 @@ export default function SettingsPage() {
               </CollapsibleTrigger>
             </div>
              <CollapsibleContent className="space-y-2 mt-4">
-              <Card>
-                <CardContent className="p-0">
-                  <SortablePageList items={pageOrder} onReorder={setPageOrder} />
-                </CardContent>
-              </Card>
+               <SortablePageList items={pageOrder} onReorder={setPageOrder} />
             </CollapsibleContent>
           </Collapsible>
         </div>
