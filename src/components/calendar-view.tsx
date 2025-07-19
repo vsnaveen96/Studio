@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from './ui/badge';
+import { cn } from '@/lib/utils';
 
 type CalendarViewProps = {
     onViewEvent: (event: Event) => void;
@@ -46,7 +47,7 @@ const DayWithEvents = ({ day, events, labels, onViewEvent }: { day: Date, events
     return (
         <Popover>
             <PopoverTrigger asChild>
-                <div className="relative h-full w-full flex items-center justify-center">
+                <div className="relative h-full w-full flex items-center justify-center cursor-pointer">
                     {day.getDate()}
                     <div className="absolute bottom-1 h-1 w-1 rounded-full bg-primary" />
                 </div>
@@ -99,12 +100,12 @@ export default function CalendarView({ onViewEvent }: CalendarViewProps) {
     return (
         <div className="flex flex-col gap-4 h-full animate-content-slide-in p-4">
             <Card className="shrink-0">
-                <CardContent className="p-0">
+                <CardContent className="p-0 flex justify-center">
                     <Calendar
                         mode="single"
                         selected={selectedDate}
                         onSelect={setSelectedDate}
-                        className="w-full"
+                        className="w-full max-w-sm"
                         captionLayout="dropdown-buttons"
                         fromYear={new Date().getFullYear() - 70}
                         toYear={new Date().getFullYear() + 10}
@@ -113,15 +114,17 @@ export default function CalendarView({ onViewEvent }: CalendarViewProps) {
                             eventDays: 'day-with-event'
                         }}
                         components={{
-                            Day: ({ date, displayMonth }) => {
+                            Day: ({ date, displayMonth, ...props }) => {
                                 const dayKey = format(date, 'yyyy-MM-dd');
-                                const dayHasEvents = eventsByDay[dayKey];
+                                const dayHasEvents = !!eventsByDay[dayKey];
                                 
-                                if (dayHasEvents) {
+                                if (dayHasEvents && displayMonth) {
                                     return <DayWithEvents day={date} events={eventsByDay[dayKey]} labels={labels} onViewEvent={onViewEvent} />;
                                 }
                                 
-                                return <>{date.getDate()}</>;
+                                const isSelected = selectedDate && isSameDay(date, selectedDate);
+
+                                return <div className={cn('flex items-center justify-center h-full w-full', isSelected && 'text-primary-foreground')}>{date.getDate()}</div>;
                             }
                         }}
                     />
