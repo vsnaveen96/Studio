@@ -3,17 +3,44 @@
 
 import * as React from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { DayPicker } from "react-day-picker"
+import { DayPicker, DayContent, DayContentProps } from "react-day-picker"
+import { format } from 'date-fns';
 
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 
-export type CalendarProps = React.ComponentProps<typeof DayPicker>
+export type CalendarProps = React.ComponentProps<typeof DayPicker> & {
+  events?: Map<string, string[]>;
+}
+
+function CustomDayContent(props: DayContentProps) {
+  const { date, activeModifiers, ...rest } = props;
+  const events = (props.appProps as { events?: Map<string, string[]> })?.events;
+  const dayEvents = events?.get(format(date, 'yyyy-MM-dd'));
+
+  return (
+    <DayContent {...props}>
+      {dayEvents && dayEvents.length > 0 && (
+        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex space-x-0.5">
+          {dayEvents.slice(0, 4).map((color, i) => (
+            <div
+              key={i}
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: color }}
+            />
+          ))}
+        </div>
+      )}
+    </DayContent>
+  );
+}
+
 
 function Calendar({
   className,
   classNames,
   showOutsideDays = true,
+  events,
   ...props
 }: CalendarProps) {
   return (
@@ -55,6 +82,7 @@ function Calendar({
       components={{
         IconLeft: ({ ...props }) => <ChevronLeft className="h-4 w-4" />,
         IconRight: ({ ...props }) => <ChevronRight className="h-4 w-4" />,
+        DayContent: (dayProps) => <CustomDayContent {...dayProps} appProps={{ events }} />
       }}
       {...props}
     />
