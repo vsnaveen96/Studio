@@ -40,7 +40,6 @@ const formSchema = z.object({
   alarm: z.boolean().default(false),
   isBirthday: z.boolean().default(false),
   remindBefore: z.boolean().default(false),
-  notificationTone: z.enum(['default', 'custom']).optional(),
   alarmTone: z.enum(['default', 'custom']).optional(),
 });
 
@@ -72,7 +71,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       reminderUnit: 'minutes',
       alarm: false,
       isBirthday: false,
-      notificationTone: 'default',
       alarmTone: 'default',
     },
   });
@@ -93,7 +91,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         reminderUnit: eventToEdit.reminderUnit,
         alarm: eventToEdit.alarm,
         isBirthday: eventToEdit.isBirthday,
-        notificationTone: eventToEdit.notificationTone || 'default',
         alarmTone: eventToEdit.alarmTone || 'default',
         labelIds: eventToEdit.labelIds || [],
       });
@@ -112,7 +109,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         reminderUnit: 'minutes',
         alarm: false,
         isBirthday: false,
-        notificationTone: 'default',
         alarmTone: 'default',
         labelIds: [],
       });
@@ -128,12 +124,12 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   
   useEffect(() => {
     if (remindBeforeValue) {
-        if (form.getValues('reminderValue') === undefined) {
+        if (!form.getValues('reminderValue')) {
             form.setError('reminderValue', { type: 'manual', message: 'Value is required.' });
         } else {
             form.clearErrors('reminderValue');
         }
-        if (form.getValues('reminderUnit') === undefined) {
+        if (!form.getValues('reminderUnit')) {
             form.setError('reminderUnit', { type: 'manual', message: 'Unit is required.' });
         } else {
             form.clearErrors('reminderUnit');
@@ -145,7 +141,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
   }, [remindBeforeValue, form]);
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
-    if (values.remindBefore) {
+    if (remindBeforeValue) {
       if (!values.reminderValue) {
         form.setError('reminderValue', { type: 'custom', message: 'Value is required.' });
         return;
@@ -164,8 +160,8 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       onEventSubmit({
         ...values,
         date: combinedDateTime.toISOString(),
-        reminderValue: values.remindBefore ? (values.reminderValue || 15) : undefined,
-        reminderUnit: values.remindBefore ? (values.reminderUnit || 'minutes') : undefined,
+        reminderValue: remindBeforeValue ? (values.reminderValue || 15) : undefined,
+        reminderUnit: remindBeforeValue ? (values.reminderUnit || 'minutes') : undefined,
       });
       const now = new Date();
       form.reset({
@@ -181,7 +177,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         reminderUnit: 'minutes',
         alarm: false,
         isBirthday: false,
-        notificationTone: 'default',
         alarmTone: 'default',
         labelIds: [],
       });
@@ -299,8 +294,12 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
                             <CommandItem
                               key={label.id}
                               value={label.name}
+                              onSelect={(currentValue) => {
+                                // This is for search functionality, not selection
+                              }}
                               onClick={(e) => {
                                 e.preventDefault();
+                                e.stopPropagation();
                                 handleLabelSelectToggle(label.id);
                               }}
                             >
