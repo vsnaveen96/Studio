@@ -1,0 +1,130 @@
+
+'use client';
+
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import useEmblaCarousel from 'embla-carousel-react';
+import { format, set } from 'date-fns';
+import { cn } from '@/lib/utils';
+
+type DatePickerProps = {
+  value: Date;
+  onChange: (value: Date) => void;
+  fromYear?: number;
+  toYear?: number;
+};
+
+const months = Array.from({ length: 12 }, (_, i) => format(new Date(0, i), 'MMMM'));
+
+function DateColumn({
+  items,
+  selectedValue,
+  onSelect,
+  loop = true,
+}: {
+  items: string[];
+  selectedValue: string;
+  onSelect: (value: string) => void;
+  loop?: boolean;
+}) {
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    axis: 'y',
+    loop: loop,
+    align: 'center',
+    containScroll: 'trimSnaps',
+  });
+
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const handleSelect = useCallback(() => {
+    if (!emblaApi) return;
+    const newIndex = emblaApi.selectedScrollSnap();
+    onSelect(items[newIndex]);
+  }, [emblaApi, onSelect, items]);
+
+  const updateActiveIndex = useCallback(() => {
+    if (!emblaApi) return;
+    setActiveIndex(emblaApi.selectedScrollSnap());
+  }, [emblaApi]);
+
+  useEffect(() => {
+    if (emblaApi) {
+      const initialIndex = items.findIndex((item) => item === selectedValue);
+      if (initialIndex !== -1 && initialIndex !== emblaApi.selectedScrollSnap()) {
+        emblaApi.scrollTo(initialIndex, true); // instant scroll
+        setActiveIndex(initialIndex);
+      }
+      emblaApi.on('select', handleSelect);
+      emblaApi.on('scroll', updateActiveIndex);
+      emblaApi.on('resize', updateActiveIndex);
+    }
+    return () => {
+      emblaApi?.off('select', handleSelect);
+      emblaApi?.off('scroll', updateActiveIndex);
+      emblaApi?.off('resize', updateActiveIndex);
+    };
+  }, [emblaApi, selectedValue, items, handleSelect, updateActiveIndex]);
+
+  return (
+    <div className="h-40 overflow-hidden flex-1" ref={emblaRef}>
+      <div className="flex h-full flex-col touch-none">
+        {items.map((item, index) => (
+          <div
+            key={item}
+            className={cn(
+              'flex h-10 min-h-0 shrink-0 basis-1/4 items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
+              {
+                'text-foreground font-semibold text-xl': index === activeIndex,
+              }
+            )}
+            onClick={() => emblaApi?.scrollTo(index)}
+          >
+            {item}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function MonthYearPicker({ value: propDate, onChange, fromYear, toYear }: DatePickerProps) {
+  const years = useMemo(() => {
+    const start = fromYear || new Date().getFullYear() - 70;
+    const end = toYear || new Date().getFullYear() + 10;
+    return Array.from({ length: end - start + 1 }, (_, i) => (start + i).toString());
+  }, [fromYear, toYear]);
+
+  const [month, setMonth] = useState(() => format(propDate, 'MMMM'));
+  const [year, setYear] = useState(() => format(propDate, 'yyyy'));
+
+  useEffect(() => {
+    setMonth(format(propDate, 'MMMM'));
+    setYear(format(propDate, 'yyyy'));
+  }, [propDate]);
+  
+  const handleDateChange = (newMonth: string, newYear: string) => {
+    const monthIndex = months.indexOf(newMonth);
+    const updatedDate = set(propDate, {
+      year: parseInt(newYear),
+      month: monthIndex,
+    });
+    onChange(updatedDate);
+  };
+  
+  const handleMonthChange = (newMonth: string) => {
+    setMonth(newMonth);
+    handleDateChange(newMonth, year);
+  };
+
+  const handleYearChange = (newYear: string) => {
+    setYear(newYear);
+    handleDateChange(month, newYear);
+  };
+
+  return (
+    <div className="flex items-center justify-between bg-background relative h-40">
+       <div className="absolute top-1/2 left-0 w-full h-10 -translate-y-1/2 bg-muted/50 rounded-lg pointer-events-none" />
+      <DateColumn items={months} selectedValue={month} onSelect={handleMonthChange} />
+      <DateColumn items={years} selectedValue={year} onSelect={handleYearChange} />
+    </div>
+  );
+}
