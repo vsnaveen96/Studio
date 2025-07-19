@@ -2,11 +2,12 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
-import { Cake, Loader2, Bell, AlarmClock, Tags } from 'lucide-react';
+import { Cake, Loader2, Bell, AlarmClock, Tags, Check } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -17,8 +18,10 @@ import type { Event, ReminderUnit } from '@/lib/types';
 import TimePicker from '@/components/time-picker';
 import DatePicker from '@/components/date-picker';
 import { useLabels } from '@/hooks/use-labels';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { cn } from '@/lib/utils';
 
 
 const reminderUnits: ReminderUnit[] = ['minutes', 'hours', 'days', 'weeks', 'months'];
@@ -58,6 +61,8 @@ type AddEventFormProps = {
 export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFormProps) {
   const [isPending, startTransition] = useTransition();
   const { labels, getLabelById } = useLabels();
+  const [isLabelPopoverOpen, setLabelPopoverOpen] = useState(false);
+
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -218,56 +223,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
 
         <FormField
           control={form.control}
-          name="labelIds"
-          render={({ field }) => (
-            <FormItem>
-               <FormLabel>Labels</FormLabel>
-              <div className="flex items-center gap-2">
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="outline">
-                        <Tags className="mr-2 h-4 w-4" />
-                        Assign Labels
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-56">
-                      <DropdownMenuLabel>Available Labels</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                       {labels.length > 0 ? (
-                        labels.map(label => (
-                          <DropdownMenuCheckboxItem
-                            key={label.id}
-                            checked={field.value?.includes(label.id)}
-                            onCheckedChange={() => handleLabelSelect(label.id)}
-                            onSelect={(e) => e.preventDefault()}
-                          >
-                            <span className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: label.color }} />
-                            {label.name}
-                          </DropdownMenuCheckboxItem>
-                        ))
-                      ) : (
-                        <div className="px-2 py-1.5 text-sm text-muted-foreground">No labels created.</div>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-              </div>
-                <div className="flex flex-wrap gap-2 mt-2 min-h-[20px]">
-                  {selectedLabelIds.map(id => {
-                    const label = getLabelById(id);
-                    return label ? (
-                      <Badge key={label.id} style={{ backgroundColor: label.color, color: '#fff' }} variant="secondary">
-                        {label.name}
-                      </Badge>
-                    ) : null;
-                  })}
-                </div>
-               <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={form.control}
           name="description"
           render={({ field }) => (
             <FormItem>
@@ -278,6 +233,77 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
               <FormMessage />
             </FormItem>
           )}
+        />
+
+        <FormField
+            control={form.control}
+            name="labelIds"
+            render={({ field }) => (
+            <FormItem className="flex flex-col">
+                <FormLabel>Labels</FormLabel>
+                <Popover open={isLabelPopoverOpen} onOpenChange={setLabelPopoverOpen}>
+                <PopoverTrigger asChild>
+                    <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={isLabelPopoverOpen}
+                    className="w-full justify-between"
+                    >
+                    <div className="flex gap-2 flex-wrap items-center">
+                        <Tags className="h-4 w-4 shrink-0 opacity-50" />
+                        {selectedLabelIds.length > 0 ? (
+                            selectedLabelIds.map(id => {
+                                const label = getLabelById(id);
+                                return label ? (
+                                <Badge key={label.id} style={{ backgroundColor: label.color, color: '#fff' }} variant="secondary">
+                                    {label.name}
+                                </Badge>
+                                ) : null;
+                            })
+                        ) : (
+                            "Assign Labels"
+                        )}
+                    </div>
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-full p-0" align="start">
+                    <Command>
+                    <CommandInput placeholder="Search labels..." />
+                    <CommandList>
+                        <CommandEmpty>No labels found.</CommandEmpty>
+                        <CommandGroup>
+                        {labels.map(label => {
+                          const isSelected = selectedLabelIds.includes(label.id);
+                          return (
+                            <CommandItem
+                              key={label.id}
+                              value={label.name}
+                              onSelect={() => handleLabelSelect(label.id)}
+                            >
+                              <div
+                                onClick={() => handleLabelSelect(label.id)}
+                                className="flex items-center w-full"
+                              >
+                                <div className={cn(
+                                    "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                    isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible"
+                                )}>
+                                  <Check className={cn("h-4 w-4")} />
+                                </div>
+                                <span className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: label.color }} />
+                                <span>{label.name}</span>
+                              </div>
+                            </CommandItem>
+                          );
+                        })}
+                        </CommandGroup>
+                    </CommandList>
+                    </Command>
+                </PopoverContent>
+                </Popover>
+                <FormMessage />
+            </FormItem>
+            )}
         />
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -532,3 +558,5 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
+
+    
