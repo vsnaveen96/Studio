@@ -2,14 +2,13 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { format, parseISO, isSameDay, startOfMonth, endOfMonth, isWithinInterval, getMonth, getYear } from 'date-fns';
+import { format, parseISO, isSameDay, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
 import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
 import { Calendar } from '@/components/ui/calendar';
 import type { Event } from '@/lib/types';
 import EventList from './event-list';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import DailyEventItem from './daily-event-item';
 
 type CalendarViewProps = {
     onViewEvent: (event: Event) => void;
@@ -92,41 +91,27 @@ export default function CalendarView({ onViewEvent, onEditEvent, onDeleteEvent }
                             }}
                         />
                         <div>
-                            <h2 className="text-xl font-semibold text-muted-foreground mb-2">This month</h2>
-                             <div className="space-y-2">
-                                {eventsForCurrentMonth.length > 0 ? (
-                                    eventsForCurrentMonth.map(event => (
-                                       <DailyEventItem 
-                                            key={event.id} 
-                                            event={event} 
-                                            onView={onViewEvent} 
-                                            showDate
-                                        />
-                                    ))
-                                ) : (
-                                    <p className="text-muted-foreground text-center py-4">No events this month.</p>
-                                )}
-                            </div>
+                            <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">This month</h2>
+                             <EventList
+                                events={eventsForCurrentMonth}
+                                labels={labels}
+                                onDelete={onDeleteEvent}
+                                onEdit={onEditEvent}
+                                onView={onViewEvent}
+                             />
                         </div>
                     </div>
                 </TabsContent>
                 <TabsContent value="daily">
                     <div className="flex flex-col gap-4 pt-4">
-                        <h2 className="text-2xl font-bold text-foreground">{format(selectedDate, "do MMMM yyyy")}</h2>
-                        <div className="space-y-2">
-                            {eventsForSelectedDay.length > 0 ? (
-                                eventsForSelectedDay.map(event => (
-                                   <DailyEventItem 
-                                        key={event.id} 
-                                        event={event} 
-                                        onView={onViewEvent} 
-                                        onDelete={onDeleteEvent}
-                                    />
-                                ))
-                            ) : (
-                                <p className="text-muted-foreground text-center py-8">No events for this day.</p>
-                            )}
-                        </div>
+                        <h2 className="text-2xl font-bold text-foreground px-4">{format(selectedDate, "do MMMM yyyy")}</h2>
+                        <EventList
+                            events={eventsForSelectedDay}
+                            labels={labels}
+                            onDelete={onDeleteEvent}
+                            onEdit={onEditEvent}
+                            onView={onViewEvent}
+                        />
                     </div>
                 </TabsContent>
             </Tabs>
