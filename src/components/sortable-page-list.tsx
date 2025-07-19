@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   DndContext,
   closestCenter,
@@ -10,8 +10,6 @@ import {
   useSensor,
   useSensors,
   DragEndEvent,
-  DragOverlay,
-  DragStartEvent,
 } from '@dnd-kit/core';
 import {
   arrayMove,
@@ -41,7 +39,7 @@ function SortableItem({ id }: SortableItemProps) {
 
   const style = {
     transform: CSS.Transform.toString(transform),
-    transition,
+    transition: transition || 'transform 250ms ease',
   };
 
   return (
@@ -50,7 +48,7 @@ function SortableItem({ id }: SortableItemProps) {
       style={style}
       className={cn(
         'flex items-center justify-between p-4 bg-card border-b last:border-b-0 touch-none',
-        isDragging ? 'opacity-50' : 'opacity-100'
+        isDragging && 'z-10 shadow-lg'
       )}
     >
       <span className="text-lg font-medium capitalize">{id}</span>
@@ -61,16 +59,6 @@ function SortableItem({ id }: SortableItemProps) {
   );
 }
 
-function DraggableItem({ id }: { id: string }) {
-    return (
-        <li className="flex items-center justify-between p-4 bg-card border-b last:border-b-0 shadow-lg rounded-lg">
-            <span className="text-lg font-medium capitalize">{id}</span>
-            <div className="p-2 -m-2">
-                <GripVertical className="h-5 w-5 text-muted-foreground" />
-            </div>
-        </li>
-    );
-}
 
 type SortablePageListProps = {
   items: string[];
@@ -78,17 +66,16 @@ type SortablePageListProps = {
 };
 
 export default function SortablePageList({ items, onReorder }: SortablePageListProps) {
-  const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, {
+        activationConstraint: {
+          distance: 8,
+        },
+    }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
-
-  function handleDragStart(event: DragStartEvent) {
-    setActiveId(event.active.id as string);
-  }
 
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
@@ -98,14 +85,12 @@ export default function SortablePageList({ items, onReorder }: SortablePageListP
       const newIndex = items.indexOf(over.id as string);
       onReorder(arrayMove(items, oldIndex, newIndex));
     }
-    setActiveId(null);
   }
 
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       modifiers={[restrictToVerticalAxis, restrictToWindowEdges]}
     >
@@ -116,9 +101,6 @@ export default function SortablePageList({ items, onReorder }: SortablePageListP
           ))}
         </ul>
       </SortableContext>
-      <DragOverlay>
-        {activeId ? <DraggableItem id={activeId} /> : null}
-      </DragOverlay>
     </DndContext>
   );
 }
