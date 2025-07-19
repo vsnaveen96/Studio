@@ -66,15 +66,15 @@ function TimeColumn({
   }, [emblaApi, selectedValue, items, handleSelect, updateActiveIndex]);
 
   return (
-    <div className="h-24 overflow-hidden flex-1" ref={emblaRef}>
+    <div className="h-full overflow-hidden flex-1" ref={emblaRef}>
       <div className="flex h-full flex-col">
         {items.map((item, index) => (
           <div
             key={item}
             className={cn(
-              'flex h-1/3 min-h-0 shrink-0 basis-1/3 items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
+              'flex h-full min-h-0 shrink-0 basis-full items-center justify-center text-lg font-light text-muted-foreground transition-all duration-200',
               {
-                'text-foreground font-semibold scale-110': index === activeIndex,
+                'text-foreground font-semibold': index === activeIndex,
               }
             )}
             onClick={() => emblaApi?.scrollTo(index)}
