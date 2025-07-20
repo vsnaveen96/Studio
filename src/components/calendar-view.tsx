@@ -57,13 +57,6 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                         month={date}
                         onMonthChange={setDate}
                         className="p-0 border rounded-lg"
-                        modifiers={{ hasEvent: datesWithEvents }}
-                        modifiersStyles={{
-                            hasEvent: { 
-                                borderBottom: '2px solid hsl(var(--foreground))',
-                                borderRadius: '0',
-                            }
-                        }}
                     />
                 </div>
 
