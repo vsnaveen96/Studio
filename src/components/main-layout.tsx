@@ -72,7 +72,7 @@ export default function MainLayout() {
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [searchQuery, isSearchVisible]);
+  }, [searchQuery]);
 
 
   const handleEditClick = (event: Event) => {
@@ -243,11 +243,7 @@ export default function MainLayout() {
        <header className="flex flex-col gap-4 p-4 pt-8 animate-content-slide-in opacity-0 shrink-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
         <div className="flex items-center justify-between">
           <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-          <div className="flex items-center gap-0 md:gap-2" ref={searchContainerRef}>
-              <Button variant="ghost" size="icon" onClick={() => setSearchVisible(!isSearchVisible)}>
-                <Search />
-                <span className="sr-only">Search</span>
-              </Button>
+          <div className="flex items-center gap-0 md:gap-2">
               <Link href="/labels" onClick={() => setIsNavigating(true)}>
                 <Button variant="ghost" size="icon">
                   <Tags />
@@ -282,28 +278,38 @@ export default function MainLayout() {
                 </AlertDialog>
             </div>
         </div>
-        {isSearchVisible && (
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-            <Input
-              type="text"
-              placeholder="Search by title or description..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-            {searchQuery && (
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
-                onClick={() => setSearchQuery('')}
-              >
-                <X className="h-5 w-5 text-muted-foreground" />
+        <div ref={searchContainerRef}>
+          <div className={cn("flex items-center gap-2", isSearchVisible && "hidden")}>
+             <Button variant="ghost" size="icon" onClick={() => setSearchVisible(true)}>
+                <Search />
+                <span className="sr-only">Search</span>
               </Button>
-            )}
           </div>
-        )}
+         
+          {isSearchVisible && (
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+              <Input
+                type="text"
+                placeholder="Search by title or description..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+                autoFocus
+              />
+              {searchQuery && (
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X className="h-5 w-5 text-muted-foreground" />
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       </header>
       <main className="flex flex-1 flex-col overflow-y-auto pb-24">
         {renderContent()}
