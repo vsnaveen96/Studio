@@ -12,12 +12,18 @@ export type CalendarProps = React.ComponentProps<typeof DayPicker>
 function CustomDayContent(props: DayProps) {
   const { date, activeModifiers } = props;
   const hasEvent = activeModifiers.hasEvent;
+  const isSelected = activeModifiers.selected;
 
   return (
     <div className="relative h-full w-full flex items-center justify-center">
       <span>{date.getDate()}</span>
       {hasEvent && (
-        <div className="absolute bottom-1 h-[2px] w-1/2 bg-foreground rounded-full" />
+        <div 
+          className={cn(
+            "absolute bottom-1 h-[2px] w-1/2 rounded-full",
+            isSelected ? "bg-background" : "bg-foreground"
+          )} 
+        />
       )}
     </div>
   );
