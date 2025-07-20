@@ -49,10 +49,10 @@ function Calendar({
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
-      className={cn("p-3", className)}
+      className={cn("p-3 flex justify-center", className)}
       classNames={{
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-        month: "space-y-4 flex flex-col items-center",
+        month: "space-y-4",
         caption: "hidden",
         nav: "hidden",
         table: "w-max border-collapse space-y-1",
@@ -88,4 +88,5 @@ function Calendar({
 Calendar.displayName = "Calendar"
 
 export { Calendar }
+
 
