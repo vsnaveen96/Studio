@@ -2,11 +2,13 @@
 'use client';
 
 import { format, parseISO, isPast } from 'date-fns';
-import { Trash2, Edit, Bell, AlarmClock, Cake } from 'lucide-react';
+import { Trash2, Edit, Bell, AlarmClock, Cake, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Event, Label } from '@/lib/types';
 import { useCountdown } from '@/hooks/use-countdown';
 import { Badge } from '@/components/ui/badge';
+import { useEvents } from '@/hooks/use-events';
+import { cn } from '@/lib/utils';
 
 type EventItemProps = {
   event: Event;
@@ -17,6 +19,7 @@ type EventItemProps = {
 };
 
 export default function EventItem({ event, labels, onDelete, onEdit, onView }: EventItemProps) {
+  const { updateEvent } = useEvents();
   const targetDate = parseISO(event.date);
   const { days, hours, minutes, seconds } = useCountdown(targetDate);
   const hasHappened = isPast(targetDate);
@@ -31,8 +34,23 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
 
   const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[] || [];
 
+  const handleToggleComplete = (e: React.MouseEvent) => {
+    e.stopPropagation(); // Prevent triggering onView
+    updateEvent({ ...event, isCompleted: !event.isCompleted });
+  };
+
+
   return (
-    <div className="flex items-center space-x-4 group px-4">
+    <div className={cn("flex items-center space-x-4 group px-4 relative", event.isCompleted && "opacity-50")}>
+       <button 
+        type="button" 
+        onClick={handleToggleComplete} 
+        className="absolute top-2 right-2 z-10 p-1 text-muted-foreground hover:text-primary"
+        aria-label={event.isCompleted ? 'Mark as not completed' : 'Mark as completed'}
+      >
+        <CheckCircle2 className={cn("h-5 w-5", event.isCompleted && "text-primary fill-primary-foreground")} />
+      </button>
+
        <div 
         className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer py-3"
         onClick={() => onView(event)}
@@ -44,7 +62,7 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
         </div>
         <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-                <p className="text-md font-semibold truncate">{event.title}</p>
+                <p className={cn("text-md font-semibold truncate", event.isCompleted && "line-through")}>{event.title}</p>
                 {event.isBirthday && <Cake className="h-4 w-4 text-muted-foreground" />}
                 {event.reminderEnabled && <Bell className="h-4 w-4 text-muted-foreground" />}
                 {event.alarm && <AlarmClock className="h-4 w-4 text-muted-foreground" />}
@@ -65,11 +83,11 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
         </div>
       </div>
       <div className="flex flex-col items-center space-y-1">
-        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(event)}>
+        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onEdit(event); }}>
           <Edit className="h-4 w-4 text-muted-foreground hover:text-primary" />
           <span className="sr-only">Edit event</span>
         </Button>
-        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onDelete(event.id)}>
+        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onDelete(event.id); }}>
           <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
           <span className="sr-only">Delete event</span>
         </Button>

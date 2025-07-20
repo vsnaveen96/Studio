@@ -14,6 +14,7 @@ export interface Event {
   alarm: boolean;
   isBirthday?: boolean;
   labelIds?: string[];
+  isCompleted?: boolean;
 }
 
 export interface Label {
