@@ -69,17 +69,16 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                         month={date}
                         onMonthChange={setDate}
                         className="p-0 border rounded-lg"
-                        events={eventsByDate}
                         appProps={{ events: eventsByDate }}
                     />
                 </div>
 
-                {selectedDayEvents.length > 0 && (
+                {date && selectedDayEvents.length > 0 && (
                     <>
                         <Separator />
                         <div>
                              <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">
-                                Events on {date ? format(date, 'MMMM do') : ''}
+                                Events on {format(date, 'MMMM do')}
                             </h2>
                             <EventList 
                                 events={selectedDayEvents} 
@@ -88,6 +87,15 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                                 onEdit={onEditEvent} 
                                 onView={onViewEvent} 
                             />
+                        </div>
+                    </>
+                )}
+                
+                {date && selectedDayEvents.length === 0 && !eventsLoading && (
+                    <>
+                        <Separator />
+                        <div className="text-center text-muted-foreground py-4 px-4">
+                            <p>No events scheduled for this day.</p>
                         </div>
                     </>
                 )}
