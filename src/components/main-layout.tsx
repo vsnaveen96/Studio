@@ -113,8 +113,8 @@ export default function MainLayout() {
     setViewingEvent(event);
   };
   
-  const handleEventSubmit = (eventData: Omit<Event, 'id' | 'isCompleted'>, isEditing: boolean) => {
-    if (isEditing && editingEvent) {
+  const handleEventSubmit = (eventData: Omit<Event, 'id' | 'isCompleted'>) => {
+    if (editingEvent) {
       updateEvent({ ...eventData, id: editingEvent.id, isCompleted: editingEvent.isCompleted });
     } else {
       addEvent({ ...eventData, isCompleted: false });
@@ -336,7 +336,7 @@ export default function MainLayout() {
               <SheetTitle className="text-3xl md:text-4xl font-light lowercase">{editingEvent ? 'edit event' : 'add event'}</SheetTitle>
             </SheetHeader>
             <div className="flex-1 overflow-y-auto p-4">
-              <AddEventForm onEventSubmit={(data) => handleEventSubmit(data, !!editingEvent)} eventToEdit={editingEvent} />
+              <AddEventForm onEventSubmit={(data) => handleEventSubmit(data)} eventToEdit={editingEvent} />
             </div>
           </SheetContent>
         </Sheet>
