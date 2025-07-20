@@ -73,9 +73,13 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
           ...allLabelledEventsGrouped, 
           ...Object.values(eventsByLabel).flat()
         ];
-        const initialOpen = allGroups.filter(g => g.events.length > 0).map(g => g.title);
-        // Use a Set to get unique group titles
-        setOpenAccordionGroups(Array.from(new Set(initialOpen)));
+        const openGroupsWithEvents = allGroups.filter(g => g.events.length > 0).map(g => g.title);
+        
+        setOpenAccordionGroups(prevOpenGroups => {
+            // Combine previous state with newly calculated open groups, and remove duplicates
+            const newOpenGroups = new Set([...prevOpenGroups, ...openGroupsWithEvents]);
+            return Array.from(newOpenGroups);
+        });
     }, [allLabelledEventsGrouped, eventsByLabel]);
 
     const loading = eventsLoading || labelsLoading;

@@ -91,11 +91,15 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
   }, [events]);
 
   useEffect(() => {
-    // Initially open all groups that have events
+    // Set initial open groups, and update if event list changes
     const allGroups = [...filteredEvents.all, ...filteredEvents['b\'day / Anniversary']];
-    const initialOpen = allGroups.filter(g => g.events.length > 0).map(g => g.title);
-    setOpenAccordionGroups(initialOpen);
-  }, []); // Run only once on mount
+    const openGroupsWithEvents = allGroups.filter(g => g.events.length > 0).map(g => g.title);
+    
+    setOpenAccordionGroups(prevOpenGroups => {
+      const newOpenGroups = new Set([...prevOpenGroups, ...openGroupsWithEvents]);
+      return Array.from(newOpenGroups);
+    });
+  }, [filteredEvents]);
   
   const handleClearAllCompleted = () => {
     deleteAllCompletedEvents();
