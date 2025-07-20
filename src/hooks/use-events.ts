@@ -7,6 +7,17 @@ import type { Event } from '@/lib/types';
 import { database } from '@/lib/firebase';
 import { useAuth } from './use-auth';
 
+// Helper function to remove undefined properties from an object
+const cleanupObject = (obj: any) => {
+  const newObj: any = {};
+  for (const key in obj) {
+    if (obj[key] !== undefined) {
+      newObj[key] = obj[key];
+    }
+  }
+  return newObj;
+};
+
 export function useEvents() {
   const { user } = useAuth();
   const [events, setEvents] = useState<Event[]>([]);
@@ -50,7 +61,8 @@ export function useEvents() {
     try {
       const eventsRef = ref(database, `users/${userId}/events`);
       const newEventRef = push(eventsRef);
-      await set(newEventRef, newEvent);
+      // Clean up undefined values before setting
+      await set(newEventRef, cleanupObject(newEvent));
     } catch (error) {
       console.error('Failed to add event to Firebase', error);
     }
@@ -77,7 +89,8 @@ export function useEvents() {
     try {
       const { id, ...eventData } = updatedEvent;
       const eventRef = ref(database, `users/${userId}/events/${id}`);
-      await set(eventRef, eventData);
+      // Clean up undefined values before setting
+      await set(eventRef, cleanupObject(eventData));
     } catch (error) {
       console.error('Failed to update event in Firebase', error);
     }
