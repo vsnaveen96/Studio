@@ -6,7 +6,7 @@ import { ref, onValue, set } from 'firebase/database';
 import { database } from '@/lib/firebase';
 import { useAuth } from './use-auth';
 
-const DEFAULT_ORDER = ['all', 'daily', 'weekly', 'monthly', 'yearly', "b'day / Anniversary"];
+const DEFAULT_ORDER = ['all', 'daily', 'weekly', 'monthly', 'yearly', "b'day / Anniversary", 'completed'];
 
 export function usePageOrder() {
   const { user } = useAuth();
@@ -33,6 +33,7 @@ export function usePageOrder() {
          if (storedSet.size === defaultSet.size && [...storedSet].every(item => defaultSet.has(item))) {
           setPageOrderState(storedOrder);
         } else {
+          // If the stored order is outdated (e.g., missing 'completed'), reset it.
           setPageOrderState(DEFAULT_ORDER);
           set(pageOrderRef, DEFAULT_ORDER);
         }

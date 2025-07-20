@@ -22,17 +22,22 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
   const { pageOrder, loading: orderLoading } = usePageOrder();
   const [isNavigating, setIsNavigating] = useState(false);
 
-  const pivotTitles = useMemo(() => pageOrder.map(p => p === "b'day / Anniversary" ? "b'day / Anniversary" : p), [pageOrder]);
+  const pivotTitles = useMemo(() => pageOrder.map(p => {
+    if (p === "b'day / Anniversary") return "b'day / Anniversary";
+    return p;
+  }), [pageOrder]);
 
   const filteredEvents = useMemo(() => {
     const weekStartsOn = 1; // Monday
+    const pendingEvents = events.filter(e => !e.isCompleted);
+    const completedEvents = events.filter(e => e.isCompleted).sort((a,b) => parseISO(b.date).getTime() - parseISO(a.date).getTime());
 
-    const daily = events.filter((e) => e.repeat === 'daily').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
-    const weekly = events.filter((e) => e.repeat === 'weekly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
-    const monthly = events.filter((e) => e.repeat === 'monthly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
-    const yearly = events.filter((e) => e.repeat === 'yearly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const daily = pendingEvents.filter((e) => e.repeat === 'daily').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const weekly = pendingEvents.filter((e) => e.repeat === 'weekly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const monthly = pendingEvents.filter((e) => e.repeat === 'monthly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    const yearly = pendingEvents.filter((e) => e.repeat === 'yearly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     
-    const birthdayEvents = events.filter(e => e.isBirthday);
+    const birthdayEvents = pendingEvents.filter(e => e.isBirthday);
 
     const groupEvents = (eventList: Event[]) => {
       const inDay = eventList
@@ -63,10 +68,10 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
       ];
     }
     
-    const allGrouped = groupEvents(events);
+    const allGrouped = groupEvents(pendingEvents);
     const birthdaysGrouped = groupEvents(birthdayEvents);
 
-    return { all: allGrouped, daily, weekly, monthly, yearly, "b'day / Anniversary": birthdaysGrouped };
+    return { all: allGrouped, daily, weekly, monthly, yearly, "b'day / Anniversary": birthdaysGrouped, completed: completedEvents };
   }, [events]);
 
   const pageComponents: { [key: string]: React.ReactNode } = {
@@ -76,6 +81,7 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
     monthly: <div className="pb-24"><EventList events={filteredEvents.monthly} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>,
     yearly: <div className="pb-24"><EventList events={filteredEvents.yearly} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>,
     "b'day / Anniversary": <div className="pb-24"><EventList groupedEvents={filteredEvents["b'day / Anniversary"]} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} isCollapsible /></div>,
+    completed: <div className="pb-24"><EventList events={filteredEvents.completed} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>
   };
 
   if (eventsLoading || orderLoading || isNavigating || labelsLoading) {

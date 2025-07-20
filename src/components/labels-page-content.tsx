@@ -17,21 +17,23 @@ type LabelsPageContentProps = {
 
 const groupEvents = (eventList: Event[]) => {
     const weekStartsOn = 1; // Monday
-    const inDay = eventList
+    const pendingEvents = eventList.filter(e => !e.isCompleted);
+    
+    const inDay = pendingEvents
       .filter((e) => {
         const eventDate = parseISO(e.date);
         return isToday(eventDate) || isTomorrow(eventDate);
       })
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
-    const thisWeek = eventList
+    const thisWeek = pendingEvents
       .filter((e) => {
         const eventDate = parseISO(e.date);
         return isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
       })
       .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
 
-    const later = eventList
+    const later = pendingEvents
       .filter((e) => {
         const eventDate = parseISO(e.date);
         return !isThisWeek(eventDate, { weekStartsOn }) && !isToday(eventDate) && !isTomorrow(eventDate);
