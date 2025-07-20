@@ -9,6 +9,19 @@ import { useEvents } from '@/hooks/use-events';
 import { usePageOrder } from '@/hooks/use-page-order';
 import type { Event } from '@/lib/types';
 import { useLabels } from '@/hooks/use-labels';
+import { Button } from '@/components/ui/button';
+import { Trash2 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+
 
 type SchedulePageContentProps = {
     onEditEvent: (event: Event) => void;
@@ -17,10 +30,11 @@ type SchedulePageContentProps = {
 }
 
 export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onViewEvent }: SchedulePageContentProps) {
-  const { events, loading: eventsLoading } = useEvents();
+  const { events, deleteAllCompletedEvents, loading: eventsLoading } = useEvents();
   const { labels, loading: labelsLoading } = useLabels();
   const { pageOrder, loading: orderLoading } = usePageOrder();
   const [isNavigating, setIsNavigating] = useState(false);
+  const [isClearAllDialogOpen, setClearAllDialogOpen] = useState(false);
 
   const pivotTitles = useMemo(() => pageOrder.map(p => {
     if (p === "b'day / Anniversary") return "b'day / Anniversary";
@@ -73,6 +87,25 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
 
     return { all: allGrouped, daily, weekly, monthly, yearly, "b'day / Anniversary": birthdaysGrouped, completed: completedEvents };
   }, [events]);
+  
+  const handleClearAllCompleted = () => {
+    deleteAllCompletedEvents();
+    setClearAllDialogOpen(false);
+  };
+
+  const completedPageComponent = (
+    <div className="pb-24">
+      {filteredEvents.completed.length > 0 && (
+        <div className="flex justify-end p-4">
+          <Button variant="outline" onClick={() => setClearAllDialogOpen(true)}>
+            <Trash2 className="mr-2 h-4 w-4" />
+            Clear All
+          </Button>
+        </div>
+      )}
+      <EventList events={filteredEvents.completed} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} />
+    </div>
+  );
 
   const pageComponents: { [key: string]: React.ReactNode } = {
     all: <div className="pb-24"><EventList groupedEvents={filteredEvents.all} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} isCollapsible /></div>,
@@ -81,7 +114,7 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
     monthly: <div className="pb-24"><EventList events={filteredEvents.monthly} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>,
     yearly: <div className="pb-24"><EventList events={filteredEvents.yearly} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>,
     "b'day / Anniversary": <div className="pb-24"><EventList groupedEvents={filteredEvents["b'day / Anniversary"]} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} isCollapsible /></div>,
-    completed: <div className="pb-24"><EventList events={filteredEvents.completed} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>
+    completed: completedPageComponent
   };
 
   if (eventsLoading || orderLoading || isNavigating || labelsLoading) {
@@ -101,6 +134,7 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
   }
 
   return (
+    <>
     <div className="flex flex-col h-full bg-background text-foreground overflow-hidden">
       <div className="flex-1 min-h-0 animate-content-slide-in opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>
           <Pivot titles={pivotTitles}>
@@ -112,5 +146,22 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
           </Pivot>
       </div>
     </div>
+     <AlertDialog open={isClearAllDialogOpen} onOpenChange={setClearAllDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+                This action cannot be undone. This will permanently delete all your completed events.
+            </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleClearAllCompleted} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                Delete All
+            </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

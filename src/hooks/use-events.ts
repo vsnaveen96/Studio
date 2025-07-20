@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { ref, onValue, set, push, remove as firebaseRemove } from 'firebase/database';
+import { ref, onValue, set, push, remove as firebaseRemove, update } from 'firebase/database';
 import type { Event } from '@/lib/types';
 import { database } from '@/lib/firebase';
 import { useAuth } from './use-auth';
@@ -80,6 +80,27 @@ export function useEvents() {
       console.error('Failed to delete event from Firebase', error);
     }
   }, [userId]);
+  
+  const deleteAllCompletedEvents = useCallback(async () => {
+    if (!userId || !database) {
+      console.error('No user is signed in or database is not available to delete events.');
+      return;
+    }
+    try {
+      const completedEventIds = events.filter(e => e.isCompleted).map(e => e.id);
+      if(completedEventIds.length === 0) return;
+
+      const updates: { [key: string]: null } = {};
+      completedEventIds.forEach(id => {
+        updates[`/users/${userId}/events/${id}`] = null;
+      });
+
+      const eventsRef = ref(database);
+      await update(eventsRef, updates);
+    } catch (error) {
+      console.error('Failed to delete completed events from Firebase', error);
+    }
+  }, [userId, events]);
 
   const updateEvent = useCallback(async (updatedEvent: Event) => {
      if (!userId || !database) {
@@ -96,5 +117,5 @@ export function useEvents() {
     }
   }, [userId]);
 
-  return { events, addEvent, deleteEvent, updateEvent, loading };
+  return { events, addEvent, deleteEvent, updateEvent, deleteAllCompletedEvents, loading };
 }
