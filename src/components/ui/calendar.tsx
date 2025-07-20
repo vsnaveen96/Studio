@@ -10,7 +10,9 @@ import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker> & {
-  events?: Map<string, string[]>;
+  appProps?: {
+    events?: Map<string, string[]>;
+  }
 }
 
 function CustomDayContent(props: DayContentProps) {
@@ -43,7 +45,7 @@ function Calendar({
   showOutsideDays = true,
   ...props
 }: CalendarProps) {
-  const { events, ...restProps } = props;
+  const { appProps, ...restProps } = props;
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
@@ -83,8 +85,9 @@ function Calendar({
       components={{
         IconLeft: ({ ...props }) => <ChevronLeft className="h-4 w-4" />,
         IconRight: ({ ...props }) => <ChevronRight className="h-4 w-4" />,
-        DayContent: (dayProps) => <CustomDayContent {...dayProps} />
+        DayContent: CustomDayContent,
       }}
+      appProps={appProps}
       {...restProps}
     />
   )

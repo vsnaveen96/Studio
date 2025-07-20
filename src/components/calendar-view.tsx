@@ -32,15 +32,24 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                 map.set(day, []);
             }
             
-            const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) || [];
-            const colors = eventLabels.map(l => (l as Label).color);
-
-            const existingColors = map.get(day)!;
-            colors.forEach(color => {
-                if (!existingColors.includes(color)) {
-                    existingColors.push(color);
-                }
-            })
+            const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[] || [];
+            
+            if (eventLabels.length > 0) {
+              const colors = eventLabels.map(l => l.color);
+              const existingColors = map.get(day)!;
+              colors.forEach(color => {
+                  if (!existingColors.includes(color)) {
+                      existingColors.push(color);
+                  }
+              });
+            } else {
+              // Add a default color if there are no labels
+              const defaultColor = 'hsl(var(--primary))';
+              const existingColors = map.get(day)!;
+              if (!existingColors.includes(defaultColor)) {
+                existingColors.push(defaultColor);
+              }
+            }
         });
         return map;
     }, [events, labels, eventsLoading, labelsLoading]);
