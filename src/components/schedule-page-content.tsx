@@ -96,10 +96,11 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
     const openGroupsWithEvents = allGroups.filter(g => g.events.length > 0).map(g => g.title);
     
     setOpenAccordionGroups(prevOpenGroups => {
+      // Add new groups with events to the existing state, but don't remove any that the user might have opened manually.
       const newOpenGroups = new Set([...prevOpenGroups, ...openGroupsWithEvents]);
       return Array.from(newOpenGroups);
     });
-  }, [filteredEvents]);
+  }, [filteredEvents.all, filteredEvents['b\'day / Anniversary']]);
   
   const handleClearAllCompleted = () => {
     deleteAllCompletedEvents();

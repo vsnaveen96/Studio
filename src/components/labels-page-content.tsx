@@ -76,7 +76,6 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
         const openGroupsWithEvents = allGroups.filter(g => g.events.length > 0).map(g => g.title);
         
         setOpenAccordionGroups(prevOpenGroups => {
-            // Combine previous state with newly calculated open groups, and remove duplicates
             const newOpenGroups = new Set([...prevOpenGroups, ...openGroupsWithEvents]);
             return Array.from(newOpenGroups);
         });
