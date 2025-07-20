@@ -44,7 +44,6 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                   }
               });
             } else {
-              // Add a default color if there are no labels
               const defaultColor = 'hsl(var(--primary))';
               if (!existingColors.includes(defaultColor)) {
                 existingColors.push(defaultColor);
