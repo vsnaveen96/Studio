@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
 import type { Event } from '@/lib/types';
@@ -50,6 +50,7 @@ const groupEvents = (eventList: Event[]) => {
 export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEvent }: LabelsPageContentProps) {
     const { events, loading: eventsLoading } = useEvents();
     const { labels, loading: labelsLoading } = useLabels();
+    const [openAccordionGroups, setOpenAccordionGroups] = useState<string[]>([]);
     
     const pivotTitles = useMemo(() => ['All', ...labels.map(l => l.name)], [labels]);
 
@@ -66,6 +67,16 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
         const allLabelled = events.filter(event => event.labelIds && event.labelIds.length > 0);
         return groupEvents(allLabelled);
     }, [events]);
+
+    useEffect(() => {
+        const allGroups = [
+          ...allLabelledEventsGrouped, 
+          ...Object.values(eventsByLabel).flat()
+        ];
+        const initialOpen = allGroups.filter(g => g.events.length > 0).map(g => g.title);
+        // Use a Set to get unique group titles
+        setOpenAccordionGroups(Array.from(new Set(initialOpen)));
+    }, [allLabelledEventsGrouped, eventsByLabel]);
 
     const loading = eventsLoading || labelsLoading;
 
@@ -99,6 +110,8 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
                             onEdit={onEditEvent} 
                             onView={onViewEvent} 
                             isCollapsible
+                            openGroups={openAccordionGroups}
+                            onOpenChange={setOpenAccordionGroups}
                         />
                     </div>
                     {labels.map(label => (
@@ -110,6 +123,8 @@ export default function LabelsPageContent({ onEditEvent, onDeleteEvent, onViewEv
                                 onEdit={onEditEvent} 
                                 onView={onViewEvent}
                                 isCollapsible
+                                openGroups={openAccordionGroups}
+                                onOpenChange={setOpenAccordionGroups}
                             />
                         </div>
                     ))}

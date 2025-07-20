@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useMemo, Fragment } from 'react';
+import { useState, useMemo, Fragment, useEffect } from 'react';
 import { isThisWeek, isToday, isTomorrow, parseISO } from 'date-fns';
 import EventList from '@/components/event-list';
 import Pivot from '@/components/pivot';
@@ -35,6 +35,8 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
   const { pageOrder, loading: orderLoading } = usePageOrder();
   const [isNavigating, setIsNavigating] = useState(false);
   const [isClearAllDialogOpen, setClearAllDialogOpen] = useState(false);
+  const [openAccordionGroups, setOpenAccordionGroups] = useState<string[]>([]);
+
 
   const pivotTitles = useMemo(() => pageOrder.map(p => {
     if (p === "b'day / Anniversary") return "b'day / Anniversary";
@@ -87,6 +89,13 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
 
     return { all: allGrouped, daily, weekly, monthly, yearly, "b'day / Anniversary": birthdaysGrouped, completed: completedEvents };
   }, [events]);
+
+  useEffect(() => {
+    // Initially open all groups that have events
+    const allGroups = [...filteredEvents.all, ...filteredEvents['b\'day / Anniversary']];
+    const initialOpen = allGroups.filter(g => g.events.length > 0).map(g => g.title);
+    setOpenAccordionGroups(initialOpen);
+  }, []); // Run only once on mount
   
   const handleClearAllCompleted = () => {
     deleteAllCompletedEvents();
@@ -108,12 +117,12 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
   );
 
   const pageComponents: { [key: string]: React.ReactNode } = {
-    all: <div className="pb-24"><EventList groupedEvents={filteredEvents.all} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} isCollapsible /></div>,
+    all: <div className="pb-24"><EventList groupedEvents={filteredEvents.all} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} isCollapsible openGroups={openAccordionGroups} onOpenChange={setOpenAccordionGroups} /></div>,
     daily: <div className="pb-24"><EventList events={filteredEvents.daily} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>,
     weekly: <div className="pb-24"><EventList events={filteredEvents.weekly} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>,
     monthly: <div className="pb-24"><EventList events={filteredEvents.monthly} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>,
     yearly: <div className="pb-24"><EventList events={filteredEvents.yearly} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} /></div>,
-    "b'day / Anniversary": <div className="pb-24"><EventList groupedEvents={filteredEvents["b'day / Anniversary"]} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} isCollapsible /></div>,
+    "b'day / Anniversary": <div className="pb-24"><EventList groupedEvents={filteredEvents["b'day / Anniversary"]} labels={labels} onDelete={onDeleteEvent} onEdit={onEditEvent} onView={onViewEvent} isCollapsible openGroups={openAccordionGroups} onOpenChange={setOpenAccordionGroups} /></div>,
     completed: completedPageComponent
   };
 

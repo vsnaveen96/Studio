@@ -10,14 +10,16 @@ type EventListProps = {
   onEdit: (event: Event) => void;
   onView: (event: Event) => void;
   isCollapsible?: boolean;
+  openGroups?: string[];
+  onOpenChange?: (openGroups: string[]) => void;
 };
 
-export default function EventList({ events, groupedEvents, labels, onDelete, onEdit, onView, isCollapsible }: EventListProps) {
+export default function EventList({ events, groupedEvents, labels, onDelete, onEdit, onView, isCollapsible, openGroups, onOpenChange }: EventListProps) {
   if (groupedEvents) {
     if (isCollapsible) {
       const defaultOpenValues = groupedEvents.filter(group => group.events.length > 0).map(group => group.title);
       return (
-        <Accordion type="multiple" className="w-full" defaultValue={defaultOpenValues}>
+        <Accordion type="multiple" className="w-full" value={openGroups} onValueChange={onOpenChange}>
           {groupedEvents.map((group) => (
             <AccordionItem value={group.title} key={group.title} className="border-b-0">
               <AccordionTrigger className="text-xl font-semibold text-muted-foreground mb-2 hover:no-underline px-4" disabled={group.events.length === 0}>
