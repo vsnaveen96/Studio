@@ -41,16 +41,7 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
 
 
   return (
-    <div className={cn("flex items-center space-x-4 group px-4 relative", event.isCompleted && "opacity-50")}>
-       <button 
-        type="button" 
-        onClick={handleToggleComplete} 
-        className="absolute top-2 right-2 z-10 p-1 text-muted-foreground hover:text-primary"
-        aria-label={event.isCompleted ? 'Mark as not completed' : 'Mark as completed'}
-      >
-        <CheckCircle2 className={cn("h-5 w-5", event.isCompleted && "text-primary fill-primary-foreground")} />
-      </button>
-
+    <div className={cn("flex items-center space-x-4 group px-4", event.isCompleted && "opacity-50")}>
        <div 
         className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer py-3"
         onClick={() => onView(event)}
@@ -83,6 +74,15 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
         </div>
       </div>
       <div className="flex flex-col items-center space-y-1">
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="h-8 w-8"
+          onClick={handleToggleComplete} 
+          aria-label={event.isCompleted ? 'Mark as not completed' : 'Mark as completed'}
+        >
+          <CheckCircle2 className={cn("h-5 w-5 text-muted-foreground hover:text-primary", event.isCompleted && "text-primary fill-primary-foreground")} />
+        </Button>
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onEdit(event); }}>
           <Edit className="h-4 w-4 text-muted-foreground hover:text-primary" />
           <span className="sr-only">Edit event</span>
