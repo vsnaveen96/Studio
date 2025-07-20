@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { ThemeProvider } from "@/components/theme-provider"
 import { FontProvider } from '@/components/font-provider';
 import { AuthProvider } from '@/hooks/use-auth';
+import { SearchProvider } from '@/hooks/use-search';
 
 export const metadata: Metadata = {
   title: 'Schedule',
@@ -24,19 +25,21 @@ export default function RootLayout({
       </head>
       <body>
         <AuthProvider>
-          <ThemeProvider
-              attribute="class"
-              defaultTheme="dark"
-              enableSystem
-              disableTransitionOnChange
-            >
-            <FontProvider>
-              <div className="relative flex flex-col min-h-screen">
-                {children}
-              </div>
-              <Toaster />
-            </FontProvider>
-          </ThemeProvider>
+          <SearchProvider>
+            <ThemeProvider
+                attribute="class"
+                defaultTheme="dark"
+                enableSystem
+                disableTransitionOnChange
+              >
+              <FontProvider>
+                <div className="relative flex flex-col min-h-screen">
+                  {children}
+                </div>
+                <Toaster />
+              </FontProvider>
+            </ThemeProvider>
+          </SearchProvider>
         </AuthProvider>
       </body>
     </html>

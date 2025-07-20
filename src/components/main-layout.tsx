@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Home, Tags, CalendarDays, Plus, Settings, LogOut } from 'lucide-react';
+import { Home, Tags, CalendarDays, Plus, Settings, LogOut, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -38,6 +38,8 @@ import { useCountdown } from '@/hooks/use-countdown';
 import { format, parseISO } from 'date-fns';
 import { Cake, Bell, AlarmClock, Trash2, Edit } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { useSearch } from '@/hooks/use-search';
 
 
 export default function MainLayout() {
@@ -45,12 +47,14 @@ export default function MainLayout() {
   const { addEvent, deleteEvent, updateEvent } = useEvents();
   const { labels, loading: labelsLoading } = useLabels();
   const { signOut } = useAuth();
+  const { searchQuery, setSearchQuery } = useSearch();
 
   const [isSheetOpen, setSheetOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const [viewingEvent, setViewingEvent] = useState<Event | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
+  const [isSearchVisible, setSearchVisible] = useState(false);
 
   const handleEditClick = (event: Event) => {
     setViewingEvent(null);
@@ -217,42 +221,70 @@ export default function MainLayout() {
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
-       <header className="flex items-center justify-between p-4 pt-8 animate-content-slide-in opacity-0 shrink-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
-        <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-        <div className="flex items-center gap-0 md:gap-2">
-            <Link href="/labels" onClick={() => setIsNavigating(true)}>
-              <Button variant="ghost" size="icon">
-                <Tags />
-                <span className="sr-only">Labels</span>
+       <header className="flex flex-col gap-4 p-4 pt-8 animate-content-slide-in opacity-0 shrink-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
+        <div className="flex items-center justify-between">
+          <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
+          <div className="flex items-center gap-0 md:gap-2">
+              <Button variant="ghost" size="icon" onClick={() => setSearchVisible(!isSearchVisible)}>
+                <Search />
+                <span className="sr-only">Search</span>
               </Button>
-            </Link>
-            <Link href="/settings" onClick={() => setIsNavigating(true)}>
-              <Button variant="ghost" size="icon">
-                <Settings />
-                <span className="sr-only">Settings</span>
+              <Link href="/labels" onClick={() => setIsNavigating(true)}>
+                <Button variant="ghost" size="icon">
+                  <Tags />
+                  <span className="sr-only">Labels</span>
+                </Button>
+              </Link>
+              <Link href="/settings" onClick={() => setIsNavigating(true)}>
+                <Button variant="ghost" size="icon">
+                  <Settings />
+                  <span className="sr-only">Settings</span>
+                </Button>
+              </Link>
+              <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="ghost" size="icon">
+                      <LogOut />
+                      <span className="sr-only">Logout</span>
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        You will be returned to the login page.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+            </div>
+        </div>
+        {isSearchVisible && (
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+            <Input
+              type="text"
+              placeholder="Search by title or description..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+            />
+            {searchQuery && (
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
+                onClick={() => setSearchQuery('')}
+              >
+                <X className="h-5 w-5 text-muted-foreground" />
               </Button>
-            </Link>
-             <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="ghost" size="icon">
-                    <LogOut />
-                    <span className="sr-only">Logout</span>
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      You will be returned to the login page.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+            )}
           </div>
+        )}
       </header>
       <main className="flex flex-1 flex-col overflow-y-auto pb-24">
         {renderContent()}

@@ -21,6 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { useSearch } from '@/hooks/use-search';
 
 
 type SchedulePageContentProps = {
@@ -33,20 +34,28 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
   const { events, deleteAllCompletedEvents, loading: eventsLoading } = useEvents();
   const { labels, loading: labelsLoading } = useLabels();
   const { pageOrder, loading: orderLoading } = usePageOrder();
+  const { searchQuery } = useSearch();
   const [isNavigating, setIsNavigating] = useState(false);
   const [isClearAllDialogOpen, setClearAllDialogOpen] = useState(false);
   const [openAccordionGroups, setOpenAccordionGroups] = useState<string[]>([]);
-
 
   const pivotTitles = useMemo(() => pageOrder.map(p => {
     if (p === "b'day / Anniversary") return "b'day / Anniversary";
     return p;
   }), [pageOrder]);
 
+  const displayedEvents = useMemo(() => {
+    if (!searchQuery) return events;
+    return events.filter(event => 
+      event.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      event.description?.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [events, searchQuery]);
+
   const filteredEvents = useMemo(() => {
     const weekStartsOn = 1; // Monday
-    const pendingEvents = events.filter(e => !e.isCompleted);
-    const completedEvents = events.filter(e => e.isCompleted).sort((a,b) => parseISO(b.date).getTime() - parseISO(a.date).getTime());
+    const pendingEvents = displayedEvents.filter(e => !e.isCompleted);
+    const completedEvents = displayedEvents.filter(e => e.isCompleted).sort((a,b) => parseISO(b.date).getTime() - parseISO(a.date).getTime());
 
     const daily = pendingEvents.filter((e) => e.repeat === 'daily').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
     const weekly = pendingEvents.filter((e) => e.repeat === 'weekly').sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
@@ -88,7 +97,7 @@ export default function SchedulePageContent({ onEditEvent, onDeleteEvent, onView
     const birthdaysGrouped = groupEvents(birthdayEvents);
 
     return { all: allGrouped, daily, weekly, monthly, yearly, "b'day / Anniversary": birthdaysGrouped, completed: completedEvents };
-  }, [events]);
+  }, [displayedEvents]);
 
   useEffect(() => {
     // Set initial open groups, and update if event list changes
