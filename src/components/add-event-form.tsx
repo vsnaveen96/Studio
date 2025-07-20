@@ -44,7 +44,7 @@ const formSchema = z.object({
 });
 
 type AddEventFormProps = {
-  onEventSubmit: (event: Omit<Event, 'id'>) => void;
+  onEventSubmit: (event: Omit<Event, 'id' | 'isCompleted'>) => void;
   eventToEdit: Event | null;
 };
 
@@ -277,7 +277,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         date: combinedDateTime.toISOString(),
         reminderValue: remindBeforeValue ? (values.reminderValue || 15) : undefined,
         reminderUnit: remindBeforeValue ? (values.reminderUnit || 'minutes') : undefined,
-        isCompleted: eventToEdit ? eventToEdit.isCompleted : false,
       });
       resetForm();
     });
