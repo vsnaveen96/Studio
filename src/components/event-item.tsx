@@ -53,6 +53,15 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
         </div>
         <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="h-8 w-8 -ml-2"
+                  onClick={handleToggleComplete} 
+                  aria-label={event.isCompleted ? 'Mark as not completed' : 'Mark as completed'}
+                >
+                  <CheckCircle2 className={cn("h-5 w-5 text-muted-foreground hover:text-primary", event.isCompleted && "text-primary fill-primary-foreground")} />
+                </Button>
                 <p className={cn("text-md font-semibold truncate", event.isCompleted && "line-through")}>{event.title}</p>
                 {event.isBirthday && <Cake className="h-4 w-4 text-muted-foreground" />}
                 {event.reminderEnabled && <Bell className="h-4 w-4 text-muted-foreground" />}
@@ -74,15 +83,6 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
         </div>
       </div>
       <div className="flex flex-col items-center space-y-1">
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          className="h-8 w-8"
-          onClick={handleToggleComplete} 
-          aria-label={event.isCompleted ? 'Mark as not completed' : 'Mark as completed'}
-        >
-          <CheckCircle2 className={cn("h-5 w-5 text-muted-foreground hover:text-primary", event.isCompleted && "text-primary fill-primary-foreground")} />
-        </Button>
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onEdit(event); }}>
           <Edit className="h-4 w-4 text-muted-foreground hover:text-primary" />
           <span className="sr-only">Edit event</span>
