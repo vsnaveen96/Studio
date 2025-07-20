@@ -82,20 +82,26 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                     />
                 </div>
 
-                {date && selectedDayEvents.length > 0 && (
+                {date && (selectedDayEvents.length > 0 || eventsLoading) && (
                     <>
                         <Separator />
                         <div>
                              <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">
                                 Events on {format(date, 'MMMM do')}
                             </h2>
-                            <EventList 
-                                events={selectedDayEvents} 
-                                labels={labels} 
-                                onDelete={onDeleteEvent} 
-                                onEdit={onEditEvent} 
-                                onView={onViewEvent} 
-                            />
+                            {eventsLoading ? (
+                                <div className="text-center text-muted-foreground py-4 px-4">
+                                    <p>Loading events...</p>
+                                </div>
+                            ) : (
+                                <EventList 
+                                    events={selectedDayEvents} 
+                                    labels={labels} 
+                                    onDelete={onDeleteEvent} 
+                                    onEdit={onEditEvent} 
+                                    onView={onViewEvent} 
+                                />
+                            )}
                         </div>
                     </>
                 )}
