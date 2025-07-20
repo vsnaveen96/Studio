@@ -42,26 +42,27 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
 
   return (
     <div className={cn("flex items-center space-x-4 group px-4", event.isCompleted && "opacity-50")}>
-       <div 
-        className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer py-3"
+      <Button 
+        variant="ghost" 
+        size="icon" 
+        className="h-8 w-8"
+        onClick={handleToggleComplete} 
+        aria-label={event.isCompleted ? 'Mark as not completed' : 'Mark as completed'}
+      >
+        <CheckCircle2 className={cn("h-5 w-5 text-muted-foreground hover:text-primary", event.isCompleted && "text-primary fill-primary-foreground")} />
+      </Button>
+
+      <div 
+        className="flex-1 min-w-0 flex items-center space-x-4 cursor-pointer py-3 border-l pl-4"
         onClick={() => onView(event)}
       >
-        <div className="flex flex-col items-center justify-center w-16">
+        <div className="flex flex-col items-center justify-center w-12 text-center">
           <div className="text-xs font-bold uppercase text-primary">{format(parseISO(event.date), 'MMM')}</div>
           <div className="text-2xl font-bold">{format(parseISO(event.date), 'dd')}</div>
           <div className="text-xs text-muted-foreground font-semibold">{format(parseISO(event.date), 'p')}</div>
         </div>
         <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="h-8 w-8 -ml-2"
-                  onClick={handleToggleComplete} 
-                  aria-label={event.isCompleted ? 'Mark as not completed' : 'Mark as completed'}
-                >
-                  <CheckCircle2 className={cn("h-5 w-5 text-muted-foreground hover:text-primary", event.isCompleted && "text-primary fill-primary-foreground")} />
-                </Button>
                 <p className={cn("text-md font-semibold truncate", event.isCompleted && "line-through")}>{event.title}</p>
                 {event.isBirthday && <Cake className="h-4 w-4 text-muted-foreground" />}
                 {event.reminderEnabled && <Bell className="h-4 w-4 text-muted-foreground" />}
