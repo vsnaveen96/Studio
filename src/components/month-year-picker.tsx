@@ -1,12 +1,18 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import useEmblaCarousel from 'embla-carousel-react';
+import React, { useState } from 'react';
 import { format, set } from 'date-fns';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Button } from './ui/button';
 import { cn } from '@/lib/utils';
 
-type DatePickerProps = {
+type MonthYearPickerProps = {
   value: Date;
   onChange: (value: Date) => void;
   fromYear?: number;
@@ -15,101 +21,64 @@ type DatePickerProps = {
 
 const months = Array.from({ length: 12 }, (_, i) => format(new Date(0, i), 'MMMM'));
 
-function DateColumn({
-  items,
-  selectedValue,
-  onSelect,
-  loop = true,
-}: {
-  items: string[];
-  selectedValue: string;
-  onSelect: (value: string) => void;
-  loop?: boolean;
-}) {
-  const [emblaRef, emblaApi] = useEmblaCarousel({
-    axis: 'y',
-    loop: loop,
-    align: 'center',
-    containScroll: 'trimSnaps',
-  });
+export default function MonthYearPicker({ value, onChange, fromYear, toYear }: MonthYearPickerProps) {
+  const [isMonthDropdownOpen, setMonthDropdownOpen] = useState(false);
+  const [isYearDropdownOpen, setYearDropdownOpen] = useState(false);
 
-  const handleSelect = useCallback(() => {
-    if (!emblaApi) return;
-    const newIndex = emblaApi.selectedScrollSnap();
-    onSelect(items[newIndex]);
-  }, [emblaApi, onSelect, items]);
-
-  useEffect(() => {
-    if (emblaApi) {
-      const initialIndex = items.findIndex((item) => item === selectedValue);
-      if (initialIndex !== -1 && initialIndex !== emblaApi.selectedScrollSnap()) {
-        emblaApi.scrollTo(initialIndex, true); 
-      }
-      emblaApi.on('select', handleSelect);
-    }
-    return () => {
-      emblaApi?.off('select', handleSelect);
-    };
-  }, [emblaApi, selectedValue, items, handleSelect]);
-
-  return (
-    <div className="h-10 overflow-hidden flex-1" ref={emblaRef}>
-      <div className="flex h-full flex-col touch-none">
-        {items.map((item) => (
-          <div
-            key={item}
-            className={cn(
-              'flex h-10 min-h-0 shrink-0 grow-0 basis-full items-center justify-center text-lg font-semibold text-foreground'
-            )}
-            onClick={() => emblaApi?.scrollTo(items.indexOf(item))}
-          >
-            {item}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export default function MonthYearPicker({ value: propDate, onChange, fromYear, toYear }: DatePickerProps) {
-  const years = useMemo(() => {
+  const years = React.useMemo(() => {
     const start = fromYear || new Date().getFullYear() - 70;
     const end = toYear || new Date().getFullYear() + 10;
-    return Array.from({ length: end - start + 1 }, (_, i) => (start + i).toString());
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   }, [fromYear, toYear]);
 
-  const [month, setMonth] = useState(() => format(propDate, 'MMMM'));
-  const [year, setYear] = useState(() => format(propDate, 'yyyy'));
-
-  useEffect(() => {
-    setMonth(format(propDate, 'MMMM'));
-    setYear(format(propDate, 'yyyy'));
-  }, [propDate]);
-  
-  const handleDateChange = (newMonth: string, newYear: string) => {
-    const monthIndex = months.indexOf(newMonth);
-    const updatedDate = set(propDate, {
-      year: parseInt(newYear),
-      month: monthIndex,
-    });
-    onChange(updatedDate);
-  };
-  
-  const handleMonthChange = (newMonth: string) => {
-    setMonth(newMonth);
-    handleDateChange(newMonth, year);
+  const handleMonthChange = (monthIndex: number) => {
+    const newDate = set(value, { month: monthIndex });
+    onChange(newDate);
+    setMonthDropdownOpen(false);
   };
 
-  const handleYearChange = (newYear: string) => {
-    setYear(newYear);
-    handleDateChange(month, newYear);
+  const handleYearChange = (year: number) => {
+    const newDate = set(value, { year });
+    onChange(newDate);
+    setYearDropdownOpen(false);
   };
+
+  const currentMonth = format(value, 'MMMM');
+  const currentYear = value.getFullYear();
 
   return (
-    <div className="flex items-center justify-between bg-card rounded-md border h-10">
-      <DateColumn items={months} selectedValue={month} onSelect={handleMonthChange} />
-      <div className="w-px bg-border h-full" />
-      <DateColumn items={years} selectedValue={year} onSelect={handleYearChange} />
+    <div className="flex w-full rounded-md border">
+        <DropdownMenu open={isMonthDropdownOpen} onOpenChange={setMonthDropdownOpen}>
+            <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="w-1/2 rounded-r-none h-11 text-lg font-semibold">
+                    {currentMonth}
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width] max-h-60 overflow-y-auto">
+                {months.map((month, index) => (
+                    <DropdownMenuItem key={month} onClick={() => handleMonthChange(index)}>
+                        {month}
+                    </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
+
+        <div className="w-px bg-border h-11" />
+        
+        <DropdownMenu open={isYearDropdownOpen} onOpenChange={setYearDropdownOpen}>
+            <DropdownMenuTrigger asChild>
+                 <Button variant="ghost" className="w-1/2 rounded-l-none h-11 text-lg font-semibold">
+                    {currentYear}
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width] max-h-60 overflow-y-auto">
+                {years.map(year => (
+                    <DropdownMenuItem key={year} onClick={() => handleYearChange(year)}>
+                        {year}
+                    </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
     </div>
   );
 }
