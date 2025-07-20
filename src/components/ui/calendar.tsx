@@ -55,11 +55,11 @@ function Calendar({
         month: "space-y-4 flex flex-col items-center",
         caption: "hidden", // Hide the default caption
         nav: "hidden", // Hide the default nav buttons
-        table: "border-collapse space-y-1",
-        head_row: "flex w-full",
+        table: "border-collapse space-y-1 w-max",
+        head_row: "flex",
         head_cell:
           "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem]",
-        row: "flex w-full mt-2",
+        row: "flex mt-2",
         cell: "h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
         day: cn(
           buttonVariants({ variant: "ghost" }),
