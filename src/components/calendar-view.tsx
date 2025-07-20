@@ -34,9 +34,10 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
             
             const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[] || [];
             
+            const existingColors = map.get(day)!;
+
             if (eventLabels.length > 0) {
               const colors = eventLabels.map(l => l.color);
-              const existingColors = map.get(day)!;
               colors.forEach(color => {
                   if (!existingColors.includes(color)) {
                       existingColors.push(color);
@@ -45,7 +46,6 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
             } else {
               // Add a default color if there are no labels
               const defaultColor = 'hsl(var(--primary))';
-              const existingColors = map.get(day)!;
               if (!existingColors.includes(defaultColor)) {
                 existingColors.push(defaultColor);
               }
