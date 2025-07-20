@@ -45,11 +45,11 @@ export default function EventItem({ event, labels, onDelete, onEdit, onView }: E
       <Button 
         variant="ghost" 
         size="icon" 
-        className="h-8 w-8"
+        className="h-7 w-7"
         onClick={handleToggleComplete} 
         aria-label={event.isCompleted ? 'Mark as not completed' : 'Mark as completed'}
       >
-        <CheckCircle2 className={cn("h-5 w-5 text-muted-foreground hover:text-primary", event.isCompleted && "text-primary fill-primary-foreground")} />
+        <CheckCircle2 className={cn("h-6 w-6 text-muted-foreground hover:text-primary", event.isCompleted && "text-primary fill-primary-foreground")} />
       </Button>
 
       <div 
