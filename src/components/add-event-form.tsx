@@ -40,7 +40,6 @@ const formSchema = z.object({
   reminderUnit: z.enum(reminderUnits).optional(),
   alarm: z.boolean().default(false),
   isBirthday: z.boolean().default(false),
-  isCompleted: z.boolean().default(false),
   remindBefore: z.boolean().default(false),
 });
 
@@ -183,7 +182,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       reminderUnit: 'minutes',
       alarm: false,
       isBirthday: false,
-      isCompleted: false,
     },
   });
 
@@ -203,7 +201,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
       reminderUnit: 'minutes',
       alarm: false,
       isBirthday: false,
-      isCompleted: false,
     });
   }
 
@@ -224,7 +221,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         reminderUnit: eventToEdit.reminderUnit,
         alarm: eventToEdit.alarm,
         isBirthday: eventToEdit.isBirthday,
-        isCompleted: eventToEdit.isCompleted ?? false,
       });
     } else {
       resetForm();
@@ -281,6 +277,7 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
         date: combinedDateTime.toISOString(),
         reminderValue: remindBeforeValue ? (values.reminderValue || 15) : undefined,
         reminderUnit: remindBeforeValue ? (values.reminderUnit || 'minutes') : undefined,
+        isCompleted: eventToEdit ? eventToEdit.isCompleted : false,
       });
       resetForm();
     });
@@ -655,25 +652,6 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
           </div>
         )}
 
-        <FormField
-          control={form.control}
-          name="isCompleted"
-          render={({ field }) => (
-            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-              <div className="space-y-0.5">
-                <FormLabel className="text-base">Mark as Completed</FormLabel>
-              </div>
-              <FormControl>
-                <Switch
-                  checked={field.value}
-                  onCheckedChange={field.onChange}
-                />
-              </FormControl>
-            </FormItem>
-          )}
-        />
-
-
         <Button type="submit" className="w-full" disabled={isPending}>
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {eventToEdit ? 'Update Event' : 'Add Event'}
@@ -682,3 +660,5 @@ export default function AddEventForm({ onEventSubmit, eventToEdit }: AddEventFor
     </Form>
   );
 }
+
+    
