@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Home, Tags, CalendarDays, Plus, Settings, LogOut, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -55,6 +55,25 @@ export default function MainLayout() {
   const [viewingEvent, setViewingEvent] = useState<Event | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isSearchVisible, setSearchVisible] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node) &&
+        !searchQuery
+      ) {
+        setSearchVisible(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [searchQuery, isSearchVisible]);
+
 
   const handleEditClick = (event: Event) => {
     setViewingEvent(null);
@@ -224,7 +243,7 @@ export default function MainLayout() {
        <header className="flex flex-col gap-4 p-4 pt-8 animate-content-slide-in opacity-0 shrink-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
         <div className="flex items-center justify-between">
           <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-          <div className="flex items-center gap-0 md:gap-2">
+          <div className="flex items-center gap-0 md:gap-2" ref={searchContainerRef}>
               <Button variant="ghost" size="icon" onClick={() => setSearchVisible(!isSearchVisible)}>
                 <Search />
                 <span className="sr-only">Search</span>
