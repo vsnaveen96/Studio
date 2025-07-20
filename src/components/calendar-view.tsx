@@ -25,7 +25,7 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
     const { searchQuery } = useSearch();
 
     const searchFilteredEvents = useMemo(() => {
-        if (!searchQuery) return [];
+        if (!searchQuery) return events;
         return events
             .filter(event => 
                 event.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -35,14 +35,14 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
     }, [events, searchQuery]);
 
     useEffect(() => {
-        if (searchQuery && searchFilteredEvents.length > 0) {
+        if (searchQuery && searchFilteredEvents.length > 0 && events.length > 0) {
             const firstMatchDate = parseISO(searchFilteredEvents[0].date);
             setDate(firstMatchDate);
         } else if (!searchQuery) {
             // Optional: Reset to today's date when search is cleared
             // setDate(new Date()); 
         }
-    }, [searchQuery, searchFilteredEvents]);
+    }, [searchQuery, searchFilteredEvents, events]);
 
     const datesWithEvents = useMemo(() => {
         if (eventsLoading) return new Set<Date>();
@@ -59,10 +59,13 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
 
     const selectedDayEvents = useMemo(() => {
         if (!date || eventsLoading) return [];
-        return events
+        
+        const sourceEvents = searchQuery ? searchFilteredEvents : events;
+        
+        return sourceEvents
             .filter(event => isSameDay(parseISO(event.date), date))
             .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
-    }, [date, events, eventsLoading]);
+    }, [date, events, searchFilteredEvents, searchQuery, eventsLoading]);
 
     return (
         <div className="w-full max-w-md mx-auto py-8 px-4 animate-content-slide-in">
@@ -85,12 +88,12 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                     />
                 </div>
 
-                {date && (selectedDayEvents.length > 0 || eventsLoading) && (
+                {date && (selectedDayEvents.length > 0 || (eventsLoading && searchQuery)) && (
                     <>
                         <Separator />
                         <div>
                              <h2 className="text-xl font-semibold text-muted-foreground mb-2 px-4">
-                                Events on {format(date, 'MMMM do')}
+                                {searchQuery ? `Results on ${format(date, 'MMMM do')}` : `Events on ${format(date, 'MMMM do')}`}
                             </h2>
                             {eventsLoading ? (
                                 <div className="text-center text-muted-foreground py-4 px-4">
@@ -113,7 +116,7 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                     <>
                         <Separator />
                         <div className="text-center text-muted-foreground py-4 px-4">
-                            <p>No events scheduled for this day.</p>
+                            <p>{searchQuery ? "No matching events on this day." : "No events scheduled for this day."}</p>
                         </div>
                     </>
                 )}
