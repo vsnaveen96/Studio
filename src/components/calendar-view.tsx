@@ -9,7 +9,7 @@ import { Separator } from '@/components/ui/separator';
 import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
 import { format, parseISO, isSameDay } from 'date-fns';
-import type { Event } from '@/lib/types';
+import type { Event, Label } from '@/lib/types';
 
 type CalendarViewProps = {
     onEditEvent: (event: Event) => void;
