@@ -11,28 +11,20 @@ import { buttonVariants } from "@/components/ui/button"
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker> & {
   appProps?: {
-    events?: Map<string, string[]>;
+    datesWithEvents?: Set<string>;
   }
 }
 
 function CustomDayContent(props: DayContentProps) {
   const { date } = props;
-  const events = (props.appProps as { events?: Map<string, string[]> })?.events;
-  const dayEvents = events?.get(format(date, 'yyyy-MM-dd'));
+  const datesWithEvents = (props.appProps as { datesWithEvents?: Set<string> })?.datesWithEvents;
+  const hasEvent = datesWithEvents?.has(format(date, 'yyyy-MM-dd'));
 
   return (
     <div className="relative w-full h-full flex items-center justify-center">
       <DayContent {...props} />
-      {dayEvents && dayEvents.length > 0 && (
-        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex space-x-0.5">
-          {dayEvents.slice(0, 4).map((color, i) => (
-            <div
-              key={i}
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: color }}
-            />
-          ))}
-        </div>
+      {hasEvent && (
+        <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 h-0.5 w-1/2 bg-foreground" />
       )}
     </div>
   );
@@ -52,14 +44,14 @@ function Calendar({
       className={cn("p-3 flex justify-center", className)}
       classNames={{
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-        month: "space-y-4 flex flex-col items-center",
+        month: "space-y-4",
         caption: "hidden",
         nav: "hidden",
         table: "w-max border-collapse space-y-1",
-        head_row: "flex",
+        head_row: "flex w-full",
         head_cell:
           "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem]",
-        row: "flex mt-2",
+        row: "flex w-full mt-2",
         cell: "h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
         day: cn(
           buttonVariants({ variant: "ghost" }),

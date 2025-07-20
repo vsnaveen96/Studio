@@ -22,36 +22,16 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
     const { events, loading: eventsLoading } = useEvents();
     const { labels, loading: labelsLoading } = useLabels();
 
-    const eventsByDate = useMemo(() => {
-        const map = new Map<string, string[]>();
-        if (eventsLoading || labelsLoading) return map;
+    const datesWithEvents = useMemo(() => {
+        const dateSet = new Set<string>();
+        if (eventsLoading) return dateSet;
 
         events.forEach(event => {
             const day = format(parseISO(event.date), 'yyyy-MM-dd');
-            if (!map.has(day)) {
-                map.set(day, []);
-            }
-            
-            const eventLabels = event.labelIds?.map(id => labels.find(l => l.id === id)).filter(Boolean) as Label[] || [];
-            
-            const existingColors = map.get(day)!;
-
-            if (eventLabels.length > 0) {
-              const colors = eventLabels.map(l => l.color);
-              colors.forEach(color => {
-                  if (!existingColors.includes(color)) {
-                      existingColors.push(color);
-                  }
-              });
-            } else {
-              const defaultColor = 'hsl(var(--primary))';
-              if (!existingColors.includes(defaultColor)) {
-                existingColors.push(defaultColor);
-              }
-            }
+            dateSet.add(day);
         });
-        return map;
-    }, [events, labels, eventsLoading, labelsLoading]);
+        return dateSet;
+    }, [events, eventsLoading]);
 
     const selectedDayEvents = useMemo(() => {
         if (!date || eventsLoading) return [];
@@ -77,7 +57,7 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                         month={date}
                         onMonthChange={setDate}
                         className="p-0 border rounded-lg"
-                        appProps={{ events: eventsByDate }}
+                        appProps={{ datesWithEvents }}
                     />
                 </div>
 
