@@ -23,14 +23,16 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
     const { labels, loading: labelsLoading } = useLabels();
 
     const datesWithEvents = useMemo(() => {
-        if (eventsLoading) return [];
+        if (eventsLoading) return new Set<Date>();
         
-        const dateSet = new Set<string>();
+        const dateSet = new Set<Date>();
         events.forEach(event => {
-            dateSet.add(format(parseISO(event.date), 'yyyy-MM-dd'));
+            // Use start of day to avoid time zone issues with matching
+            const eventDay = new Date(parseISO(event.date).setHours(0,0,0,0));
+            dateSet.add(eventDay);
         });
         
-        return Array.from(dateSet).map(dateStr => new Date(dateStr + 'T00:00:00'));
+        return dateSet;
     }, [events, eventsLoading]);
 
     const selectedDayEvents = useMemo(() => {
@@ -57,6 +59,7 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                         month={date}
                         onMonthChange={setDate}
                         className="p-0 border rounded-lg"
+                        modifiers={{ hasEvent: Array.from(datesWithEvents) }}
                     />
                 </div>
 
