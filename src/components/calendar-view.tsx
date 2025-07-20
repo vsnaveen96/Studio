@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Calendar } from '@/components/ui/calendar';
 import MonthYearPicker from '@/components/month-year-picker';
 import EventList from '@/components/event-list';
@@ -10,6 +10,7 @@ import { useEvents } from '@/hooks/use-events';
 import { useLabels } from '@/hooks/use-labels';
 import { format, parseISO, isSameDay } from 'date-fns';
 import type { Event, Label } from '@/lib/types';
+import { useSearch } from '@/hooks/use-search';
 
 type CalendarViewProps = {
     onEditEvent: (event: Event) => void;
@@ -21,19 +22,40 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
     const [date, setDate] = useState<Date | undefined>(new Date());
     const { events, loading: eventsLoading } = useEvents();
     const { labels, loading: labelsLoading } = useLabels();
+    const { searchQuery } = useSearch();
+
+    const searchFilteredEvents = useMemo(() => {
+        if (!searchQuery) return [];
+        return events
+            .filter(event => 
+                event.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                event.description?.toLowerCase().includes(searchQuery.toLowerCase())
+            )
+            .sort((a,b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    }, [events, searchQuery]);
+
+    useEffect(() => {
+        if (searchQuery && searchFilteredEvents.length > 0) {
+            const firstMatchDate = parseISO(searchFilteredEvents[0].date);
+            setDate(firstMatchDate);
+        } else if (!searchQuery) {
+            // Optional: Reset to today's date when search is cleared
+            // setDate(new Date()); 
+        }
+    }, [searchQuery, searchFilteredEvents]);
 
     const datesWithEvents = useMemo(() => {
         if (eventsLoading) return new Set<Date>();
         
+        const eventsToDisplay = searchQuery ? searchFilteredEvents : events;
         const dateSet = new Set<Date>();
-        events.forEach(event => {
-            // Use start of day to avoid time zone issues with matching
+        eventsToDisplay.forEach(event => {
             const eventDay = new Date(parseISO(event.date).setHours(0,0,0,0));
             dateSet.add(eventDay);
         });
         
         return dateSet;
-    }, [events, eventsLoading]);
+    }, [events, searchFilteredEvents, searchQuery, eventsLoading]);
 
     const selectedDayEvents = useMemo(() => {
         if (!date || eventsLoading) return [];
