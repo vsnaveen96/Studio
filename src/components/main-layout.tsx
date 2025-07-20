@@ -243,13 +243,47 @@ export default function MainLayout() {
        <header className="p-4 pt-8 animate-content-slide-in opacity-0 shrink-0" style={{ animationFillMode: 'forwards', animationDelay: '0.1s' }}>
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-4xl md:text-5xl font-normal lowercase text-foreground/80 pl-2">schedule</h1>
-          <div className="flex-1 flex justify-start items-center" ref={searchContainerRef}>
-              <div className={cn("flex items-center gap-2", isSearchVisible && "hidden")}>
-                <Button variant="ghost" size="icon" onClick={() => setSearchVisible(true)}>
-                    <Search />
-                    <span className="sr-only">Search</span>
-                </Button>
-              </div>
+          <div className="flex flex-1 justify-end items-center gap-0 md:gap-2" ref={searchContainerRef}>
+              {!isSearchVisible && (
+                <div className="flex items-center gap-0 md:gap-2">
+                    <Button variant="ghost" size="icon" onClick={() => setSearchVisible(true)}>
+                        <Search />
+                        <span className="sr-only">Search</span>
+                    </Button>
+                  <Link href="/labels" onClick={() => setIsNavigating(true)}>
+                    <Button variant="ghost" size="icon">
+                      <Tags />
+                      <span className="sr-only">Labels</span>
+                    </Button>
+                  </Link>
+                  <Link href="/settings" onClick={() => setIsNavigating(true)}>
+                    <Button variant="ghost" size="icon">
+                      <Settings />
+                      <span className="sr-only">Settings</span>
+                    </Button>
+                  </Link>
+                  <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="ghost" size="icon">
+                          <LogOut />
+                          <span className="sr-only">Logout</span>
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            You will be returned to the login page.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                </div>
+              )}
             
               {isSearchVisible && (
                 <div className="relative w-full max-w-sm">
@@ -275,40 +309,6 @@ export default function MainLayout() {
                 </div>
               )}
           </div>
-          <div className="flex items-center gap-0 md:gap-2">
-              <Link href="/labels" onClick={() => setIsNavigating(true)}>
-                <Button variant="ghost" size="icon">
-                  <Tags />
-                  <span className="sr-only">Labels</span>
-                </Button>
-              </Link>
-              <Link href="/settings" onClick={() => setIsNavigating(true)}>
-                <Button variant="ghost" size="icon">
-                  <Settings />
-                  <span className="sr-only">Settings</span>
-                </Button>
-              </Link>
-              <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="ghost" size="icon">
-                      <LogOut />
-                      <span className="sr-only">Logout</span>
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Are you sure you want to logout?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        You will be returned to the login page.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={signOut}>Logout</AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-            </div>
         </div>
       </header>
       <main className="flex flex-1 flex-col overflow-y-auto pb-24">
