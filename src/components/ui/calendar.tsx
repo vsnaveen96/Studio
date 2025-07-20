@@ -2,33 +2,12 @@
 "use client"
 
 import * as React from "react"
-import { DayPicker, DayContent, DayContentProps } from "react-day-picker"
-import { format } from 'date-fns';
+import { DayPicker } from "react-day-picker"
 
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 
-export type CalendarProps = React.ComponentProps<typeof DayPicker> & {
-  appProps?: {
-    datesWithEvents?: Set<string>;
-  }
-}
-
-function CustomDayContent(props: DayContentProps) {
-  const { date } = props;
-  const datesWithEvents = (props.appProps as { datesWithEvents?: Set<string> })?.datesWithEvents;
-  const hasEvent = datesWithEvents?.has(format(date, 'yyyy-MM-dd'));
-
-  return (
-    <div className="relative w-full h-full flex items-center justify-center">
-      <DayContent {...props} />
-      {hasEvent && (
-        <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 h-0.5 w-1/2 bg-foreground" />
-      )}
-    </div>
-  );
-}
-
+export type CalendarProps = React.ComponentProps<typeof DayPicker>
 
 function Calendar({
   className,
@@ -36,21 +15,20 @@ function Calendar({
   showOutsideDays = true,
   ...props
 }: CalendarProps) {
-  const { appProps, ...restProps } = props;
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
       className={cn("p-3 flex justify-center", className)}
       classNames={{
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-        month: "space-y-4 flex flex-col items-center",
+        month: "space-y-4",
         caption: "hidden",
         nav: "hidden",
         table: "w-max border-collapse space-y-1",
-        head_row: "flex",
+        head_row: "flex w-full",
         head_cell:
           "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem]",
-        row: "flex mt-2",
+        row: "flex w-full mt-2",
         cell: "h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
         day: cn(
           buttonVariants({ variant: "ghost" }),
@@ -66,11 +44,7 @@ function Calendar({
         day_hidden: "invisible",
         ...classNames,
       }}
-      components={{
-        DayContent: CustomDayContent,
-      }}
-      appProps={appProps}
-      {...restProps}
+      {...props}
     />
   )
 }

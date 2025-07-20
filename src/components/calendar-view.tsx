@@ -23,14 +23,14 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
     const { labels, loading: labelsLoading } = useLabels();
 
     const datesWithEvents = useMemo(() => {
+        if (eventsLoading) return [];
+        
         const dateSet = new Set<string>();
-        if (eventsLoading) return dateSet;
-
         events.forEach(event => {
-            const day = format(parseISO(event.date), 'yyyy-MM-dd');
-            dateSet.add(day);
+            dateSet.add(format(parseISO(event.date), 'yyyy-MM-dd'));
         });
-        return dateSet;
+        
+        return Array.from(dateSet).map(dateStr => new Date(dateStr + 'T00:00:00'));
     }, [events, eventsLoading]);
 
     const selectedDayEvents = useMemo(() => {
@@ -57,7 +57,13 @@ export default function CalendarView({ onEditEvent, onDeleteEvent, onViewEvent }
                         month={date}
                         onMonthChange={setDate}
                         className="p-0 border rounded-lg"
-                        appProps={{ datesWithEvents }}
+                        modifiers={{ hasEvent: datesWithEvents }}
+                        modifiersStyles={{
+                            hasEvent: { 
+                                borderBottom: '2px solid hsl(var(--foreground))',
+                                borderRadius: '0',
+                            }
+                        }}
                     />
                 </div>
 
