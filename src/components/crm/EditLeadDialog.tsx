@@ -28,7 +28,7 @@ import type { Lead, User, LeadStatus, Project, Group } from "@/types";
 import { LEAD_STATUSES } from "@/types";
 import { SARASWATE_PROJECTS_GROUP_NAME } from "@/lib/mock-data";
 import { CalendarIcon, Loader2 } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, isValid } from "date-fns";
 import { cn } from "@/lib/utils";
 
 interface EditLeadDialogProps {
@@ -56,6 +56,21 @@ const leadSchema = z.object({
 });
 
 type LeadFormData = z.infer<typeof leadSchema>;
+
+const safelyParseDate = (dateInput: string | number | Date | null | undefined): Date | null => {
+    if (!dateInput) return null;
+    if (dateInput instanceof Date) return dateInput;
+    if (typeof dateInput === 'number') return new Date(dateInput);
+    if (typeof dateInput === 'string') {
+        try {
+            const parsed = parseISO(dateInput);
+            if (isValid(parsed)) return parsed;
+        } catch (e) {
+            console.error("Error parsing date string:", dateInput, e);
+        }
+    }
+    return null;
+}
 
 export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUser }: EditLeadDialogProps) {
   const { toast } = useToast();
@@ -92,22 +107,6 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
 
   useEffect(() => {
     if (isOpen && lead) {
-      let processedLastContactDate: Date | null = null;
-      if (lead.lastContactDate) {
-        if (typeof lead.lastContactDate === 'string') {
-          try {
-            processedLastContactDate = parseISO(lead.lastContactDate);
-          } catch (e) {
-            console.error("Error parsing lastContactDate string in EditLeadDialog:", lead.lastContactDate, e);
-            processedLastContactDate = null;
-          }
-        } else if (typeof lead.lastContactDate === 'number') {
-          processedLastContactDate = new Date(lead.lastContactDate);
-        } else if (lead.lastContactDate instanceof Date) {
-          processedLastContactDate = lead.lastContactDate;
-        }
-      }
-
       reset({
         clientName: lead.clientName,
         companyName: lead.companyName || "",
@@ -119,7 +118,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         country: lead.country || "",
         notes: lead.notes || "",
         status: lead.status,
-        lastContactDate: processedLastContactDate,
+        lastContactDate: safelyParseDate(lead.lastContactDate),
       });
     }
   }, [lead, reset, isOpen]);
@@ -186,7 +185,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
 
   const internalHandleDialogClose = () => {
     if (isSubmitting) return;
-    reset({ // Reset form to its initial state or based on current lead if it hasn't changed
+    reset({ 
       clientName: lead?.clientName || "",
       companyName: lead?.companyName || "",
       roleDesignation: lead?.roleDesignation || "",
@@ -197,7 +196,7 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
       country: lead?.country || "",
       notes: lead?.notes || "",
       status: lead?.status || "Lead",
-      lastContactDate: lead?.lastContactDate ? parseISO(lead.lastContactDate) : null,
+      lastContactDate: safelyParseDate(lead?.lastContactDate),
     });
     setSaraswateProjects([]);
     setIsDatePickerOpen(false);
@@ -222,7 +221,6 @@ export function EditLeadDialog({ isOpen, onClose, onLeadUpdated, lead, currentUs
         if (!openStatus) {
             internalHandleDialogClose();
         }
-        // If opening, useEffect with isOpen dependency handles reset
       }}
     >
       <DialogContent 
