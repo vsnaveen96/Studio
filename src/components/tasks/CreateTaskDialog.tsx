@@ -24,6 +24,7 @@ import type { Task, Project, User, ProjectColumn } from "@/types";
 import { CalendarIcon, Loader2, PlusCircle } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/useAuth";
 
 interface CreateTaskDialogProps {
   project: Project;
@@ -33,6 +34,7 @@ interface CreateTaskDialogProps {
 }
 
 export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, currentPhaseId }: CreateTaskDialogProps) {
+  const { currentUser } = useAuth();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -55,8 +57,6 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
       setSelectedColumnId(effectiveInitialColumnId);
       setIsFormDirty(false);
 
-      console.log("[CreateTaskDialog USEEFFECT ON OPEN] currentPhaseId PROP:", currentPhaseId, "Type:", typeof currentPhaseId);
-
       setIsLoadingUsers(true);
       getUsers()
         .then(fetchedUsers => {
@@ -77,7 +77,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
         })
         .finally(() => setIsLoadingUsers(false));
     }
-  }, [open, project, initialColumnId, toast, currentPhaseId]);
+  }, [open, project, initialColumnId, toast]);
 
   const handleInputChange = (setter: React.Dispatch<React.SetStateAction<any>>, value: any) => {
     setter(value);
@@ -102,9 +102,7 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     setIsLoading(true);
 
     const phaseIdToSendToAddTask = currentPhaseId; 
-    console.log("[CreateTaskDialog handleSubmit] Value of currentPhaseId prop at submit time:", currentPhaseId);
-    console.log("[CreateTaskDialog handleSubmit] Value being sent as phaseId to addTask:", phaseIdToSendToAddTask);
-
+    
     try {
       const newTask = await addTask(
         title,
@@ -151,7 +149,6 @@ export function CreateTaskDialog({ project, onTaskCreated, initialColumnId, curr
     }
   };
   
-  console.log("[CreateTaskDialog RENDER START] currentPhaseId PROP RECEIVED:", currentPhaseId);
   const phaseNameForTitle = currentPhaseId && project.phases?.find(p => p.id === currentPhaseId)?.name;
 
   return (
