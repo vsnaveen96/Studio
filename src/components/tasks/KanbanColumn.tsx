@@ -84,6 +84,9 @@ const KanbanColumnComponent: React.FC<KanbanColumnProps> = ({
     const orderIndex = column.order % colors.length;
     return colors[orderIndex] || "border-t-gray-500";
   };
+  
+  const canUserAddTask = canManageColumn || (project.members && currentUser && project.members.includes(currentUser.id));
+
 
   return (
     <Card className={`flex flex-col h-full border-t-4 ${columnColor()} shadow-md`}>
@@ -148,7 +151,7 @@ const KanbanColumnComponent: React.FC<KanbanColumnProps> = ({
         </CardContent>
       </ScrollArea>
       <CardFooter className="p-2 border-t">
-         { (canManageColumn || (project.members && currentUser && project.members.includes(currentUser.id))) &&
+         { canUserAddTask &&
            <CreateTaskDialog
              project={project}
              onTaskCreated={onTaskCreated}
