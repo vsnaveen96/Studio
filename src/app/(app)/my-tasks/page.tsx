@@ -15,7 +15,7 @@ import { isPast, parseISO } from 'date-fns';
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/firebase";
 import { ref as dbRef, onValue, off, query, orderByChild, equalTo, type Unsubscribe } from "firebase/database";
-import { useToast } from "@/hooks/use-toast"; // Added toast import
+import { useToast } from "@/hooks/use-toast";
 
 interface TaskItemProps {
   task: EnrichedTask;
@@ -110,11 +110,12 @@ export default function MyTasksPage() {
   const { currentUser, loading: authLoading } = useAuth();
   const [tasks, setTasks] = useState<EnrichedTask[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [allProjectsData, setAllProjectsData] = useState<Project[] | null>(null); // Initialize to null
+  const [allProjectsData, setAllProjectsData] = useState<Project[] | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
-    // Fetch projects only once when the component mounts or user changes.
+    // Step 1: Fetch all projects data once the user is authenticated.
+    // This is the foundation for enriching task data later.
     if (currentUser && !authLoading) {
       setIsLoading(true);
       getAllProjects()
@@ -124,10 +125,10 @@ export default function MyTasksPage() {
         .catch(error => {
           console.error("Failed to fetch all projects for My Tasks page:", error);
           toast({ title: "Error", description: "Could not load project data for task enrichment.", variant: "destructive" });
-          setAllProjectsData([]); // Set to empty array on error to allow task fetching to proceed
+          setAllProjectsData([]); // On error, set to empty to allow task fetching to proceed.
         });
     } else if (!currentUser && !authLoading) {
-      // Clear data if user logs out
+      // If user logs out, clear all data.
       setTasks([]);
       setAllProjectsData(null);
       setIsLoading(false);
@@ -136,31 +137,30 @@ export default function MyTasksPage() {
 
 
   useEffect(() => {
-    let unsubscribe: Unsubscribe | undefined;
-
-    // Wait until we have the current user and the project data has been fetched (or failed)
-    if (!currentUser || authLoading || allProjectsData === null) {
-      // If user is logged out and auth is done, stop loading.
-      if (!currentUser && !authLoading) {
-        setIsLoading(false);
-      }
-      return; // Exit if we don't have the necessary data yet
+    // Step 2: Set up the real-time task listener.
+    // This effect only runs AFTER allProjectsData has been fetched (it's no longer null).
+    // This solves the race condition.
+    if (allProjectsData === null || !currentUser) {
+      // Do nothing if projects aren't loaded yet or if there's no user.
+      return;
     }
 
-    setIsLoading(true); 
+    setIsLoading(true);
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(currentUser.id));
-    
-    unsubscribe = onValue(tasksQuery, (snapshot) => {
+
+    const unsubscribe = onValue(tasksQuery, (snapshot) => {
       const fetchedTasks: Task[] = [];
       if (snapshot.exists()) {
         snapshot.forEach(childSnapshot => {
           fetchedTasks.push({ id: childSnapshot.key!, ...childSnapshot.val() });
         });
       }
-      
-      const enrichedTasksPromises = fetchedTasks.map(async (task) => {
+
+      // Now we can be certain `allProjectsData` exists for enrichment.
+      const enrichedTasks = fetchedTasks.map((task) => {
         const projectDetails = allProjectsData.find(p => p.id === task.projectId);
-        const assignedUser = currentUser; 
+        // The current user is always the assigned user on this page.
+        const assignedUser = currentUser;
         return {
           ...task,
           projectName: projectDetails?.name,
@@ -169,53 +169,36 @@ export default function MyTasksPage() {
         };
       });
 
-      Promise.all(enrichedTasksPromises)
-        .then(enriched => {
-          const activeTasks = enriched.filter(task => {
-            if (!task.projectColumns) {
-                // If project data is missing, we can't determine status, so we show the task.
-                return true; 
-            }
-            const currentColumn = task.projectColumns.find(col => col.id === task.columnId);
-            // Show the task if its column is not found or if the column name is not 'Completed'.
-            return !currentColumn || currentColumn.name.toLowerCase() !== 'completed';
-          });
-          setTasks(activeTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
-        })
-        .catch(error => {
-          console.error("Error enriching tasks on My Tasks page:", error);
-          toast({ title: "Error", description: "Could not fully process task details.", variant: "destructive" });
-          setTasks([]);
-        })
-        .finally(() => {
-          setIsLoading(false);
-        });
+      // Correctly filter out only the tasks in a "Completed" column.
+      const activeTasks = enrichedTasks.filter(task => {
+        if (!task.projectColumns) {
+            // If for some reason project columns are missing, show the task to be safe.
+            return true;
+        }
+        const currentColumn = task.projectColumns.find(col => col.id === task.columnId);
+        // Show the task if its column is not found OR if the column name is NOT 'Completed'.
+        return !currentColumn || currentColumn.name.toLowerCase() !== 'completed';
+      });
 
-    }, (error: any) => { 
+      setTasks(activeTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+      setIsLoading(false);
+
+    }, (error: any) => {
       console.error("Firebase tasks listener error on My Tasks page:", error);
-      if (error.code === 'PERMISSION_DENIED') {
-        toast({
-          title: "Access Denied",
-          description: "You do not have permission to view your assigned tasks.",
-          variant: "destructive",
-        });
-      } else {
-        toast({
-          title: "Error Fetching Tasks",
-          description: "Could not load your tasks. Please try again later.",
-          variant: "destructive",
-        });
-      }
+      toast({
+        title: "Error Fetching Tasks",
+        description: "Could not load your tasks. Please try again later.",
+        variant: "destructive",
+      });
       setTasks([]);
       setIsLoading(false);
     });
 
     return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      // Cleanup the listener when the component unmounts or dependencies change.
+      unsubscribe();
     };
-  }, [currentUser, authLoading, allProjectsData, toast]);
+  }, [allProjectsData, currentUser, toast]); // This effect now correctly depends on allProjectsData.
 
   if (isLoading || authLoading) {
     return (
