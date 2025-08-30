@@ -6,7 +6,7 @@ import { db, firestoreDB, storage } from '@/lib/firebase';
 import { ref as dbRefRt, get as getRt, set as setRt, update as updateRt, remove as removeRt, push as pushRt, serverTimestamp as serverTimestampRt, query as queryRt, orderByChild as orderByChildRt, equalTo as equalToRt, type Unsubscribe, off, increment } from 'firebase/database';
 import { collection, doc, addDoc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query as queryFs, where, orderBy as orderByFs, serverTimestamp as serverTimestampFs, writeBatch, Timestamp } from 'firebase/firestore'; 
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage"; 
-import { format } from 'date-fns';
+import { format, isPast, parseISO, startOfDay, isSameDay, addDays } from 'date-fns';
 import { docCategoriesConfig } from '@/config/documentCategories';
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -39,18 +39,27 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSetting[] = [
   { type: 'lead_comment_mention', label: 'Lead Comment Mentions', allowedRoles: [...ALL_AVAILABLE_ROLES] },
 ];
 
+const hasNotificationBeenSentToday = async (userId: string, notificationKey: string): Promise<boolean> => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const logRef = dbRefRt(db, `user_notifications_log/${userId}/${notificationKey}/${today}`);
+    const snapshot = await getRt(logRef);
+    return snapshot.exists();
+};
+
+const recordNotificationSent = async (userId: string, notificationKey: string): Promise<void> => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const logRef = dbRefRt(db, `user_notifications_log/${userId}/${notificationKey}/${today}`);
+    await setRt(logRef, true);
+};
+
 
 // --- Notification Helper ---
 export const sendUserNotification = async (
   userId: string, 
   notificationPayload: Omit<UserNotification, 'id' | 'timestamp' | 'isRead'>
 ): Promise<void> => {
-  if (!userId) {
-    // console.warn("[sendUserNotification] Attempted to send notification to undefined userId for payload:", notificationPayload);
-    return;
-  }
+  if (!userId) return;
 
-  // Mentions should always be sent, bypassing role checks.
   const isMention = notificationPayload.type === 'task_comment_mention' || notificationPayload.type === 'lead_comment_mention';
 
   if (!isMention) {
@@ -58,10 +67,8 @@ export const sendUserNotification = async (
       const siteSettingsSnapshot = await getRt(dbRefRt(db, 'site_settings'));
       const userSnapshot = await getRt(dbRefRt(db, `users/${userId}`));
       
-      if (!userSnapshot.exists()) {
-        // console.warn(`[sendUserNotification] User ${userId} not found. Cannot check notification preferences.`);
-        return; 
-      }
+      if (!userSnapshot.exists()) return; 
+      
       const userToNotify = userSnapshot.val() as User;
       const userRoles = new Set(userToNotify.roles || []);
       if (userToNotify.email === CEO_EMAIL) userRoles.add('CEO');
@@ -85,26 +92,26 @@ export const sendUserNotification = async (
         s => s.type === notificationPayload.type
       );
 
-      if (!notificationTypeSetting || !notificationTypeSetting.allowedRoles || notificationTypeSetting.allowedRoles.length === 0) {
-        // console.log(`[sendUserNotification] No valid setting found for type "${notificationPayload.type}". Notification not sent.`);
-        return;
-      }
+      if (!notificationTypeSetting || !notificationTypeSetting.allowedRoles || notificationTypeSetting.allowedRoles.length === 0) return;
       
       const canReceive = Array.from(userRoles).some(role => notificationTypeSetting.allowedRoles!.includes(role as UserRole));
 
-      if (!canReceive) {
-        // console.log(`[sendUserNotification] User ${userId} with roles [${Array.from(userRoles).join(', ')}] is not allowed to receive "${notificationPayload.type}". Notification blocked.`);
-        return;
-      }
+      if (!canReceive) return;
 
     } catch (error) {
       console.error(`[sendUserNotification] Error checking preferences for user ${userId}, type ${notificationPayload.type}:`, error);
-      // Fail safely by not sending the notification if preferences can't be checked.
       return;
     }
   }
 
-  // If the logic passes (or it's a mention), proceed to send the notification.
+  // --- Persistent Send Check for Time-based Notifications ---
+  if ((notificationPayload.type === 'task_overdue' || notificationPayload.type === 'task_due_soon') && notificationPayload.entityId) {
+      const notificationKey = `${notificationPayload.type}_${notificationPayload.entityId}`;
+      const alreadySent = await hasNotificationBeenSentToday(userId, notificationKey);
+      if (alreadySent) return;
+      await recordNotificationSent(userId, notificationKey);
+  }
+
   try {
     const userNotificationsRef = dbRefRt(db, `user_notifications/${userId}`);
     const newNotificationRef = pushRt(userNotificationsRef);

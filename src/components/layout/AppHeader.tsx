@@ -48,8 +48,8 @@ import {
   getAllProjects, 
   getTasksByProjectId,
   getLeads,
-  getTaskComments, // Added
-  getLeadComments, // Added
+  getTaskComments, 
+  getLeadComments, 
   getUsers,
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
@@ -340,13 +340,6 @@ export function AppHeader() {
    useEffect(() => {
     if (!currentUser || loadingSettings || siteSettings === null) return;
     
-    const todayString = new Date().toDateString();
-    const overdueCheckKey = `overdueCheckPerformed_${currentUser.id}_${todayString}`;
-
-    if (sessionStorage.getItem(overdueCheckKey)) {
-      return;
-    }
-
     Promise.all([getTasksByUserId(currentUser.id), getAllProjects()])
       .then(([tasks, projects]) => {
         const today = startOfDay(new Date());
@@ -361,48 +354,37 @@ export function AppHeader() {
           if (task.dueDate && task.columnId !== completedColumnId) {
             try {
               const taskDueDate = startOfDay(parseISO(task.dueDate));
+              // Check for Overdue
               if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
-                const overdueTaskNotifKey = `overdueNotifSent_${task.id}_${todayString}`;
-                if (!sessionStorage.getItem(overdueTaskNotifKey)) {
-                  // The sendUserNotification function will now handle all permission checks internally.
-                  sendUserNotification(currentUser.id, {
-                    type: 'task_overdue',
-                    title: "Task Overdue",
-                    messageSnippet: `Task '${task.title}' in project '${projectForTask.name || 'Unknown Project'}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
+                sendUserNotification(currentUser.id, {
+                  type: 'task_overdue',
+                  title: "Task Overdue",
+                  messageSnippet: `Task '${task.title}' in project '${projectForTask.name || 'Unknown Project'}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
+                  entityId: task.id,
+                  entityName: task.title,
+                  navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
+                }).catch(console.error);
+              }
+              // Check for Due Soon
+              const twoDaysFromNow = startOfDay(addDays(today, 2));
+              if (isSameDay(taskDueDate, twoDaysFromNow)) {
+                 sendUserNotification(currentUser.id, {
+                    type: 'task_due_soon',
+                    title: "Task Due Soon",
+                    messageSnippet: `Task '${task.title}' in project '${projectForTask.name || 'Unknown Project'}' is due in 2 days (${new Date(task.dueDate!).toLocaleDateString()}).`,
                     entityId: task.id,
                     entityName: task.title,
                     navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
                   }).catch(console.error);
-                  sessionStorage.setItem(overdueTaskNotifKey, 'true');
-                }
               }
-
-              const twoDaysFromNow = startOfDay(addDays(today, 2));
-              if (isSameDay(taskDueDate, twoDaysFromNow)) {
-                const dueSoonTaskNotifKey = `dueSoonNotifSent_${task.id}_${todayString}`;
-                 if (!sessionStorage.getItem(dueSoonTaskNotifKey)) {
-                   // The sendUserNotification function will now handle all permission checks internally.
-                   sendUserNotification(currentUser.id, {
-                      type: 'task_due_soon',
-                      title: "Task Due Soon",
-                      messageSnippet: `Task '${task.title}' in project '${projectForTask.name || 'Unknown Project'}' is due in 2 days (${new Date(task.dueDate!).toLocaleDateString()}).`,
-                      entityId: task.id,
-                      entityName: task.title,
-                      navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
-                    }).catch(console.error);
-                   sessionStorage.setItem(dueSoonTaskNotifKey, 'true');
-                 }
-              }
-
             } catch(dateError) {
               console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
             }
           }
         });
-        sessionStorage.setItem(overdueCheckKey, 'true');
       })
       .catch(error => {
-        console.error("Error fetching data for overdue check:", error);
+        console.error("Error fetching data for time-based notification checks:", error);
       });
   }, [currentUser, siteSettings, loadingSettings]);
 
@@ -838,7 +820,7 @@ export function AppHeader() {
               <Button variant="ghost" size="icon" className="relative h-9 w-9">
                 <Bell className="h-5 w-5" />
                 {unreadCount > 0 && (
-                  <Badge variant="default" className="absolute -top-1 -right-1 h-4 w-4 min-w-min p-0 flex items-center justify-center text-xs rounded-full">
+                  <Badge variant="default" className="absolute -top-1 -right-1 h-4 w-4 min-w-min p-0 flex items-center justify-center text-xs rounded-full text-white">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </Badge>
                 )}
