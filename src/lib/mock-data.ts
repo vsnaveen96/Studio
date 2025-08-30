@@ -86,7 +86,7 @@ export const sendUserNotification = async (
       );
 
       if (!notificationTypeSetting || !notificationTypeSetting.allowedRoles || notificationTypeSetting.allowedRoles.length === 0) {
-        console.warn(`[sendUserNotification] No valid setting found for type "${notificationPayload.type}". Notification not sent.`);
+        // console.log(`[sendUserNotification] No valid setting found for type "${notificationPayload.type}". Notification not sent.`);
         return;
       }
       
@@ -1296,4 +1296,3 @@ export const getCgoYearlyProgress = async (financialYearId: string, cgoUserId: s
 };
 
     
-
