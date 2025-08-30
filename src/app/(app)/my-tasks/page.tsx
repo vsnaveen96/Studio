@@ -172,12 +172,13 @@ export default function MyTasksPage() {
       Promise.all(enrichedTasksPromises)
         .then(enriched => {
           const activeTasks = enriched.filter(task => {
-            // If project data is missing for a task, we cannot determine its status, so we include it by default.
-            if (!task.columnId || !task.projectColumns) return true; 
+            if (!task.projectColumns) {
+                // If project data is missing, we can't determine status, so we show the task.
+                return true; 
+            }
             const currentColumn = task.projectColumns.find(col => col.id === task.columnId);
-            // If column is not found (e.g., project data mismatch), include the task.
-            if (!currentColumn) return true;
-            return currentColumn.name.toLowerCase() !== 'completed';
+            // Show the task if its column is not found or if the column name is not 'Completed'.
+            return !currentColumn || currentColumn.name.toLowerCase() !== 'completed';
           });
           setTasks(activeTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
         })
