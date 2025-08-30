@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ import { SearchResultsDialog } from "@/components/search/SearchResultsDialog";
 import {
   dismissUserNotification,
   markUserNotificationAsRead,
+  markAllUserNotificationsAsRead,
   dismissAllUserNotifications,
   dismissCeoNewUserRegistrationNotification,
   dismissAllCeoNewUserRegistrationNotifications,
@@ -50,7 +52,7 @@ import {
   getLeadComments, // Added
   getUsers,
 } from "@/lib/mock-data";
-import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { useSiteSettings } from "@/hooks/useSiteSettings";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -335,16 +337,9 @@ export function AppHeader() {
 
   }, [ceoNewUserRegNotifications, userSpecificNotifications, isCEO, siteSettings, loadingSettings]);
 
-  useEffect(() => {
+   useEffect(() => {
     if (!currentUser || loadingSettings || siteSettings === null) return;
-
-    const taskOverdueSetting = siteSettings.notificationSettings?.find(s => s.type === 'task_overdue');
-    const canReceiveOverdue = taskOverdueSetting?.allowedRoles.some(role => currentUser.roles?.includes(role as UserRole));
-
-    if (!canReceiveOverdue) {
-      return;
-    }
-
+    
     const todayString = new Date().toDateString();
     const overdueCheckKey = `overdueCheckPerformed_${currentUser.id}_${todayString}`;
 
@@ -355,7 +350,7 @@ export function AppHeader() {
     Promise.all([getTasksByUserId(currentUser.id), getAllProjects()])
       .then(([tasks, projects]) => {
         const today = startOfDay(new Date());
-
+        
         tasks.forEach(task => {
           const projectForTask = projects.find(p => p.id === task.projectId);
           if (!projectForTask || !projectForTask.columns) return;
@@ -369,6 +364,7 @@ export function AppHeader() {
               if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
                 const overdueTaskNotifKey = `overdueNotifSent_${task.id}_${todayString}`;
                 if (!sessionStorage.getItem(overdueTaskNotifKey)) {
+                  // The sendUserNotification function will now handle all permission checks internally.
                   sendUserNotification(currentUser.id, {
                     type: 'task_overdue',
                     title: "Task Overdue",
@@ -380,6 +376,24 @@ export function AppHeader() {
                   sessionStorage.setItem(overdueTaskNotifKey, 'true');
                 }
               }
+
+              const twoDaysFromNow = startOfDay(addDays(today, 2));
+              if (isSameDay(taskDueDate, twoDaysFromNow)) {
+                const dueSoonTaskNotifKey = `dueSoonNotifSent_${task.id}_${todayString}`;
+                 if (!sessionStorage.getItem(dueSoonTaskNotifKey)) {
+                   // The sendUserNotification function will now handle all permission checks internally.
+                   sendUserNotification(currentUser.id, {
+                      type: 'task_due_soon',
+                      title: "Task Due Soon",
+                      messageSnippet: `Task '${task.title}' in project '${projectForTask.name || 'Unknown Project'}' is due in 2 days (${new Date(task.dueDate!).toLocaleDateString()}).`,
+                      entityId: task.id,
+                      entityName: task.title,
+                      navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
+                    }).catch(console.error);
+                   sessionStorage.setItem(dueSoonTaskNotifKey, 'true');
+                 }
+              }
+
             } catch(dateError) {
               console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
             }
@@ -390,7 +404,7 @@ export function AppHeader() {
       .catch(error => {
         console.error("Error fetching data for overdue check:", error);
       });
-  }, [currentUser, siteSettings, loadingSettings, toast]);
+  }, [currentUser, siteSettings, loadingSettings]);
 
 
   const handleDismissCeoNewUserReg = async (notificationIdOrUserId: string) => {
@@ -419,6 +433,16 @@ export function AppHeader() {
       await markUserNotificationAsRead(currentUser.id, notification.id);
     } catch (error) {
       toast({ title: "Error", description: "Could not mark as read.", variant: "destructive"});
+    }
+  };
+  
+  const handleMarkAllAsRead = async () => {
+    if (!currentUser) return;
+    try {
+      await markAllUserNotificationsAsRead(currentUser.id);
+      toast({ title: "All Marked as Read" });
+    } catch (error) {
+      toast({ title: "Error", description: "Could not mark all as read.", variant: "destructive" });
     }
   };
 
@@ -450,7 +474,7 @@ export function AppHeader() {
   const handleViewNotification = (notification: AppUserNotification) => {
     if (notification.type !== 'new_user_registration') {
       if (!notification.isRead && currentUser ) {
-        handleMarkUserNotificationRead(notification);
+        handleMarkUserNotificationAsRead(notification);
       }
     }
     setViewingNotification(notification);
@@ -921,12 +945,20 @@ export function AppHeader() {
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
                   <div className="p-1 flex flex-col gap-1">
+                    {userSpecificNotifications.some(n => !n.isRead) && (
+                       <DropdownMenuItem
+                          onClick={handleMarkAllAsRead}
+                          className="focus:bg-accent/80 justify-center text-xs"
+                        >
+                           <CheckCircle2 className="mr-2 h-4 w-4" /> Mark all as read
+                        </DropdownMenuItem>
+                    )}
                     {isCEO && ceoNewUserRegNotifications.length > 0 && (
                         <DropdownMenuItem
                           onClick={handleDismissAllCeoNewUserReg}
                           className="text-destructive focus:text-destructive focus:bg-destructive/10 justify-center text-xs"
                         >
-                           All Clear
+                           Clear All New User Alerts
                         </DropdownMenuItem>
                     )}
                     {userSpecificNotifications.length > 0 && (

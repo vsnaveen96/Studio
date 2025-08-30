@@ -50,44 +50,61 @@ export const sendUserNotification = async (
     return;
   }
 
-  if (notificationPayload.type !== 'task_comment_mention' && notificationPayload.type !== 'lead_comment_mention') {
+  // Mentions should always be sent, bypassing role checks.
+  const isMention = notificationPayload.type === 'task_comment_mention' || notificationPayload.type === 'lead_comment_mention';
+
+  if (!isMention) {
     try {
       const siteSettingsSnapshot = await getRt(dbRefRt(db, 'site_settings'));
       const userSnapshot = await getRt(dbRefRt(db, `users/${userId}`));
+      
+      if (!userSnapshot.exists()) {
+        console.warn(`[sendUserNotification] User ${userId} not found. Cannot check notification preferences.`);
+        return; 
+      }
+      const userToNotify = userSnapshot.val() as User;
+      const userRoles = new Set(userToNotify.roles || []);
+      if (userToNotify.email === CEO_EMAIL) userRoles.add('CEO');
 
       let currentSiteSettings: SiteSettings;
       if (siteSettingsSnapshot.exists()) {
-        currentSiteSettings = siteSettingsSnapshot.val() as SiteSettings;
+        const data = siteSettingsSnapshot.val() as SiteSettings;
+        const mergedNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.map(defaultSetting => {
+            const savedSetting = data.notificationSettings?.find(s => s.type === defaultSetting.type);
+            return savedSetting 
+                ? { ...defaultSetting, ...savedSetting, allowedRoles: savedSetting.allowedRoles || defaultSetting.allowedRoles || [] }
+                : { ...defaultSetting, allowedRoles: defaultSetting.allowedRoles || [] };
+        });
+        currentSiteSettings = { ...data, notificationSettings: mergedNotificationSettings };
       } else {
-        currentSiteSettings = {
-          notificationSettings: DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}))
-        };
+        currentSiteSettings = { notificationSettings: DEFAULT_NOTIFICATION_SETTINGS };
       }
-
-      if (!userSnapshot.exists()) {
-        return;
-      }
-
-      const userToNotify = userSnapshot.val() as User;
-      const userRoles = userToNotify.roles || [];
-      const effectiveNotificationSettings = currentSiteSettings?.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS.map(s => ({...s, allowedRoles: s.allowedRoles || []}));
+      
+      const effectiveNotificationSettings = currentSiteSettings.notificationSettings || [];
       const notificationTypeSetting = effectiveNotificationSettings.find(
         s => s.type === notificationPayload.type
       );
 
-      if (!notificationTypeSetting) return;
-      if (notificationTypeSetting.allowedRoles && notificationTypeSetting.allowedRoles.length > 0) {
-        const canReceive = userRoles.some(role => (notificationTypeSetting.allowedRoles || []).includes(role as UserRole));
-        if (!canReceive) return;
-      } else {
+      if (!notificationTypeSetting || !notificationTypeSetting.allowedRoles || notificationTypeSetting.allowedRoles.length === 0) {
+        console.warn(`[sendUserNotification] No valid setting found for type "${notificationPayload.type}". Notification not sent.`);
         return;
       }
+      
+      const canReceive = Array.from(userRoles).some(role => notificationTypeSetting.allowedRoles!.includes(role as UserRole));
+
+      if (!canReceive) {
+        // console.log(`[sendUserNotification] User ${userId} with roles [${Array.from(userRoles).join(', ')}] is not allowed to receive "${notificationPayload.type}". Notification blocked.`);
+        return;
+      }
+
     } catch (error) {
       console.error(`[sendUserNotification] Error checking preferences for user ${userId}, type ${notificationPayload.type}:`, error);
+      // Fail safely by not sending the notification if preferences can't be checked.
       return;
     }
   }
 
+  // If the logic passes (or it's a mention), proceed to send the notification.
   try {
     const userNotificationsRef = dbRefRt(db, `user_notifications/${userId}`);
     const newNotificationRef = pushRt(userNotificationsRef);
@@ -215,7 +232,6 @@ export const deleteUser = async (adminUser: User, targetUserId: string): Promise
         });
     }
     updates[`/users/${targetUserId}`] = null;
-    updates[`/attendance/${targetUserId}`] = null;
     updates[`/user_notifications/${targetUserId}`] = null;
     await updateRt(dbRefRt(db), updates);
     return true;
@@ -924,6 +940,27 @@ export const markUserNotificationAsRead = async (userId: string, notificationId:
   catch (error: any) { console.error(`Error marking notification ${notificationId} as read for user ${userId}:`, error); }
 };
 
+export const markAllUserNotificationsAsRead = async (userId: string): Promise<void> => {
+    const userNotificationsRef = dbRefRt(db, `user_notifications/${userId}`);
+    try {
+        const snapshot = await getRt(userNotificationsRef);
+        if (snapshot.exists()) {
+            const updates: Record<string, any> = {};
+            snapshot.forEach(childSnapshot => {
+                if (!childSnapshot.val().isRead) {
+                    updates[`/${childSnapshot.key}/isRead`] = true;
+                }
+            });
+            if (Object.keys(updates).length > 0) {
+                await updateRt(userNotificationsRef, updates);
+            }
+        }
+    } catch (error: any) {
+        console.error(`Error marking all notifications as read for user ${userId}:`, error);
+        throw error; // Re-throw to be handled by the caller
+    }
+};
+
 export const dismissUserNotification = async (userId: string, notificationId: string): Promise<void> => {
   const notificationRef = dbRefRt(db, `user_notifications/${userId}/${notificationId}`);
   try { await removeRt(notificationRef); } 
@@ -1259,3 +1296,4 @@ export const getCgoYearlyProgress = async (financialYearId: string, cgoUserId: s
 };
 
     
+
