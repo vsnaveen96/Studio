@@ -66,16 +66,6 @@
       ".write": "auth != null && root.child('users').child(auth.uid).child('email').val() === 'ceo@saraswate.com'"
     },
 
-    "attendance": {
-      "$userId": {
-        "$date": {
-          "logs": {
-            ".indexOn": "timestamp"
-          }
-        }
-      }
-    },
-
     "cgo_targets": {
       // Typically read by specific financialYearId, so complex indexing might not be needed
       // unless you plan to query across multiple targets.

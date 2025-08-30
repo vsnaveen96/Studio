@@ -195,12 +195,6 @@ export interface SiteSettings {
   globalNotificationToneFileName?: string | null;
 }
 
-export interface AttendanceLog {
-  id: string; 
-  timestamp: number; 
-  type: 'login' | 'logout';
-}
-
 export interface CgoYearlyTarget {
   id: string; 
   amount: number;

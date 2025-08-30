@@ -48,7 +48,6 @@ import {
   getLeads,
   getTaskComments, // Added
   getLeadComments, // Added
-  recordLogout,
   getUsers,
 } from "@/lib/mock-data";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
@@ -89,9 +88,6 @@ function UserNav() {
   const { toast } = useToast();
 
   const handleLogoutClick = async () => {
-    if (currentUser) {
-      await recordLogout(currentUser.id);
-    }
     try {
       await signOut(auth);
       router.push("/login");
@@ -984,5 +980,6 @@ export function AppHeader() {
     </>
   );
 }
+
 
 

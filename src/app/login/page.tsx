@@ -7,7 +7,6 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "fire
 import { auth, db } from "@/lib/firebase";
 import { ref as dbRef, set, serverTimestamp } from "firebase/database"; 
 import type { User as AppUser } from "@/types";
-import { recordLogin } from "@/lib/mock-data"; // Import recordLogin
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -128,8 +127,7 @@ export default function LoginPage() {
         setActiveTab("login"); 
 
       } else { // Login
-        const userCredential = await signInWithEmailAndPassword(auth, email, password);
-        await recordLogin(userCredential.user.uid); // Record login
+        await signInWithEmailAndPassword(auth, email, password);
         router.push("/my-tasks"); 
       }
     } catch (error: any) {

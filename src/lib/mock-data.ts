@@ -1,6 +1,6 @@
 
 
-import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment, ProjectDocument, SiteSettings, NotificationSetting, UserNotificationType, UserRole, AttendanceLog, ProjectPhase, CgoYearlyTarget, CgoYearlyProgress } from '@/types';
+import type { User, Group, Project, Task, ProjectColumn, Announcement, UserNotification, GroupMemberAccess, TaskComment, Lead, LeadStatus, LeadComment, ProjectDocument, SiteSettings, NotificationSetting, UserNotificationType, UserRole, ProjectPhase, CgoYearlyTarget, CgoYearlyProgress } from '@/types';
 import { ALL_AVAILABLE_ROLES, PROJECT_PHASE_STATUSES } from '@/types'; 
 import { db, firestoreDB, storage } from '@/lib/firebase'; 
 import { ref as dbRefRt, get as getRt, set as setRt, update as updateRt, remove as removeRt, push as pushRt, serverTimestamp as serverTimestampRt, query as queryRt, orderByChild as orderByChildRt, equalTo as equalToRt, type Unsubscribe, off, increment } from 'firebase/database';
@@ -1219,37 +1219,6 @@ export const updateSiteSettings = async (adminUser: User, newSettings: Partial<S
     if (Object.keys(updates).length > 0) await updateRt(dbRefRt(db, 'site_settings'), updates);
   } catch (error: any) {
     throw error;
-  }
-};
-
-// --- Attendance ---
-export const recordLogin = async (userId: string): Promise<void> => {
-  const today = format(new Date(), 'yyyy-MM-dd');
-  const logPath = `attendance/${userId}/${today}/logs`;
-  const newLogRef = pushRt(dbRefRt(db, logPath));
-  try { await setRt(newLogRef, { timestamp: serverTimestampRt(), type: 'login' }); } 
-  catch (error) { console.error(`Error recording login for user ${userId}:`, error); }
-};
-
-export const recordLogout = async (userId: string): Promise<void> => {
-  const today = format(new Date(), 'yyyy-MM-dd');
-  const logPath = `attendance/${userId}/${today}/logs`;
-  const newLogRef = pushRt(dbRefRt(db, logPath));
-  try { await setRt(newLogRef, { timestamp: serverTimestampRt(), type: 'logout' }); } 
-  catch (error) { console.error(`Error recording logout for user ${userId}:`, error); }
-};
-
-export const getAttendanceLogsForUserAndDate = async (userId: string, date: string): Promise<AttendanceLog[]> => {
-  const logPath = `attendance/${userId}/${date}/logs`;
-  try {
-    const snapshot = await getRt(queryRt(dbRefRt(db, logPath), orderByChildRt('timestamp')));
-    if (snapshot.exists()) {
-      const logsData = snapshot.val();
-      return Object.keys(logsData).map(key => ({ id: key, ...logsData[key] } as AttendanceLog));
-    }
-    return [];
-  } catch (error: any) {
-    return [];
   }
 };
 
