@@ -110,30 +110,27 @@ export default function MyTasksPage() {
   const { currentUser, loading: authLoading } = useAuth();
   const [tasks, setTasks] = useState<EnrichedTask[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [allProjectsData, setAllProjectsData] = useState<Project[]>([]);
-  const { toast } = useToast(); // Added toast hook
+  const [allProjectsData, setAllProjectsData] = useState<Project[] | null>(null); // Initialize to null
+  const { toast } = useToast();
 
   useEffect(() => {
+    // Fetch projects only once when the component mounts or user changes.
     if (currentUser && !authLoading) {
-      setIsLoading(true); 
+      setIsLoading(true);
       getAllProjects()
         .then(projects => {
           setAllProjectsData(projects);
         })
         .catch(error => {
           console.error("Failed to fetch all projects for My Tasks page:", error);
-          setAllProjectsData([]); 
           toast({ title: "Error", description: "Could not load project data for task enrichment.", variant: "destructive" });
-        })
-        .finally(() => {
-           // Don't set isLoading to false here yet, wait for tasks listener or if no projects.
-           // If allProjectsData becomes empty due to an error, the task listener effect might not run optimally.
-           // If allProjectsData is empty, and user is loaded, task listener below will set loading.
+          setAllProjectsData([]); // Set to empty array on error to allow task fetching to proceed
         });
     } else if (!currentUser && !authLoading) {
-        setTasks([]);
-        setAllProjectsData([]);
-        setIsLoading(false);
+      // Clear data if user logs out
+      setTasks([]);
+      setAllProjectsData(null);
+      setIsLoading(false);
     }
   }, [currentUser, authLoading, toast]);
 
@@ -141,21 +138,14 @@ export default function MyTasksPage() {
   useEffect(() => {
     let unsubscribe: Unsubscribe | undefined;
 
-    if (!currentUser || authLoading ) {
-      if (!currentUser && !authLoading) { // Explicitly handle user not logged in & auth not loading
-        setTasks([]);
+    // Wait until we have the current user and the project data has been fetched (or failed)
+    if (!currentUser || authLoading || allProjectsData === null) {
+      // If user is logged out and auth is done, stop loading.
+      if (!currentUser && !authLoading) {
         setIsLoading(false);
       }
-      return;
+      return; // Exit if we don't have the necessary data yet
     }
-    
-    // Only proceed if we have project data or if it's not needed (though it is for filtering completed)
-    if (allProjectsData.length === 0 && isLoading) { // Still waiting for projects from the other effect
-        // Do nothing here, let the other effect finish or error out.
-        // If allProjectsData is empty and not loading, it means projects failed to load or there are none.
-        // The tasks listener will still try, and might show tasks without full project context (e.g. cannot filter 'Completed')
-    }
-
 
     setIsLoading(true); 
     const tasksQuery = query(dbRef(db, 'tasks'), orderByChild('assignedTo'), equalTo(currentUser.id));
@@ -167,7 +157,7 @@ export default function MyTasksPage() {
           fetchedTasks.push({ id: childSnapshot.key!, ...childSnapshot.val() });
         });
       }
-
+      
       const enrichedTasksPromises = fetchedTasks.map(async (task) => {
         const projectDetails = allProjectsData.find(p => p.id === task.projectId);
         const assignedUser = currentUser; 
@@ -182,9 +172,12 @@ export default function MyTasksPage() {
       Promise.all(enrichedTasksPromises)
         .then(enriched => {
           const activeTasks = enriched.filter(task => {
+            // If project data is missing for a task, we cannot determine its status, so we include it by default.
             if (!task.columnId || !task.projectColumns) return true; 
             const currentColumn = task.projectColumns.find(col => col.id === task.columnId);
-            return currentColumn?.name.toLowerCase() !== 'completed';
+            // If column is not found (e.g., project data mismatch), include the task.
+            if (!currentColumn) return true;
+            return currentColumn.name.toLowerCase() !== 'completed';
           });
           setTasks(activeTasks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
         })
@@ -197,7 +190,7 @@ export default function MyTasksPage() {
           setIsLoading(false);
         });
 
-    }, (error: any) => { // Error callback for the tasks listener
+    }, (error: any) => { 
       console.error("Firebase tasks listener error on My Tasks page:", error);
       if (error.code === 'PERMISSION_DENIED') {
         toast({
@@ -221,7 +214,7 @@ export default function MyTasksPage() {
         unsubscribe();
       }
     };
-  }, [currentUser, authLoading, allProjectsData, toast]); // Ensure toast is a dependency
+  }, [currentUser, authLoading, allProjectsData, toast]);
 
   if (isLoading || authLoading) {
     return (
@@ -266,4 +259,3 @@ export default function MyTasksPage() {
     </div>
   );
 }
-
