@@ -46,7 +46,7 @@ export const sendUserNotification = async (
   notificationPayload: Omit<UserNotification, 'id' | 'timestamp' | 'isRead'>
 ): Promise<void> => {
   if (!userId) {
-    console.warn("[sendUserNotification] Attempted to send notification to undefined userId for payload:", notificationPayload);
+    // console.warn("[sendUserNotification] Attempted to send notification to undefined userId for payload:", notificationPayload);
     return;
   }
 
@@ -59,7 +59,7 @@ export const sendUserNotification = async (
       const userSnapshot = await getRt(dbRefRt(db, `users/${userId}`));
       
       if (!userSnapshot.exists()) {
-        console.warn(`[sendUserNotification] User ${userId} not found. Cannot check notification preferences.`);
+        // console.warn(`[sendUserNotification] User ${userId} not found. Cannot check notification preferences.`);
         return; 
       }
       const userToNotify = userSnapshot.val() as User;
