@@ -6,7 +6,7 @@ import { db, firestoreDB, storage } from '@/lib/firebase';
 import { ref as dbRefRt, get as getRt, set as setRt, update as updateRt, remove as removeRt, push as pushRt, serverTimestamp as serverTimestampRt, query as queryRt, orderByChild as orderByChildRt, equalTo as equalToRt, type Unsubscribe, off, increment } from 'firebase/database';
 import { collection, doc, addDoc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query as queryFs, where, orderBy as orderByFs, serverTimestamp as serverTimestampFs, writeBatch, Timestamp } from 'firebase/firestore'; 
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage"; 
-import { format, isPast, parseISO, startOfDay, isSameDay, addDays } from 'date-fns';
+import { format } from 'date-fns';
 import { docCategoriesConfig } from '@/config/documentCategories';
 
 const CEO_EMAIL = "ceo@saraswate.com";
@@ -55,21 +55,20 @@ const recordNotificationSent = async (userId: string, notificationKey: string): 
 
 // --- Notification Helper ---
 export const sendUserNotification = async (
-  userId: string, 
+  userToNotify: User, 
   notificationPayload: Omit<UserNotification, 'id' | 'timestamp' | 'isRead'>
 ): Promise<void> => {
-  if (!userId) return;
+  if (!userToNotify || !userToNotify.id) return;
+  const userId = userToNotify.id;
 
+  const isTimeBased = notificationPayload.type === 'task_overdue' || notificationPayload.type === 'task_due_soon';
   const isMention = notificationPayload.type === 'task_comment_mention' || notificationPayload.type === 'lead_comment_mention';
 
+  // --- Permission Check ---
+  // Mentions bypass role checks as they are direct communications.
   if (!isMention) {
     try {
       const siteSettingsSnapshot = await getRt(dbRefRt(db, 'site_settings'));
-      const userSnapshot = await getRt(dbRefRt(db, `users/${userId}`));
-      
-      if (!userSnapshot.exists()) return; 
-      
-      const userToNotify = userSnapshot.val() as User;
       const userRoles = new Set(userToNotify.roles || []);
       if (userToNotify.email === CEO_EMAIL) userRoles.add('CEO');
 
@@ -87,31 +86,30 @@ export const sendUserNotification = async (
         currentSiteSettings = { notificationSettings: DEFAULT_NOTIFICATION_SETTINGS };
       }
       
-      const effectiveNotificationSettings = currentSiteSettings.notificationSettings || [];
-      const notificationTypeSetting = effectiveNotificationSettings.find(
+      const notificationTypeSetting = (currentSiteSettings.notificationSettings || []).find(
         s => s.type === notificationPayload.type
       );
 
       if (!notificationTypeSetting || !notificationTypeSetting.allowedRoles || notificationTypeSetting.allowedRoles.length === 0) return;
       
       const canReceive = Array.from(userRoles).some(role => notificationTypeSetting.allowedRoles!.includes(role as UserRole));
-
       if (!canReceive) return;
 
     } catch (error) {
       console.error(`[sendUserNotification] Error checking preferences for user ${userId}, type ${notificationPayload.type}:`, error);
-      return;
+      return; 
     }
   }
 
-  // --- Persistent Send Check for Time-based Notifications ---
-  if ((notificationPayload.type === 'task_overdue' || notificationPayload.type === 'task_due_soon') && notificationPayload.entityId) {
+  // --- Duplicate Send Check for Time-based Notifications ---
+  if (isTimeBased && notificationPayload.entityId) {
       const notificationKey = `${notificationPayload.type}_${notificationPayload.entityId}`;
       const alreadySent = await hasNotificationBeenSentToday(userId, notificationKey);
       if (alreadySent) return;
       await recordNotificationSent(userId, notificationKey);
   }
 
+  // --- Send the Notification ---
   try {
     const userNotificationsRef = dbRefRt(db, `user_notifications/${userId}`);
     const newNotificationRef = pushRt(userNotificationsRef);
@@ -510,10 +508,13 @@ export const addProject = async (
         } as Project;
         for (const memberId of finalMembers) {
           if (memberId !== creatorUserId) {
-            sendUserNotification(memberId, { type: 'project_assignment', title: "Added to Project",
-              messageSnippet: `You have been added to project: ${projectName}`, entityId: newProjectId,
-              entityName: projectName, navigateTo: `/projects/${newProjectId}`,
-            }).catch(console.error);
+            const memberUser = await getUserById(memberId);
+            if (memberUser) {
+              sendUserNotification(memberUser, { type: 'project_assignment', title: "Added to Project",
+                messageSnippet: `You have been added to project: ${projectName}`, entityId: newProjectId,
+                entityName: projectName, navigateTo: `/projects/${newProjectId}`,
+              }).catch(console.error);
+            }
           }
         }
         return finalProject;
@@ -557,10 +558,13 @@ export const editProject = async (
       const oldMembers = new Set(projectData.members || []);
       const newlyAddedMembers = Array.from(finalNewMembers).filter(id => !oldMembers.has(id) && id !== currentUser.id);
       for (const memberId of newlyAddedMembers) {
-        sendUserNotification(memberId, { type: 'project_assignment', title: "Added to Project",
-          messageSnippet: `You have been added to project: ${newName}`, entityId: projectId,
-          entityName: newName, navigateTo: `/projects/${projectId}`,
-        }).catch(console.error);
+        const memberUser = await getUserById(memberId);
+        if (memberUser) {
+          sendUserNotification(memberUser, { type: 'project_assignment', title: "Added to Project",
+            messageSnippet: `You have been added to project: ${newName}`, entityId: projectId,
+            entityName: newName, navigateTo: `/projects/${projectId}`,
+          }).catch(console.error);
+        }
       }
     }
     if (newColumns !== undefined) updates.columns = newColumns;
@@ -694,10 +698,13 @@ export const addTask = async (
         const savedTaskData = taskSnapshot.val();
         const finalTask = { id: newTaskId, ...savedTaskData, createdAt: savedTaskData.createdAt || 0 } as Task;
         if (finalTask.assignedTo && finalTask.assignedTo !== "unassigned") {
-          sendUserNotification(finalTask.assignedTo, { type: 'task_assignment', title: "New Task Assigned",
-            messageSnippet: `Task '${finalTask.title}' has been assigned to you.`, entityId: finalTask.id,
-            entityName: finalTask.title, navigateTo: `/projects/${finalTask.projectId}${finalTask.phaseId ? '/phases/' + finalTask.phaseId : ''}`,
-          }).catch(console.error);
+          const assignedUser = await getUserById(finalTask.assignedTo);
+          if (assignedUser) {
+            sendUserNotification(assignedUser, { type: 'task_assignment', title: "New Task Assigned",
+              messageSnippet: `Task '${finalTask.title}' has been assigned to you.`, entityId: finalTask.id,
+              entityName: finalTask.title, navigateTo: `/projects/${finalTask.projectId}${finalTask.phaseId ? '/phases/' + finalTask.phaseId : ''}`,
+            }).catch(console.error);
+          }
         }
         return finalTask;
     }
@@ -724,6 +731,7 @@ export const updateTask = async (
     if (updatedSnapshot.exists()) {
       const updatedTaskData = { id: taskId, ...updatedSnapshot.val(), createdAt: updatedSnapshot.val().createdAt || 0 } as Task;
       const assigneeChanged = finalUpdates.assignedTo !== undefined && finalUpdates.assignedTo !== originalTaskData.assignedTo;
+      
       let relevantFieldChangedForCurrentAssignee = false;
       if (updatedTaskData.assignedTo && !assigneeChanged) {
         relevantFieldChangedForCurrentAssignee = (
@@ -734,13 +742,18 @@ export const updateTask = async (
             (finalUpdates.phaseId !== undefined && finalUpdates.phaseId !== originalTaskData.phaseId)
         );
       }
-      if (assigneeChanged && finalUpdates.assignedTo) {
-        sendUserNotification(finalUpdates.assignedTo, { type: 'task_assignment', title: "Task Assigned To You",
+      
+      const userForAssignment = finalUpdates.assignedTo ? await getUserById(finalUpdates.assignedTo) : null;
+      if (assigneeChanged && userForAssignment) {
+        sendUserNotification(userForAssignment, { type: 'task_assignment', title: "Task Assigned To You",
           messageSnippet: `Task '${updatedTaskData.title}' has been assigned to you.`, entityId: updatedTaskData.id,
           entityName: updatedTaskData.title, navigateTo: `/projects/${updatedTaskData.projectId}${updatedTaskData.phaseId ? '/phases/' + updatedTaskData.phaseId : ''}`,
         }).catch(console.error);
-      } else if (relevantFieldChangedForCurrentAssignee && updatedTaskData.assignedTo) {
-        sendUserNotification(updatedTaskData.assignedTo, { type: 'task_update', title: "Task Updated",
+      }
+      
+      const userForUpdate = updatedTaskData.assignedTo ? await getUserById(updatedTaskData.assignedTo) : null;
+      if (relevantFieldChangedForCurrentAssignee && userForUpdate) {
+        sendUserNotification(userForUpdate, { type: 'task_update', title: "Task Updated",
           messageSnippet: `Task '${updatedTaskData.title}' has been updated.`, entityId: updatedTaskData.id,
           entityName: updatedTaskData.title, navigateTo: `/projects/${updatedTaskData.projectId}${updatedTaskData.phaseId ? '/phases/' + updatedTaskData.phaseId : ''}`,
         }).catch(console.error);
@@ -772,10 +785,13 @@ export const updateTaskColumnId = async (taskId: string, newColumnId: string): P
     const originalTaskData = {id: taskId, ...snapshot.val()} as Task;
     await updateRt(taskRef, { columnId: newColumnId });
     if (originalTaskData.assignedTo && originalTaskData.columnId !== newColumnId) {
-      sendUserNotification(originalTaskData.assignedTo, { type: 'task_update', title: "Task Status Changed",
-        messageSnippet: `Task '${originalTaskData.title}' moved to a new column.`, entityId: taskId,
-        entityName: originalTaskData.title, navigateTo: `/projects/${originalTaskData.projectId}${originalTaskData.phaseId ? '/phases/' + originalTaskData.phaseId : ''}`,
-      }).catch(console.error);
+      const assignedUser = await getUserById(originalTaskData.assignedTo);
+      if (assignedUser) {
+        sendUserNotification(assignedUser, { type: 'task_update', title: "Task Status Changed",
+          messageSnippet: `Task '${originalTaskData.title}' moved to a new column.`, entityId: taskId,
+          entityName: originalTaskData.title, navigateTo: `/projects/${originalTaskData.projectId}${originalTaskData.phaseId ? '/phases/' + originalTaskData.phaseId : ''}`,
+        }).catch(console.error);
+      }
     }
     return { id: taskId, columnId: newColumnId };
   } catch (error: any) {
@@ -862,9 +878,12 @@ async function parseMentionsAndNotify(
     const title = entityType === 'task' ? "Mention in Task Comment" : "Mention in Lead Follow-up";
     const messageSnippet = `${commenter.name} mentioned you in a ${entityType === 'task' ? 'comment on' : 'follow-up for'} ${entityName}.`;
     for (const userId of mentionedUserIds) {
-      sendUserNotification(userId, { type: notificationType, title: title, messageSnippet: messageSnippet,
-        commentText: text, mentionedBy: commenter.name, entityId: entityId, entityName: entityName, navigateTo: navigateTo,
-      }).catch(console.error);
+      const userToNotify = await getUserById(userId);
+      if (userToNotify) {
+        sendUserNotification(userToNotify, { type: notificationType, title: title, messageSnippet: messageSnippet,
+          commentText: text, mentionedBy: commenter.name, entityId: entityId, entityName: entityName, navigateTo: navigateTo,
+        }).catch(console.error);
+      }
     }
   }
 }
@@ -926,18 +945,19 @@ export const addAnnouncement = async (
     ...(targetType === 'selected' && { targetUserIds: selectedUserIds || [] }),
   };
   await setRt(newAnnouncementRef, announcementData);
-  let finalTargetUserIds: string[] = [];
+  let finalTargetUsers: User[] = [];
   if (targetType === 'all') {
-    const allUsers = await getUsers(); finalTargetUserIds = allUsers.map(u => u.id); 
-  } else {
-    finalTargetUserIds = selectedUserIds || [];
+    finalTargetUsers = await getUsers(); 
+  } else if (selectedUserIds) {
+    const userPromises = selectedUserIds.map(id => getUserById(id));
+    finalTargetUsers = (await Promise.all(userPromises)).filter(u => u !== undefined) as User[];
   }
   const notificationPayloadBase: Omit<UserNotification, 'id' | 'timestamp' | 'isRead'> = {
     type: 'announcement', title: "New Announcement",
     messageSnippet: message.substring(0, 100) + (message.length > 100 ? "..." : ""),
     fullMessage: message, announcementId: newAnnouncementId, navigateTo: '#',
   };
-  const notificationPromises = finalTargetUserIds.map(userId => sendUserNotification(userId, notificationPayloadBase));
+  const notificationPromises = finalTargetUsers.map(user => sendUserNotification(user, notificationPayloadBase));
   await Promise.all(notificationPromises);
 };
 
@@ -1301,5 +1321,3 @@ export const getCgoYearlyProgress = async (financialYearId: string, cgoUserId: s
     return null;
   }
 };
-
-    

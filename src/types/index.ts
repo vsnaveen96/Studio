@@ -1,5 +1,6 @@
 
 
+
 export interface User {
   id: string;
   name: string;
@@ -229,7 +230,9 @@ export interface SearchResultItem {
 
 // Add this new type for the notification log
 export interface NotificationLog {
+  [userId: string]: {
     [notificationKey: string]: {
         [date: string]: boolean; // e.g., { "task_overdue_task123": { "2024-05-21": true } }
     }
+  }
 }

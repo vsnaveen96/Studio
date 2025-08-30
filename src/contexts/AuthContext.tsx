@@ -9,6 +9,9 @@ import { auth, db } from "@/lib/firebase";
 import type { User as AppUser, UserRole } from "@/types";
 import { ALL_AVAILABLE_ROLES } from "@/types";
 import { getDatabase, ref as dbRef, get, set, serverTimestamp } from "firebase/database";
+import { getTasksByUserId, getAllProjects, sendUserNotification } from "@/lib/mock-data";
+import { startOfDay, isPast, isSameDay, addDays, parseISO } from "date-fns";
+
 
 interface AuthContextType {
   currentUser: AppUser | null;
@@ -18,6 +21,13 @@ interface AuthContextType {
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const getCompletedColumnId = (columns?: any[]): string | null => {
+  if (!columns || columns.length === 0) return null;
+  const completedColumn = columns.find(col => col.name.toLowerCase() === 'completed');
+  return completedColumn ? completedColumn.id : null;
+};
+
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
@@ -45,32 +55,76 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             const userDataFromDb = snapshot.val();
             let appUserRoles: UserRole[] = [];
             
-            const dbRolesField = userDataFromDb.roles; // Newer array/object field
-            const dbRoleField = userDataFromDb.role;   // Older string field
+            const dbRolesField = userDataFromDb.roles;
+            const dbRoleField = userDataFromDb.role;
 
-            if (dbRolesField) { // Prioritize the 'roles' field
+            if (dbRolesField) {
               if (Array.isArray(dbRolesField)) {
                 appUserRoles = dbRolesField.filter(role => ALL_AVAILABLE_ROLES.includes(role as UserRole));
               } else if (typeof dbRolesField === 'object' && dbRolesField !== null) {
-                // Handles Firebase storing arrays as objects like {"0": "RoleA", "1": "RoleB"}
                 appUserRoles = Object.values(dbRolesField)
                   .filter(role => typeof role === 'string' && ALL_AVAILABLE_ROLES.includes(role as UserRole)) as UserRole[];
               } else if (typeof dbRolesField === 'string' && ALL_AVAILABLE_ROLES.includes(dbRolesField as UserRole)) {
-                // Should not happen if 'roles' is meant to be multi-value, but handles it.
                 appUserRoles = [dbRolesField as UserRole];
               }
             }
 
-            // Fallback to the old 'role' field if 'roles' didn't yield any valid roles
             if (appUserRoles.length === 0 && dbRoleField && typeof dbRoleField === 'string' && ALL_AVAILABLE_ROLES.includes(dbRoleField as UserRole)) {
               appUserRoles = [dbRoleField as UserRole];
             }
 
-            setCurrentUser({
+            const finalUser = {
               id: fbUser.uid,
-              ...userDataFromDb, // Spreads all fields from DB like email, name, avatarUrl
-              roles: appUserRoles, // Use the robustly processed roles
-            } as AppUser);
+              ...userDataFromDb,
+              roles: appUserRoles,
+            } as AppUser;
+
+            setCurrentUser(finalUser);
+
+            // --- Time-based Notification Check ---
+            try {
+              const [tasks, projects] = await Promise.all([getTasksByUserId(finalUser.id), getAllProjects()]);
+              const today = startOfDay(new Date());
+              
+              for (const task of tasks) {
+                const projectForTask = projects.find(p => p.id === task.projectId);
+                if (!projectForTask || !projectForTask.columns) continue;
+
+                const completedColumnId = getCompletedColumnId(projectForTask.columns);
+                if (task.dueDate && task.columnId !== completedColumnId) {
+                  try {
+                    const taskDueDate = startOfDay(parseISO(task.dueDate));
+                    
+                    // Overdue Check
+                    if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
+                      await sendUserNotification(finalUser, {
+                        type: 'task_overdue', title: "Task Overdue",
+                        messageSnippet: `Task '${task.title}' in project '${projectForTask.name}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
+                        entityId: task.id, entityName: task.title,
+                        navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
+                      });
+                    }
+                    
+                    // Due Soon Check
+                    const twoDaysFromNow = startOfDay(addDays(today, 2));
+                    if (isSameDay(taskDueDate, twoDaysFromNow)) {
+                      await sendUserNotification(finalUser, {
+                        type: 'task_due_soon', title: "Task Due Soon",
+                        messageSnippet: `Task '${task.title}' in project '${projectForTask.name}' is due in 2 days.`,
+                        entityId: task.id, entityName: task.title,
+                        navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
+                      });
+                    }
+                  } catch(dateError) {
+                    console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
+                  }
+                }
+              }
+            } catch (notificationCheckError) {
+              console.error("Error during time-based notification check on auth:", notificationCheckError);
+            }
+            // --- End Notification Check ---
+
 
           } else {
             const defaultName = fbUser.displayName || fbUser.email?.split('@')[0] || "New User";
