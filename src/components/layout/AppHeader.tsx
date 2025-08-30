@@ -52,7 +52,7 @@ import {
   getLeadComments, // Added
   getUsers,
 } from "@/lib/mock-data";
-import { useSiteSettings } from "@/hooks/useSiteSettings";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { isPast, parseISO, startOfDay, isSameDay, addDays } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 
