@@ -6,7 +6,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import type { ReactNode } from "react";
 import React, { createContext, useEffect, useState } from "react";
 import { auth, db } from "@/lib/firebase";
-import type { User as AppUser, UserRole } from "@/types";
+import type { User as AppUser, UserRole, Task } from "@/types";
 import { ALL_AVAILABLE_ROLES } from "@/types";
 import { getDatabase, ref as dbRef, get, set, serverTimestamp } from "firebase/database";
 import { getTasksByUserId, getAllProjects, sendUserNotification } from "@/lib/mock-data";
@@ -82,10 +82,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             setCurrentUser(finalUser);
 
             // --- Time-based Notification Check ---
+            // This now runs only once when the user's auth state is confirmed
             try {
-              const [tasks, projects] = await Promise.all([getTasksByUserId(finalUser.id), getAllProjects()]);
-              const today = startOfDay(new Date());
-              
+              const tasks: Task[] = await getTasksByUserId(finalUser.id);
+              const projects = await getAllProjects();
+
               for (const task of tasks) {
                 const projectForTask = projects.find(p => p.id === task.projectId);
                 if (!projectForTask || !projectForTask.columns) continue;
@@ -93,38 +94,34 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 const completedColumnId = getCompletedColumnId(projectForTask.columns);
                 if (task.dueDate && task.columnId !== completedColumnId) {
                   try {
-                    const taskDueDate = startOfDay(parseISO(task.dueDate));
-                    
                     // Overdue Check
-                    if (isPast(taskDueDate) && !isSameDay(taskDueDate, today)) {
-                      await sendUserNotification(finalUser, {
-                        type: 'task_overdue', title: "Task Overdue",
-                        messageSnippet: `Task '${task.title}' in project '${projectForTask.name}' was due on ${new Date(task.dueDate!).toLocaleDateString()}.`,
-                        entityId: task.id, entityName: task.title,
-                        navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
-                      });
-                    }
-                    
+                    await sendUserNotification(finalUser, {
+                      type: 'task_overdue',
+                      title: "Task Overdue",
+                      messageSnippet: `Task '${task.title}' in project '${projectForTask.name}' was due.`,
+                      entityId: task.id,
+                      entityName: task.title,
+                      navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
+                    });
+
                     // Due Soon Check
-                    const twoDaysFromNow = startOfDay(addDays(today, 2));
-                    if (isSameDay(taskDueDate, twoDaysFromNow)) {
-                      await sendUserNotification(finalUser, {
-                        type: 'task_due_soon', title: "Task Due Soon",
-                        messageSnippet: `Task '${task.title}' in project '${projectForTask.name}' is due in 2 days.`,
-                        entityId: task.id, entityName: task.title,
-                        navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
-                      });
-                    }
-                  } catch(dateError) {
-                    console.warn(`Could not parse due date for task ${task.id} during global check: ${task.dueDate}`, dateError);
+                    await sendUserNotification(finalUser, {
+                      type: 'task_due_soon',
+                      title: "Task Due Soon",
+                      messageSnippet: `Task '${task.title}' in project '${projectForTask.name}' is due soon.`,
+                      entityId: task.id,
+                      entityName: task.title,
+                      navigateTo: `/projects/${projectForTask.id}${task.phaseId ? '/phases/' + task.phaseId : ''}`,
+                    });
+                  } catch (dateError) {
+                    console.warn(`Could not process notifications for task ${task.id}: ${task.dueDate}`, dateError);
                   }
                 }
               }
             } catch (notificationCheckError) {
-              console.error("Error during time-based notification check on auth:", notificationCheckError);
+              console.error("Error during initial time-based notification check on auth:", notificationCheckError);
             }
             // --- End Notification Check ---
-
 
           } else {
             const defaultName = fbUser.displayName || fbUser.email?.split('@')[0] || "New User";

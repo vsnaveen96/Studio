@@ -4,4 +4,3 @@ export const siteConfig = {
   description: "Task management for Saraswate Info Tech.",
   logoUrl: "" 
 };
-

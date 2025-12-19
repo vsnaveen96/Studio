@@ -200,7 +200,7 @@ export default function MyTasksPage() {
     };
   }, [allProjectsData, currentUser, toast]); // This effect now correctly depends on allProjectsData.
 
-  if (isLoading || authLoading) {
+  if (isLoading || authLoading || allProjectsData === null) {
     return (
       <div className="container mx-auto py-4">
         <div className="flex items-center space-x-3 mb-6">
